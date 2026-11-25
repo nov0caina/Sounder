@@ -30,3 +30,11 @@ Whenever the user requests generating commits (e.g., "genera los commits" / "que
 3. **Present for review**: Show the full list of proposed commits (files included and commit message) to the user.
 4. **Wait for feedback/approval**: Wait for the user's confirmation or adjustments before running any git commit commands.
 
+## Release APK Signing & Checksum Policy
+
+Whenever building and publishing a Release APK:
+1. **Always Sign the Release APK**: Never publish or upload an unsigned APK. Ensure the APK is signed with v2+v3 schemes using the standard keystore.
+2. **Include SHA-256 Checksum**: Always compute the SHA-256 hash of the signed release APK and include it explicitly in:
+   - The GitHub Release notes.
+   - The release summary and download links provided to the user.
+
