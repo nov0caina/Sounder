@@ -217,6 +217,7 @@ class MainFragment :
             context.getDimen(MR.dimen.m3_back_progress_bottom_container_max_scale_x_distance)
 
         binding.playbackSheet.elevation = 0f
+        binding.playbackSheet.translationZ = 0f
 
         binding.mainScrim.setOnClickListener { binding.homeNewPlaylistFab.close() }
         binding.sheetScrim.setOnClickListener { binding.homeNewPlaylistFab.close() }
@@ -436,7 +437,14 @@ class MainFragment :
         val sheetBg = playbackSheetBehavior.sheetBackgroundDrawable
         val currentCornerSize = normalCornerSize * (1 - playbackLastStretchRatio)
         if (abs(sheetBg.topLeftCornerResolvedSize - currentCornerSize) > 0.01f) {
-            sheetBg.setCornerSize(currentCornerSize)
+            sheetBg.shapeAppearanceModel =
+                sheetBg.shapeAppearanceModel
+                    .toBuilder()
+                    .setTopLeftCornerSize(currentCornerSize)
+                    .setTopRightCornerSize(currentCornerSize)
+                    .setBottomLeftCornerSize(0f)
+                    .setBottomRightCornerSize(0f)
+                    .build()
         }
         val backdropBlur = binding.mainBackdropBlur
         val targetSheetAlpha =
@@ -445,7 +453,16 @@ class MainFragment :
             sheetBg.alpha = targetSheetAlpha
         }
         binding.exploreNavHost.isInvisible = playbackLastStretchRatio == 1f
-        binding.playbackSheet.translationZ = (1 - playbackLastStretchRatio) * elevationNormal
+        val targetTranslationZ =
+            PlaybackBarGlassPolicy.sheetTranslationZ(
+                playbackRatio = playbackRatio,
+                playbackLastStretchRatio = playbackLastStretchRatio,
+                elevationNormal = elevationNormal,
+                hasBackdropBlur = true,
+            )
+        if (abs(binding.playbackSheet.translationZ - targetTranslationZ) > 0.01f) {
+            binding.playbackSheet.translationZ = targetTranslationZ
+        }
 
         val sheetVisible =
             playbackModel.song.value != null &&

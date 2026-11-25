@@ -72,6 +72,25 @@ object PlaybackBarGlassPolicy {
         return (startAlpha + smooth * (255f - startAlpha)).roundToInt().coerceIn(0, 255)
     }
 
+    /**
+     * Elevation translationZ of the playback sheet:
+     * While the sheet background is transparent or translucent (`sheetBackgroundAlpha < 255`),
+     * `translationZ` stays `0f` so Android HWUI does not cast an opaque-occluder drop shadow onto
+     * [BackdropBlurView] that bleeds through the transparent sheet. Once the sheet reaches solid
+     * opacity (`255`), normal elevation applies and fades out over the final top stretch.
+     */
+    fun sheetTranslationZ(
+        playbackRatio: Float,
+        playbackLastStretchRatio: Float,
+        elevationNormal: Float,
+        hasBackdropBlur: Boolean = false,
+    ): Float {
+        if (sheetBackgroundAlpha(playbackRatio, hasBackdropBlur) < 255) {
+            return 0f
+        }
+        return (1f - playbackLastStretchRatio.coerceIn(0f, 1f)) * elevationNormal.coerceAtLeast(0f)
+    }
+
     /** Complement ratio of the glass state. */
     fun glassViewAlpha(playbackRatio: Float): Float {
         val currentAlpha = sheetBackgroundAlpha(playbackRatio, hasBackdropBlur = false)

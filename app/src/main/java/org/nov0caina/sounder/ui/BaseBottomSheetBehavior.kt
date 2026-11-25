@@ -101,7 +101,11 @@ abstract class BaseBottomSheetBehavior<V : View>(context: Context, attributeSet:
     override fun shouldExpandOnUpwardDrag(dragDurationMillis: Long, yPositionPercentage: Float) =
         true
 
+    /** Initial elevation Z offset applied during first child layout. */
     @SuppressLint("PrivateResource")
+    protected open fun getInitialTranslationZ(context: Context): Float =
+        context.getDimen(MR.dimen.m3_sys_elevation_level1)
+
     override fun onLayoutChild(parent: CoordinatorLayout, child: V, layoutDirection: Int): Boolean {
         val layout = super.onLayoutChild(parent, child, layoutDirection)
         // Don't repeat redundant initialization.
@@ -109,7 +113,7 @@ abstract class BaseBottomSheetBehavior<V : View>(context: Context, attributeSet:
             L.d("Not initialized, setting up child")
             child.apply {
                 // Set up compat elevation attributes. These are only shown below API 28.
-                translationZ = context.getDimen(MR.dimen.m3_sys_elevation_level1)
+                translationZ = getInitialTranslationZ(context)
                 // Background differs depending on concrete implementation.
                 background = createBackground(context, uiSettings)
                 setOnApplyWindowInsetsListener(::applyWindowInsets)

@@ -83,6 +83,8 @@ class PlaybackBottomSheetBehavior<V : View>(context: Context, attributeSet: Attr
     override fun createBackground(context: Context, uiSettings: UISettings) =
         sheetBackgroundDrawable
 
+    override fun getInitialTranslationZ(context: Context) = 0f
+
     override fun applyWindowInsets(child: View, insets: WindowInsets): WindowInsets {
         super.applyWindowInsets(child, insets)
         // Offset our expanded panel by the size of the playback bar, as that is shown when

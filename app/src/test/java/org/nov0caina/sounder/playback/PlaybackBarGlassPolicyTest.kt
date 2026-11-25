@@ -195,4 +195,127 @@ class PlaybackBarGlassPolicyTest {
         val standaloneAlpha = if (isNotCovered) 0 else PlaybackBarGlassPolicy.FROSTED_GLASS_ALPHA
         assertEquals(PlaybackBarGlassPolicy.FROSTED_GLASS_ALPHA, standaloneAlpha)
     }
+
+    @Test
+    fun `sheetTranslationZ stays zero while sheet background is transparent or translucent`() {
+        val elevationNormal = 3f
+        val translucentRatios = listOf(-0.2f, 0f, 0.02f, 0.15f, 0.35f, 0.40f)
+        for (ratio in translucentRatios) {
+            assertTrue(PlaybackBarGlassPolicy.sheetBackgroundAlpha(ratio, hasBackdropBlur = true) < 255)
+            assertTrue(PlaybackBarGlassPolicy.sheetBackgroundAlpha(ratio, hasBackdropBlur = false) < 255)
+            assertEquals(
+                0f,
+                PlaybackBarGlassPolicy.sheetTranslationZ(
+                    playbackRatio = ratio,
+                    playbackLastStretchRatio = 0f,
+                    elevationNormal = elevationNormal,
+                    hasBackdropBlur = true,
+                ),
+                0.0001f,
+            )
+            assertEquals(
+                0f,
+                PlaybackBarGlassPolicy.sheetTranslationZ(
+                    playbackRatio = ratio,
+                    playbackLastStretchRatio = 0f,
+                    elevationNormal = elevationNormal,
+                    hasBackdropBlur = false,
+                ),
+                0.0001f,
+            )
+        }
+    }
+
+    @Test
+    fun `sheetTranslationZ applies elevation once opaque and fades during top stretch`() {
+        val elevationNormal = 3f
+        assertEquals(
+            elevationNormal,
+            PlaybackBarGlassPolicy.sheetTranslationZ(
+                playbackRatio = 0.45f,
+                playbackLastStretchRatio = 0f,
+                elevationNormal = elevationNormal,
+                hasBackdropBlur = true,
+            ),
+            0.0001f,
+        )
+        assertEquals(
+            elevationNormal,
+            PlaybackBarGlassPolicy.sheetTranslationZ(
+                playbackRatio = 0.90f,
+                playbackLastStretchRatio = 0f,
+                elevationNormal = elevationNormal,
+                hasBackdropBlur = true,
+            ),
+            0.0001f,
+        )
+        assertEquals(
+            1.5f,
+            PlaybackBarGlassPolicy.sheetTranslationZ(
+                playbackRatio = 0.95f,
+                playbackLastStretchRatio = 0.5f,
+                elevationNormal = elevationNormal,
+                hasBackdropBlur = true,
+            ),
+            0.0001f,
+        )
+        assertEquals(
+            0f,
+            PlaybackBarGlassPolicy.sheetTranslationZ(
+                playbackRatio = 1.0f,
+                playbackLastStretchRatio = 1.0f,
+                elevationNormal = elevationNormal,
+                hasBackdropBlur = true,
+            ),
+            0.0001f,
+        )
+        // Clamping guards for out-of-range stretch or negative elevation
+        assertEquals(
+            0f,
+            PlaybackBarGlassPolicy.sheetTranslationZ(
+                playbackRatio = 1.0f,
+                playbackLastStretchRatio = 1.5f,
+                elevationNormal = elevationNormal,
+                hasBackdropBlur = true,
+            ),
+            0.0001f,
+        )
+        assertEquals(
+            0f,
+            PlaybackBarGlassPolicy.sheetTranslationZ(
+                playbackRatio = 0.6f,
+                playbackLastStretchRatio = -0.5f,
+                elevationNormal = -2f,
+                hasBackdropBlur = true,
+            ),
+            0.0001f,
+        )
+    }
+
+    @Test
+    fun `sheetTranslationZ returns to zero across expand then collapse round-trip`() {
+        val elevationNormal = 3f
+        val sequence =
+            listOf(
+                Triple(0f, 0f, 0f),
+                Triple(0.25f, 0f, 0f),
+                Triple(0.45f, 0f, elevationNormal),
+                Triple(1.0f, 1.0f, 0f),
+                Triple(0.50f, 0f, elevationNormal),
+                Triple(0.25f, 0f, 0f),
+                Triple(0f, 0f, 0f),
+            )
+        for ((ratio, stretch, expectedZ) in sequence) {
+            assertEquals(
+                expectedZ,
+                PlaybackBarGlassPolicy.sheetTranslationZ(
+                    playbackRatio = ratio,
+                    playbackLastStretchRatio = stretch,
+                    elevationNormal = elevationNormal,
+                    hasBackdropBlur = true,
+                ),
+                0.0001f,
+            )
+        }
+    }
 }
