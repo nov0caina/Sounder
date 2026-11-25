@@ -1,15 +1,24 @@
 package org.nov0caina.sounder.online.ui
 
+import java.nio.file.Files
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.nov0caina.sounder.image.ArtistCoverManager
+import org.nov0caina.sounder.online.artist.ArtistCoverResolver
 import org.nov0caina.sounder.online.db.FavoriteArtistDao
 import org.nov0caina.sounder.online.db.FavoriteArtistEntity
+import org.nov0caina.sounder.online.db.RecentArtistEntity
+import org.nov0caina.sounder.online.db.RecentArtistsDao
+import org.nov0caina.sounder.online.innertube.InnerTubeClient
 import org.nov0caina.sounder.online.model.OnlineArtistDetail
 import org.nov0caina.sounder.online.model.OnlineTrack
 
@@ -107,5 +116,56 @@ class OnlineArtistViewModelTest {
 
         // Distinct title is not duplicate
         assertFalse(OnlineArtistViewModel.isDuplicateTrack(baseList, OnlineTrack(id = "track_3", title = "Be Yourself", artist = "Audioslave", album = null, durationMs = 280000L, artworkUrl = null)))
+    }
+
+    @Test
+    fun cacheOnlineArtistAvatar_cachesWhenAllowedAndRespectsManualOverride() = runTest {
+        ArtistCoverManager.clearMemoryCacheForTests()
+        val tempDir = Files.createTempDirectory("online_artist_avatar_cache").toFile()
+        try {
+            val expectedBytes = ByteArray(640) { 0x6A }
+            val emptyRecentDao =
+                object : RecentArtistsDao {
+                    override fun getRecentArtistsFlow(): Flow<List<RecentArtistEntity>> = emptyFlow()
+                    override suspend fun getRecentArtists(): List<RecentArtistEntity> = emptyList()
+                    override suspend fun insertOrUpdate(artist: RecentArtistEntity) {}
+                    override suspend fun pruneOldArtists() {}
+                    override suspend fun clearAll() {}
+                }
+            val resolver =
+                ArtistCoverResolver(
+                    baseFilesDir = tempDir,
+                    innerTubeClient = InnerTubeClient(),
+                    favoriteArtistDao = FakeFavoriteArtistDao(),
+                    recentArtistsDao = emptyRecentDao,
+                    canFetchProvider = { true },
+                    imageDownloader = { url -> if (url == "https://img/tool.jpg") expectedBytes else null },
+                )
+
+            val detail =
+                OnlineArtistDetail(
+                    id = "UC_TOOL",
+                    name = "TOOL",
+                    avatarUrl = "https://img/tool.jpg",
+                    description = null,
+                )
+
+            OnlineArtistViewModel.cacheOnlineArtistAvatar(detail, resolver)
+            val saved = ArtistCoverManager.getCoverFile(tempDir, "TOOL")
+            assertNotNull(saved)
+            assertArrayEquals(expectedBytes, saved!!.readBytes())
+
+            // Manual choice must NOT be overwritten when visiting online artist
+            val manualBytes = byteArrayOf(1, 3, 5, 7)
+            ArtistCoverManager.saveManualCoverBytes(tempDir, "TOOL", manualBytes)
+            OnlineArtistViewModel.cacheOnlineArtistAvatar(
+                detail.copy(avatarUrl = "https://img/tool_other.jpg"),
+                resolver,
+            )
+            assertArrayEquals(manualBytes, ArtistCoverManager.getCoverFile(tempDir, "TOOL")!!.readBytes())
+        } finally {
+            ArtistCoverManager.clearMemoryCacheForTests()
+            tempDir.deleteRecursively()
+        }
     }
 }

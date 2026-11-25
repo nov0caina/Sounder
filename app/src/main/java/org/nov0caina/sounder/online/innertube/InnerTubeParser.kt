@@ -1479,6 +1479,18 @@ object InnerTubeParser {
     }
 
     /**
+     * Produces a canonical deduplication key for image URLs by stripping query parameters and
+     * Google thumbnail sizing suffixes (`=w...-h...`, `=s...`).
+     */
+    fun canonicalImageKey(url: String): String {
+        val withoutQuery = url.trim().substringBefore('?')
+        val strippedSize = withoutQuery
+            .replace(Regex("=w\\d+-h\\d+.*$"), "")
+            .replace(Regex("=s\\d+.*$"), "")
+        return strippedSize.trimEnd('/').lowercase()
+    }
+
+    /**
      * Parses stream audio URLs from an InnerTube player response.
      */
     fun parseStreamUrl(playerJsonResponse: String, quality: AudioQuality): String? {

@@ -36,10 +36,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.nov0caina.sounder.InnerDirections
 import org.nov0caina.sounder.MainActivity
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.DialogMenuBinding
 import org.nov0caina.sounder.detail.DetailViewModel
+import org.nov0caina.sounder.image.ArtistCoverManager
 import org.nov0caina.sounder.list.ListViewModel
 import org.nov0caina.sounder.music.MusicViewModel
 import org.nov0caina.sounder.music.resolve
@@ -53,6 +55,7 @@ import org.nov0caina.sounder.util.MediaDeletionUtil
 import org.nov0caina.sounder.util.NetworkUtil
 import org.nov0caina.sounder.util.StoragePermissionHelper
 import org.nov0caina.sounder.util.getPlural
+import org.nov0caina.sounder.util.navigateSafe
 import org.nov0caina.sounder.util.share
 import org.nov0caina.sounder.util.showToast
 import org.oxycblt.musikr.Artist
@@ -556,6 +559,14 @@ class ArtistMenuDialogFragment : MenuDialogFragment<Menu.ForArtist>() {
             setOf()
         }
 
+    @SuppressLint("RestrictedApi")
+    override fun customizeMenu(builder: MenuBuilder, menu: Menu.ForArtist) {
+        val rawName = (menu.artist.name as? Name.Known)?.raw
+        if (menu.artist.name is Name.Unknown || ArtistCoverManager.isPlaceholderArtistName(rawName)) {
+            builder.findItem(R.id.action_change_artist_photo)?.isVisible = false
+        }
+    }
+
     override fun updateMenu(binding: DialogMenuBinding, menu: Menu.ForArtist) {
         val context = requireContext()
         binding.menuCover.bind(menu.artist)
@@ -604,6 +615,10 @@ class ArtistMenuDialogFragment : MenuDialogFragment<Menu.ForArtist>() {
                     findNavController().navigate(R.id.action_global_online_artist, args)
                 }
             }
+            R.id.action_change_artist_photo -> {
+                findNavController()
+                    .navigateSafe(InnerDirections.actionGlobalArtistPhotoPicker(menu.artist.uid))
+            }
             R.id.action_share -> requireContext().share(menu.artist)
             else -> error("Unexpected menu item $item")
         }
@@ -632,6 +647,7 @@ class GenreMenuDialogFragment : MenuDialogFragment<Menu.ForGenre>() {
     @SuppressLint("RestrictedApi")
     override fun customizeMenu(builder: MenuBuilder, menu: Menu.ForGenre) {
         builder.findItem(R.id.action_online_artist)?.isVisible = false
+        builder.findItem(R.id.action_change_artist_photo)?.isVisible = false
     }
 
     override fun updateMenu(binding: DialogMenuBinding, menu: Menu.ForGenre) {

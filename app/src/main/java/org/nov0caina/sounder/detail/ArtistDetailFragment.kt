@@ -24,9 +24,11 @@ import androidx.core.view.isVisible
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.FragmentDetailBinding
 import org.nov0caina.sounder.detail.list.ArtistDetailListAdapter
+import org.nov0caina.sounder.image.ArtistCoverManager
 import org.nov0caina.sounder.image.coil.SmatteringCoverComposition
 import org.nov0caina.sounder.list.Item
 import org.nov0caina.sounder.list.ListFragment
@@ -35,6 +37,7 @@ import org.nov0caina.sounder.music.PlaylistDecision
 import org.nov0caina.sounder.music.PlaylistMessage
 import org.nov0caina.sounder.music.resolve
 import org.nov0caina.sounder.music.resolveNames
+import org.nov0caina.sounder.online.artist.ArtistCoverResolver
 import org.nov0caina.sounder.playback.PlaybackDecision
 import org.nov0caina.sounder.util.collect
 import org.nov0caina.sounder.util.collectImmediately
@@ -60,6 +63,8 @@ class ArtistDetailFragment : DetailFragment<Artist, Music>() {
     // as a UID, as that is the only safe way to parcel an artist.
     private val args: ArtistDetailFragmentArgs by navArgs()
     private val artistListAdapter = ArtistDetailListAdapter(this)
+    @Inject lateinit var artistCoverResolver: ArtistCoverResolver
+    private var lastObservedCoverRev = 0L
 
     override fun getDetailListAdapter() = artistListAdapter
 
@@ -70,6 +75,7 @@ class ArtistDetailFragment : DetailFragment<Artist, Music>() {
 
         // --- VIEWMODEL SETUP ---
         // DetailViewModel handles most initialization from the navigation argument.
+        lastObservedCoverRev = ArtistCoverManager.coverChanges.value
         detailModel.setArtist(args.artistUid)
         collectImmediately(detailModel.currentArtist, ::updateArtist)
         collectImmediately(detailModel.artistSongList, ::updateList)
@@ -85,6 +91,12 @@ class ArtistDetailFragment : DetailFragment<Artist, Music>() {
             ::updatePlayback,
         )
         collect(playbackModel.playbackDecision.flow, ::handlePlaybackDecision)
+        collect(ArtistCoverManager.coverChanges) { rev ->
+            if (rev != lastObservedCoverRev) {
+                lastObservedCoverRev = rev
+                updateArtist(detailModel.currentArtist.value)
+            }
+        }
     }
 
     override fun onDestroyBinding(binding: FragmentDetailBinding) {
@@ -138,8 +150,15 @@ class ArtistDetailFragment : DetailFragment<Artist, Music>() {
         val name = artist.name.resolve(context)
         binding.detailNormalToolbar.title = name
 
+        artistCoverResolver.scheduleResolve(artist)
+        val rawName = (artist.name as? Name.Known)?.raw
+        val customCoverFile = rawName?.let { ArtistCoverManager.getCoverFile(context, it) }
+
         binding.detailCover.bind(artist)
-        if (artist.covers.covers.isNotEmpty()) {
+        if (customCoverFile != null) {
+            val cacheKey = "${customCoverFile.absolutePath}_${customCoverFile.lastModified()}"
+            bindHeaderGlow(customCoverFile, cacheKey)
+        } else if (artist.covers.covers.isNotEmpty()) {
             bindHeaderGlow(
                 SmatteringCoverComposition(
                     artist.covers,

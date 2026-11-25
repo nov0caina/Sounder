@@ -207,10 +207,20 @@ class ArtistViewHolder private constructor(private val binding: ItemParentBindin
         /** A comparator that can be used with DiffUtil. */
         val DIFF_CALLBACK =
             object : SimpleDiffCallback<Artist>() {
-                override fun areContentsTheSame(oldItem: Artist, newItem: Artist) =
-                    oldItem.name == newItem.name &&
+                override fun areContentsTheSame(oldItem: Artist, newItem: Artist): Boolean {
+                    val oldSig =
+                        (oldItem.name as? org.oxycblt.musikr.tag.Name.Known)?.raw?.let {
+                            org.nov0caina.sounder.image.ArtistCoverManager.getCoverSignature(it)
+                        } ?: 0L
+                    val newSig =
+                        (newItem.name as? org.oxycblt.musikr.tag.Name.Known)?.raw?.let {
+                            org.nov0caina.sounder.image.ArtistCoverManager.getCoverSignature(it)
+                        } ?: 0L
+                    return oldItem.name == newItem.name &&
                         oldItem.explicitAlbums.size == newItem.explicitAlbums.size &&
-                        oldItem.songs.size == newItem.songs.size
+                        oldItem.songs.size == newItem.songs.size &&
+                        oldSig == newSig
+                }
             }
     }
 }

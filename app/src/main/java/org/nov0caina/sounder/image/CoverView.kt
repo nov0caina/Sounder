@@ -77,6 +77,7 @@ import org.oxycblt.musikr.Genre
 import org.oxycblt.musikr.Playlist
 import org.oxycblt.musikr.Song
 import org.oxycblt.musikr.covers.CoverCollection
+import org.oxycblt.musikr.tag.Name
 
 /**
  * Auxio's extension of [ImageView] that enables cover art loading and playing indicator and
@@ -385,17 +386,18 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
      * @param artist The [Artist] to bind to the view.
      */
     fun bind(artist: Artist) {
-        // For artists we both engage in circle cropping but also arrange them
-        // in a "smattering" of random rotation/tilt to give the feeling of a messy
-        // stack of vinyl.
+        // Prefer persisted official/custom artist portrait when present; otherwise fall back
+        // to the messy vinyl stack of album covers.
         bindImpl(
             { size ->
-                SmatteringCoverComposition(
-                    artist.covers,
-                    responsiveCornerRatio(size),
-                    artist.uid.toString().hashCode(),
-                    backgroundColor(),
-                )
+                val rawName = (artist.name as? Name.Known)?.raw
+                rawName?.let { ArtistCoverManager.getCoverFile(context, it) }
+                    ?: SmatteringCoverComposition(
+                        artist.covers,
+                        responsiveCornerRatio(size),
+                        artist.uid.toString().hashCode(),
+                        backgroundColor(),
+                    )
             },
             context.getString(R.string.desc_artist_image, artist.name),
             R.drawable.ic_artist_24,

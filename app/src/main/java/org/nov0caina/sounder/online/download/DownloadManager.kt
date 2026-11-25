@@ -260,16 +260,7 @@ class DownloadManager @Inject constructor(
             }
         }.build()
 
-        val inputData = workDataOf(
-            DownloadWorker.KEY_TRACK_ID to track.id,
-            DownloadWorker.KEY_TITLE to track.title,
-            DownloadWorker.KEY_ARTIST to track.artist,
-            DownloadWorker.KEY_ALBUM to track.album,
-            DownloadWorker.KEY_ARTWORK_URL to track.artworkUrl,
-            DownloadWorker.KEY_DURATION_MS to track.durationMs,
-            DownloadWorker.KEY_TRACK_NUMBER to (track.trackNumber ?: 0),
-            DownloadWorker.KEY_YEAR to (track.year ?: 0)
-        )
+        val inputData = buildDownloadInputData(track)
 
         val workRequest = OneTimeWorkRequestBuilder<DownloadWorker>()
             .setConstraints(constraints)
@@ -688,5 +679,17 @@ class DownloadManager @Inject constructor(
         private const val PENDING_TRACK_PREFIX = "pending_track_"
         private const val PROGRESS_THROTTLE_MS = 300L
         private const val INDEX_DEBOUNCE_MS = 1500L
+
+        internal fun buildDownloadInputData(track: OnlineTrack) = workDataOf(
+            DownloadWorker.KEY_TRACK_ID to track.id,
+            DownloadWorker.KEY_TITLE to track.title,
+            DownloadWorker.KEY_ARTIST to track.artist,
+            DownloadWorker.KEY_ALBUM to track.album,
+            DownloadWorker.KEY_ARTWORK_URL to track.artworkUrl,
+            DownloadWorker.KEY_DURATION_MS to track.durationMs,
+            DownloadWorker.KEY_TRACK_NUMBER to (track.trackNumber ?: 0),
+            DownloadWorker.KEY_YEAR to (track.year ?: 0),
+            DownloadWorker.KEY_ARTIST_ID to track.artistId,
+        )
     }
 }

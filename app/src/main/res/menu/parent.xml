@@ -30,6 +30,10 @@
         android:icon="@drawable/ic_explore_24"
         android:title="@string/lbl_go_to_online_profile" />
     <item
+        android:id="@+id/action_change_artist_photo"
+        android:icon="@drawable/ic_edit_24"
+        android:title="@string/lbl_change_artist_photo" />
+    <item
         android:id="@+id/action_share"
         android:icon="@drawable/ic_share_24"
         android:title="@string/lbl_share" />

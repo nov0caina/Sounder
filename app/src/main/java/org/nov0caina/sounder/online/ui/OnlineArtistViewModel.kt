@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.nov0caina.sounder.R
+import org.nov0caina.sounder.online.artist.ArtistCoverResolver
 import org.nov0caina.sounder.online.db.FavoriteArtistDao
 import org.nov0caina.sounder.online.db.FavoriteArtistEntity
 import org.nov0caina.sounder.online.download.DownloadItem
@@ -39,7 +40,8 @@ class OnlineArtistViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repository: OnlineMusicRepository,
     val downloadManager: DownloadManager,
-    private val favoriteArtistDao: FavoriteArtistDao
+    private val favoriteArtistDao: FavoriteArtistDao,
+    private val artistCoverResolver: ArtistCoverResolver,
 ) : ViewModel() {
 
     private val _artistDetail = MutableStateFlow<OnlineArtistDetail?>(null)
@@ -87,6 +89,14 @@ class OnlineArtistViewModel @Inject constructor(
                     _currentArtistId.value = resolvedId
                     val detail = repository.browseArtist(resolvedId)
                     _artistDetail.value = detail
+
+                    launch(Dispatchers.IO) {
+                        try {
+                            cacheOnlineArtistAvatar(detail, artistCoverResolver)
+                        } catch (e: Exception) {
+                            L.w(e, "Opportunistic artist cover cache failed for %s", detail.name)
+                        }
+                    }
 
                     // Background enrichment so the artist profile displays at least 20 tracks
                     if (detail.topSongs.size < 20) {
@@ -136,6 +146,18 @@ class OnlineArtistViewModel @Inject constructor(
             val candidateTitle = SongMatcher.normalizeTitle(candidate.title)
             if (candidateTitle.isEmpty()) return false
             return combined.any { SongMatcher.normalizeTitle(it.title) == candidateTitle }
+        }
+
+        suspend fun cacheOnlineArtistAvatar(
+            detail: OnlineArtistDetail,
+            resolver: ArtistCoverResolver,
+        ) {
+            if (detail.name.isBlank() || detail.avatarUrl.isNullOrBlank()) return
+            resolver.cacheFromKnownArtist(
+                artistName = detail.name,
+                artistId = detail.id,
+                avatarUrl = detail.avatarUrl,
+            )
         }
 
         suspend fun performToggleFavorite(

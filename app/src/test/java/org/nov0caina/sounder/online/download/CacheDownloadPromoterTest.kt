@@ -83,4 +83,25 @@ class CacheDownloadPromoterTest {
         assertEquals(1, networkCalls.get())
         assertArrayEquals(remotePayload, result.tempFile.readBytes())
     }
+
+    @Test
+    fun `buildDownloadInputData propagates artistId for proactive artist photo caching`() {
+        val track = org.nov0caina.sounder.online.model.OnlineTrack(
+            id = "vid_2pac",
+            title = "Changes",
+            artist = "2Pac",
+            album = "Greatest Hits",
+            durationMs = 268_000L,
+            artworkUrl = "https://img/cover.jpg",
+            trackNumber = 5,
+            year = 1998,
+            albumId = "MPREb_123",
+            artistId = "UC_2PAC_OFFICIAL",
+        )
+
+        val data = DownloadManager.buildDownloadInputData(track)
+        assertEquals("UC_2PAC_OFFICIAL", data.getString(DownloadWorker.KEY_ARTIST_ID))
+        assertEquals("2Pac", data.getString(DownloadWorker.KEY_ARTIST))
+        assertEquals("vid_2pac", data.getString(DownloadWorker.KEY_TRACK_ID))
+    }
 }

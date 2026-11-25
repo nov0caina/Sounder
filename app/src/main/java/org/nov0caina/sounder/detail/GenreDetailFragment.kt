@@ -24,9 +24,11 @@ import androidx.core.view.isVisible
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.FragmentDetailBinding
 import org.nov0caina.sounder.detail.list.GenreDetailListAdapter
+import org.nov0caina.sounder.image.ArtistCoverManager
 import org.nov0caina.sounder.image.coil.GalleryCoverCollection
 import org.nov0caina.sounder.list.Item
 import org.nov0caina.sounder.list.ListFragment
@@ -34,6 +36,7 @@ import org.nov0caina.sounder.list.menu.Menu
 import org.nov0caina.sounder.music.PlaylistDecision
 import org.nov0caina.sounder.music.PlaylistMessage
 import org.nov0caina.sounder.music.resolve
+import org.nov0caina.sounder.online.artist.ArtistCoverResolver
 import org.nov0caina.sounder.playback.PlaybackDecision
 import org.nov0caina.sounder.util.collect
 import org.nov0caina.sounder.util.collectImmediately
@@ -58,6 +61,8 @@ class GenreDetailFragment : DetailFragment<Genre, Music>() {
     // as a UID, as that is the only safe way to parcel an genre.
     private val args: GenreDetailFragmentArgs by navArgs()
     private val genreListAdapter = GenreDetailListAdapter(this)
+    @Inject lateinit var artistCoverResolver: ArtistCoverResolver
+    private var lastObservedCoverRev = 0L
 
     override fun getDetailListAdapter() = genreListAdapter
 
@@ -68,6 +73,7 @@ class GenreDetailFragment : DetailFragment<Genre, Music>() {
 
         // --- VIEWMODEL SETUP ---
         // DetailViewModel handles most initialization from the navigation argument.
+        lastObservedCoverRev = ArtistCoverManager.coverChanges.value
         detailModel.setGenre(args.genreUid)
         collectImmediately(detailModel.currentGenre, ::updateGenre)
         collectImmediately(detailModel.genreSongList, ::updateList)
@@ -83,6 +89,14 @@ class GenreDetailFragment : DetailFragment<Genre, Music>() {
             ::updatePlayback,
         )
         collect(playbackModel.playbackDecision.flow, ::handlePlaybackDecision)
+        collect(ArtistCoverManager.coverChanges) { rev ->
+            if (rev != lastObservedCoverRev) {
+                lastObservedCoverRev = rev
+                if (genreListAdapter.itemCount > 0) {
+                    genreListAdapter.notifyItemRangeChanged(0, genreListAdapter.itemCount)
+                }
+            }
+        }
     }
 
     override fun onDestroyBinding(binding: FragmentDetailBinding) {
@@ -172,6 +186,7 @@ class GenreDetailFragment : DetailFragment<Genre, Music>() {
 
     private fun updateList(list: List<Item>) {
         genreListAdapter.update(list, detailModel.genreSongInstructions.consume())
+        artistCoverResolver.scheduleResolveAll(list.filterIsInstance<Artist>())
     }
 
     private fun handleShow(show: Show?) {

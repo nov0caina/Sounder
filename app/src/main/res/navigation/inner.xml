@@ -52,6 +52,10 @@
         app:destination="@id/show_artist_choices_dialog" />
 
     <action
+        android:id="@+id/action_global_artist_photo_picker"
+        app:destination="@id/artist_photo_picker_dialog" />
+
+    <action
         android:id="@+id/action_global_online_artist"
         app:destination="@id/online_artist_fragment" />
 
@@ -736,4 +740,14 @@
         android:name="org.nov0caina.sounder.music.locations.LocationsDialog"
         android:label="music_locations_dialog"
         tools:layout="@layout/dialog_music_locations" />
+
+    <dialog
+        android:id="@+id/artist_photo_picker_dialog"
+        android:name="org.nov0caina.sounder.detail.decision.ArtistPhotoPickerDialog"
+        android:label="artist_photo_picker_dialog"
+        tools:layout="@layout/dialog_artist_photo_picker">
+        <argument
+            android:name="artistUid"
+            app:argType="org.oxycblt.musikr.Music$UID" />
+    </dialog>
 </navigation>

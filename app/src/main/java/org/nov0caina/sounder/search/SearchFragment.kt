@@ -35,10 +35,12 @@ import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.transition.MaterialSharedAxis
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.FragmentSearchBinding
 import org.nov0caina.sounder.detail.DetailViewModel
 import org.nov0caina.sounder.detail.Show
+import org.nov0caina.sounder.image.ArtistCoverManager
 import org.nov0caina.sounder.list.Item
 import org.nov0caina.sounder.list.ListFragment
 import org.nov0caina.sounder.list.ListViewModel
@@ -50,6 +52,7 @@ import org.nov0caina.sounder.music.MusicType
 import org.nov0caina.sounder.music.MusicViewModel
 import org.nov0caina.sounder.music.PlaylistDecision
 import org.nov0caina.sounder.music.PlaylistMessage
+import org.nov0caina.sounder.online.artist.ArtistCoverResolver
 import org.nov0caina.sounder.playback.PlaybackDecision
 import org.nov0caina.sounder.playback.PlaybackViewModel
 import org.nov0caina.sounder.ui.FadingToolbarOffsetListener
@@ -84,6 +87,8 @@ class SearchFragment : ListFragment<Music, FragmentSearchBinding>() {
     override val listModel: ListViewModel by activityViewModels()
     override val playbackModel: PlaybackViewModel by activityViewModels()
     override val musicModel: MusicViewModel by activityViewModels()
+    @Inject lateinit var artistCoverResolver: ArtistCoverResolver
+    private var lastObservedCoverRev = 0L
     private val searchAdapter = SearchAdapter(this)
     private var touchHelper: ItemTouchHelper? = null
     private var getContentLauncher: ActivityResultLauncher<String>? = null
@@ -210,6 +215,7 @@ class SearchFragment : ListFragment<Music, FragmentSearchBinding>() {
 
         // --- VIEWMODEL SETUP ---
 
+        lastObservedCoverRev = ArtistCoverManager.coverChanges.value
         collectImmediately(searchModel.searchResults, ::updateSearchResults)
         collectImmediately(listModel.selected, ::updateSelection)
         collect(listModel.menu.flow, ::handleMenu)
@@ -223,6 +229,14 @@ class SearchFragment : ListFragment<Music, FragmentSearchBinding>() {
         )
         collect(playbackModel.playbackDecision.flow, ::handlePlaybackDecision)
         collect(detailModel.toShow.flow, ::handleShow)
+        collect(ArtistCoverManager.coverChanges) { rev ->
+            if (rev != lastObservedCoverRev) {
+                lastObservedCoverRev = rev
+                if (searchAdapter.itemCount > 0) {
+                    searchAdapter.notifyItemRangeChanged(0, searchAdapter.itemCount)
+                }
+            }
+        }
     }
 
     override fun onDestroyBinding(binding: FragmentSearchBinding) {
@@ -255,6 +269,7 @@ class SearchFragment : ListFragment<Music, FragmentSearchBinding>() {
 
     private fun updateSearchResults(results: List<Item>) {
         val binding = requireBinding()
+        artistCoverResolver.scheduleResolveAll(results.filterIsInstance<Artist>())
         // Don't show the RecyclerView (and it's stray overscroll effects) when there
         // are no results.
         binding.searchRecycler.isInvisible = results.isEmpty()

@@ -1572,4 +1572,78 @@ class InnerTubeParserTest {
         val selected = org.nov0caina.sounder.online.ui.HomeFeedViewModel.selectQuickAccessTracks(sampleFeed, maxTracks = 5)
         assertEquals(listOf("s1", "s2", "s3", "s4", "s5"), selected.map { it.id })
     }
+
+    @Test
+    fun testCanonicalImageKeyAndArtistIdExtraction() {
+        val sizeA = "https://yt3.googleusercontent.com/abc123=w120-h120-l90-rj"
+        val sizeB = "https://YT3.googleusercontent.com/abc123=s800?foo=bar"
+        val different = "https://yt3.googleusercontent.com/xyz999=w544-h544-l90-rj"
+        assertEquals(
+            InnerTubeParser.canonicalImageKey(sizeA),
+            InnerTubeParser.canonicalImageKey(sizeB),
+        )
+        assertFalse(
+            InnerTubeParser.canonicalImageKey(sizeA) == InnerTubeParser.canonicalImageKey(different)
+        )
+
+        val artistBrowseJson = """
+        {
+          "header": {
+            "musicImmersiveHeaderRenderer": {
+              "title": { "runs": [{ "text": "2Pac" }] },
+              "thumbnail": {
+                "musicThumbnailRenderer": {
+                  "thumbnail": {
+                    "thumbnails": [
+                      { "url": "https://lh3.googleusercontent.com/pac_header=w1200-h500-p-l90-rj" }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+        """.trimIndent()
+        val detail = InnerTubeParser.parseArtistDetail("UC_2PAC", artistBrowseJson)
+        assertEquals("2Pac", detail.name)
+        assertEquals("https://lh3.googleusercontent.com/pac_header=w544-h544-l90-rj", detail.avatarUrl)
+
+        val trackRenderer = JSONObject("""
+        {
+          "playlistItemData": { "videoId": "vid_changes" },
+          "flexColumns": [
+            {
+              "musicResponsiveListItemFlexColumnRenderer": {
+                "text": { "runs": [{ "text": "Changes" }] }
+              }
+            },
+            {
+              "musicResponsiveListItemFlexColumnRenderer": {
+                "text": {
+                  "runs": [
+                    {
+                      "text": "2Pac",
+                      "navigationEndpoint": {
+                        "browseEndpoint": {
+                          "browseId": "UC_2PAC",
+                          "browseEndpointContextSupportedConfigs": {
+                            "browseEndpointContextMusicConfig": {
+                              "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+        """.trimIndent())
+        val track = InnerTubeParser.parseTrackItem(trackRenderer)
+        assertNotNull(track)
+        assertEquals("UC_2PAC", track?.artistId)
+        assertEquals("2Pac", track?.artist)
+    }
 }

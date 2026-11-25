@@ -1016,6 +1016,25 @@ open class InnerTubeClient(
     }
 
     /**
+     * Executes a lightweight single-request artist search without category expansion or continuations.
+     */
+    open suspend fun searchArtistsLightweight(query: String): List<OnlineArtistSummary> =
+        fetchSearchPayload(query, params = PARAMS_ARTISTS).artists
+
+    /**
+     * Executes a lightweight single-request song search without category expansion or continuations.
+     */
+    open suspend fun searchSongsLightweight(query: String): List<OnlineTrack> =
+        fetchSearchPayload(query, params = PARAMS_SONGS).tracks
+
+    /**
+     * Browses artist overview (name, avatar/header URL, top songs, initial releases) without
+     * fetching full discography continuations.
+     */
+    open suspend fun browseArtistOverview(browseId: String): OnlineArtistDetail =
+        browseArtistCore(browseId, fetchFullDiscography = false)
+
+    /**
      * Browses artist catalog (avatar, bio, top songs, complete discography, related artists).
      */
     open suspend fun browseArtist(browseId: String): OnlineArtistDetail =

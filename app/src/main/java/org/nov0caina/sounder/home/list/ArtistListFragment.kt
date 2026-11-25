@@ -25,10 +25,12 @@ import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.fragment.app.activityViewModels
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.FragmentHomeListBinding
 import org.nov0caina.sounder.detail.DetailViewModel
 import org.nov0caina.sounder.home.HomeViewModel
+import org.nov0caina.sounder.image.ArtistCoverManager
 import org.nov0caina.sounder.list.ListFragment
 import org.nov0caina.sounder.list.ListViewModel
 import org.nov0caina.sounder.list.SelectableListListener
@@ -38,8 +40,10 @@ import org.nov0caina.sounder.list.recycler.FastScrollRecyclerView
 import org.nov0caina.sounder.list.sort.Sort
 import org.nov0caina.sounder.music.IndexingState
 import org.nov0caina.sounder.music.MusicViewModel
+import org.nov0caina.sounder.online.artist.ArtistCoverResolver
 import org.nov0caina.sounder.playback.PlaybackViewModel
 import org.nov0caina.sounder.playback.formatDurationMsPopup
+import org.nov0caina.sounder.util.collect
 import org.nov0caina.sounder.util.collectImmediately
 import org.nov0caina.sounder.util.positiveOrNull
 import org.oxycblt.musikr.Artist
@@ -62,7 +66,10 @@ class ArtistListFragment :
     override val listModel: ListViewModel by activityViewModels()
     override val musicModel: MusicViewModel by activityViewModels()
     override val playbackModel: PlaybackViewModel by activityViewModels()
-    private val artistAdapter = ArtistAdapter(this)
+    @Inject lateinit var artistCoverResolver: ArtistCoverResolver
+    private var lastObservedCoverRev = 0L
+    private val artistAdapter =
+        ArtistAdapter(this) { artist -> artistCoverResolver.scheduleResolve(artist) }
 
     override fun onCreateBinding(inflater: LayoutInflater) =
         FragmentHomeListBinding.inflate(inflater)
@@ -88,6 +95,7 @@ class ArtistListFragment :
             homeModel.startChooseMusicLocations()
         }
 
+        lastObservedCoverRev = ArtistCoverManager.coverChanges.value
         collectImmediately(homeModel.artistList, ::updateArtists)
         collectImmediately(homeModel.empty, musicModel.indexingState, ::updateNoMusicIndicator)
         collectImmediately(listModel.selected, ::updateSelection)
@@ -97,6 +105,14 @@ class ArtistListFragment :
             playbackModel.isPlaying,
             ::updatePlayback,
         )
+        collect(ArtistCoverManager.coverChanges) { rev ->
+            if (rev != lastObservedCoverRev) {
+                lastObservedCoverRev = rev
+                if (artistAdapter.itemCount > 0) {
+                    artistAdapter.notifyItemRangeChanged(0, artistAdapter.itemCount)
+                }
+            }
+        }
     }
 
     override fun onDestroyBinding(binding: FragmentHomeListBinding) {
@@ -147,6 +163,7 @@ class ArtistListFragment :
 
     private fun updateArtists(artists: List<Artist>) {
         artistAdapter.update(artists, homeModel.artistInstructions.consume())
+        artistCoverResolver.scheduleResolveAll(artists)
     }
 
     private fun updateNoMusicIndicator(empty: Boolean, indexingState: IndexingState?) {
@@ -175,14 +192,18 @@ class ArtistListFragment :
      *
      * @param listener An [SelectableListListener] to bind interactions to.
      */
-    private class ArtistAdapter(private val listener: SelectableListListener<Artist>) :
-        SelectionIndicatorAdapter<Artist, ArtistViewHolder>(ArtistViewHolder.DIFF_CALLBACK) {
+    private class ArtistAdapter(
+        private val listener: SelectableListListener<Artist>,
+        private val onBindArtist: (Artist) -> Unit,
+    ) : SelectionIndicatorAdapter<Artist, ArtistViewHolder>(ArtistViewHolder.DIFF_CALLBACK) {
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
             ArtistViewHolder.from(parent)
 
         override fun onBindViewHolder(holder: ArtistViewHolder, position: Int) {
-            holder.bind(getItem(position), listener)
+            val item = getItem(position)
+            holder.bind(item, listener)
+            onBindArtist(item)
         }
     }
 }

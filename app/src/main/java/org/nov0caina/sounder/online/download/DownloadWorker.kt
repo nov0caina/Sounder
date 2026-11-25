@@ -29,6 +29,7 @@ import org.json.JSONObject
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.music.MusicRepository
 import org.nov0caina.sounder.online.OnlineSettings
+import org.nov0caina.sounder.online.artist.ArtistCoverResolver
 import org.nov0caina.sounder.online.cache.StreamingCacheManager
 import org.nov0caina.sounder.online.innertube.InnerTubeClient
 import org.nov0caina.sounder.online.innertube.InnerTubeParser
@@ -46,6 +47,7 @@ interface DownloadWorkerEntryPoint {
     fun musicRepository(): MusicRepository
     fun streamingCacheManager(): StreamingCacheManager
     fun downloadManager(): DownloadManager
+    fun artistCoverResolver(): ArtistCoverResolver
 }
 
 class DownloadWorker(
@@ -73,6 +75,7 @@ class DownloadWorker(
         const val KEY_ERROR = "error"
         const val KEY_TRACK_NUMBER = "track_number"
         const val KEY_YEAR = "year"
+        const val KEY_ARTIST_ID = "artist_id"
         private const val MAX_RETRY_ATTEMPTS = 6
 
         private data class ITunesMeta(
@@ -116,6 +119,8 @@ class DownloadWorker(
             val effectiveArtworkUrl = artworkUrl?.takeIf { it.isNotBlank() } ?: cachedEntity?.artworkUrl
             val effectiveTrackNumber = if (inputTrackNumber > 0) inputTrackNumber else (cachedEntity?.trackNumber ?: 0)
             val effectiveYear = if (inputYear > 0) inputYear else (cachedEntity?.year ?: 0)
+            val effectiveArtistId = inputData.getString(KEY_ARTIST_ID)?.takeIf { it.isNotBlank() }
+                ?: cachedEntity?.artistId
 
             // 1. Resolve Metadata via iTunes Search API (skip when offline & promoting from cache)
             val resolvedTitle = LyricsSanitizer.cleanTitle(title, artist)
@@ -410,7 +415,22 @@ class DownloadWorker(
                 }
             }
 
-            // 8. Trigger MediaScanner and Auxio Library Refresh
+            // 8. Opportunistically cache artist profile photo when online & not locked
+            if (savedSuccessfully) {
+                try {
+                    withTimeoutOrNull(4000L) {
+                        entryPoint.artistCoverResolver().cacheFromKnownArtist(
+                            artistName = artist,
+                            artistId = effectiveArtistId,
+                            avatarUrl = null,
+                        )
+                    }
+                } catch (e: Exception) {
+                    L.w(e, "Opportunistic artist cover cache failed for %s", artist)
+                }
+            }
+
+            // 9. Trigger MediaScanner and Auxio Library Refresh
             val filesToScan = mutableListOf(audioFile.absolutePath)
             val albumCoverFile = File(targetDir, "cover.jpg")
             if (albumCoverFile.exists()) {
