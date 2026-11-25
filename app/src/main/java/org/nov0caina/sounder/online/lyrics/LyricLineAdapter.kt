@@ -1,6 +1,5 @@
 package org.nov0caina.sounder.online.lyrics
 
-import android.graphics.Typeface
 import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.ViewGroup
@@ -65,12 +64,10 @@ class LyricLineAdapter(
             if (isActive) {
                 binding.lyricLineText.alpha = 1.0f
                 binding.lyricLineText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
-                binding.lyricLineText.setTypeface(null, Typeface.BOLD)
                 binding.lyricLineText.setTextColor(context.getAttrColorCompat(AR.attr.colorPrimary))
             } else {
                 binding.lyricLineText.alpha = 0.45f
                 binding.lyricLineText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-                binding.lyricLineText.setTypeface(null, Typeface.NORMAL)
                 binding.lyricLineText.setTextColor(context.getAttrColorCompat(MR.attr.colorOnSurface))
             }
 
