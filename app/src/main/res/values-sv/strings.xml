@@ -564,4 +564,14 @@ OBS: Var försiktig vid användning av denna tjänst, om du stänger ner den och
     <string name="lbl_user_top_trends_sub">Dina personliga trender baserat på uppspelning</string>
     <string name="lbl_discover_national_trends">Trendar i ditt land</string>
     <string name="lbl_discover_national_trends_sub">De mest spelade hitsen i din region</string>
+    <string name="lbl_change_artist_photo">Ändra artistbild</string>
+    <string name="lbl_official_artist_photos">Officiella bilder</string>
+    <string name="lbl_choose_from_gallery">Välj från galleri</string>
+    <string name="lbl_reset_artist_photo">Återställ</string>
+    <string name="msg_loading_artist_photos">Söker efter officiella bilder…</string>
+    <string name="msg_no_official_artist_photos">Inga officiella bilder hittades. Du kan välja en från galleriet.</string>
+    <string name="msg_artist_photos_offline">Anslut till internet för att ladda officiella bilder, eller välj från galleriet.</string>
+    <string name="msg_artist_photo_updated">Artistbild uppdaterad</string>
+    <string name="msg_artist_photo_reset">Artistbild återställd</string>
+    <string name="err_artist_photo_save_failed">Kunde inte spara artistbild</string>
 </resources>

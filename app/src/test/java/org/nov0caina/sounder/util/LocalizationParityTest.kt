@@ -232,6 +232,16 @@ class LocalizationParityTest {
             "msg_download_waiting_wifi",
             "dialog_download_waiting_title",
             "dialog_download_waiting_message",
+            "lbl_change_artist_photo",
+            "lbl_official_artist_photos",
+            "lbl_choose_from_gallery",
+            "lbl_reset_artist_photo",
+            "msg_loading_artist_photos",
+            "msg_no_official_artist_photos",
+            "msg_artist_photos_offline",
+            "msg_artist_photo_updated",
+            "msg_artist_photo_reset",
+            "err_artist_photo_save_failed",
         )
 
         val removedLegacyKeys = listOf(

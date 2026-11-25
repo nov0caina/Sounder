@@ -582,4 +582,14 @@ UPOZORENJE: Oprez pri upravljanju ovom uslugom. Ako je zatvoriš i zatim je poku
     <string name="lbl_user_top_trends_sub">Vaši osobni trendovi na temelju slušanja</string>
     <string name="lbl_discover_national_trends">U trendu u vašoj zemlji</string>
     <string name="lbl_discover_national_trends_sub">Najčešće slušani hitovi u vašoj regiji</string>
+    <string name="lbl_change_artist_photo">Promijeni sliku izvođača</string>
+    <string name="lbl_official_artist_photos">Službene fotografije</string>
+    <string name="lbl_choose_from_gallery">Odaberi iz galerije</string>
+    <string name="lbl_reset_artist_photo">Vrati zadano</string>
+    <string name="msg_loading_artist_photos">Traženje službenih fotografija…</string>
+    <string name="msg_no_official_artist_photos">Nisu pronađene službene fotografije. Možete odabrati iz galerije.</string>
+    <string name="msg_artist_photos_offline">Povežite se s internetom za učitavanje službenih fotografija ili odaberite iz galerije.</string>
+    <string name="msg_artist_photo_updated">Slika izvođača ažurirana</string>
+    <string name="msg_artist_photo_reset">Slika izvođača vraćena na zadano</string>
+    <string name="err_artist_photo_save_failed">Spremanje slike izvođača nije uspjelo</string>
 </resources>

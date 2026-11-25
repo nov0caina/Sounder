@@ -576,4 +576,14 @@ PERINGATAN: Hati-hati saat mengontrol layanan ini, jika Anda menutupnya dan kemu
     <string name="lbl_user_top_trends_sub">Tren pribadi Anda berdasarkan pemutaran</string>
     <string name="lbl_discover_national_trends">Tren di Negara Anda</string>
     <string name="lbl_discover_national_trends_sub">Lagu terpopuler yang paling sering diputar di wilayah Anda</string>
+    <string name="lbl_change_artist_photo">Ubah foto artis</string>
+    <string name="lbl_official_artist_photos">Foto resmi</string>
+    <string name="lbl_choose_from_gallery">Pilih dari galeri</string>
+    <string name="lbl_reset_artist_photo">Reset</string>
+    <string name="msg_loading_artist_photos">Mencari foto resmi…</string>
+    <string name="msg_no_official_artist_photos">Foto resmi tidak ditemukan. Anda dapat memilih dari galeri.</string>
+    <string name="msg_artist_photos_offline">Hubungkan ke internet untuk memuat foto resmi, atau pilih dari galeri.</string>
+    <string name="msg_artist_photo_updated">Foto artis diperbarui</string>
+    <string name="msg_artist_photo_reset">Foto artis direset</string>
+    <string name="err_artist_photo_save_failed">Gagal menyimpan foto artis</string>
 </resources>

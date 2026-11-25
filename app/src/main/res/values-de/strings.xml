@@ -578,4 +578,14 @@ ACHTUNG: Sei vorsichtig bei der Steuerung dieses Dienstes. Wenn du ihn schließt
     <string name="lbl_user_top_trends_sub">Deine persönlichen Trends basierend auf deinem Verlauf</string>
     <string name="lbl_discover_national_trends">Trends in deinem Land</string>
     <string name="lbl_discover_national_trends_sub">Die meistgespielten Hits in deiner Region</string>
+    <string name="lbl_change_artist_photo">Künstlerfoto ändern</string>
+    <string name="lbl_official_artist_photos">Offizielle Fotos</string>
+    <string name="lbl_choose_from_gallery">Aus Galerie wählen</string>
+    <string name="lbl_reset_artist_photo">Zurücksetzen</string>
+    <string name="msg_loading_artist_photos">Suche offizielle Fotos…</string>
+    <string name="msg_no_official_artist_photos">Keine offiziellen Fotos gefunden. Du kannst eines aus deiner Galerie wählen.</string>
+    <string name="msg_artist_photos_offline">Verbinde dich mit dem Internet, um offizielle Fotos zu laden, oder wähle eines aus deiner Galerie.</string>
+    <string name="msg_artist_photo_updated">Künstlerfoto aktualisiert</string>
+    <string name="msg_artist_photo_reset">Künstlerfoto zurückgesetzt</string>
+    <string name="err_artist_photo_save_failed">Künstlerfoto konnte nicht gespeichert werden</string>
 </resources>

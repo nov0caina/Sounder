@@ -554,4 +554,14 @@ ADVARSEL: Vær varsom med å kontrollere denne tjenesten, hvis du lukker den og 
     <string name="lbl_user_top_trends_sub">Dine personlige trender basert på avspilling</string>
     <string name="lbl_discover_national_trends">Trender i landet ditt</string>
     <string name="lbl_discover_national_trends_sub">De mest spilte hitene i din region</string>
+    <string name="lbl_change_artist_photo">Endre artistbilde</string>
+    <string name="lbl_official_artist_photos">Offisielle bilder</string>
+    <string name="lbl_choose_from_gallery">Velg fra galleri</string>
+    <string name="lbl_reset_artist_photo">Tilbakestill</string>
+    <string name="msg_loading_artist_photos">Søker etter offisielle bilder…</string>
+    <string name="msg_no_official_artist_photos">Ingen offisielle bilder funnet. Du kan velge et fra galleriet.</string>
+    <string name="msg_artist_photos_offline">Koble til internett for å laste inn offisielle bilder, eller velg fra galleriet.</string>
+    <string name="msg_artist_photo_updated">Artistbilde oppdatert</string>
+    <string name="msg_artist_photo_reset">Artistbilde tilbakestilt</string>
+    <string name="err_artist_photo_save_failed">Kunne ikke lagre artistbilde</string>
 </resources>

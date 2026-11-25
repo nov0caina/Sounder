@@ -359,4 +359,14 @@
     <string name="lbl_user_top_trends_sub">گرایش‌یل شخصی تو بر اساس گوش دادن</string>
     <string name="lbl_discover_national_trends">داغ‌ترین‌یل ولات تو</string>
     <string name="lbl_discover_national_trends_sub">آهنگ‌یل پرشنونده منطقه تو</string>
+    <string name="lbl_change_artist_photo">تغییر عکس هنرمند</string>
+    <string name="lbl_official_artist_photos">عکس‌یل رسمی</string>
+    <string name="lbl_choose_from_gallery">انتخاب ز گالری</string>
+    <string name="lbl_reset_artist_photo">ریست</string>
+    <string name="msg_loading_artist_photos">در حال جستجوی عکس‌یل رسمی…</string>
+    <string name="msg_no_official_artist_photos">عکس رسمی پیدا نبو. ایتری ز گالری انتخاب کنی.</string>
+    <string name="msg_artist_photos_offline">سی دانلود عکس‌یل رسمی و اینترنت وصل بو یا ز گالری انتخاب کن.</string>
+    <string name="msg_artist_photo_updated">عکس هنرمند آپدیت بی</string>
+    <string name="msg_artist_photo_reset">عکس هنرمند ریست بی</string>
+    <string name="err_artist_photo_save_failed">عکس هنرمند ذخیره نبو</string>
 </resources>

@@ -290,4 +290,14 @@
     <string name="lbl_user_top_trends_sub">تہاڈے سنن دی بنیاد تے ذاتی رجحانات</string>
     <string name="lbl_discover_national_trends">تہاڈے ملک وچ ٹرینڈنگ</string>
     <string name="lbl_discover_national_trends_sub">تہاڈے علاقے وچ سب توں ودھ چلے ہٹ گانے</string>
+    <string name="lbl_change_artist_photo">فنکار دی تصویر بدلو</string>
+    <string name="lbl_official_artist_photos">سرکاری تصویراں</string>
+    <string name="lbl_choose_from_gallery">گیلری وچوں چنو</string>
+    <string name="lbl_reset_artist_photo">ری سیٹ کرو</string>
+    <string name="msg_loading_artist_photos">سرکاری تصویراں لبھیاں جا رہیاں نیں…</string>
+    <string name="msg_no_official_artist_photos">کوئی سرکاری تصویر نہیں لبھی۔ تسیں گیلری وچوں چن سکدے او۔</string>
+    <string name="msg_artist_photos_offline">سرکاری تصویراں لوڈ کرن لئی انٹرنیٹ نال جڑو، یا گیلری وچوں چنو۔</string>
+    <string name="msg_artist_photo_updated">فنکار دی تصویر اپڈیٹ ہو گئی</string>
+    <string name="msg_artist_photo_reset">فنکار دی تصویر ری سیٹ ہو گئی</string>
+    <string name="err_artist_photo_save_failed">فنکار دی تصویر محفوظ نہیں ہو سکی</string>
 </resources>

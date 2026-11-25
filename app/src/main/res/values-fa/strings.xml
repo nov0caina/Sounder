@@ -574,4 +574,14 @@
     <string name="lbl_user_top_trends_sub">روندهای شخصی شما بر اساس پخش موسیقی</string>
     <string name="lbl_discover_national_trends">داغ‌ترین‌های کشور شما</string>
     <string name="lbl_discover_national_trends_sub">پرمخاطب‌ترین آهنگ‌های منطقه شما</string>
+    <string name="lbl_change_artist_photo">تغییر تصویر هنرمند</string>
+    <string name="lbl_official_artist_photos">تصاویر رسمی</string>
+    <string name="lbl_choose_from_gallery">انتخاب از گالری</string>
+    <string name="lbl_reset_artist_photo">بازنشانی</string>
+    <string name="msg_loading_artist_photos">در حال یافتن تصاویر رسمی…</string>
+    <string name="msg_no_official_artist_photos">تصویر رسمی یافت نشد. می‌توانید از گالری انتخاب کنید.</string>
+    <string name="msg_artist_photos_offline">برای بارگذاری تصاویر رسمی به اینترنت متصل شوید یا از گالری انتخاب کنید.</string>
+    <string name="msg_artist_photo_updated">تصویر هنرمند به‌روزرسانی شد</string>
+    <string name="msg_artist_photo_reset">تصویر هنرمند بازنشانی شد</string>
+    <string name="err_artist_photo_save_failed">ذخیره تصویر هنرمند انجام نشد</string>
 </resources>

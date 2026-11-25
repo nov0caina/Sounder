@@ -569,4 +569,14 @@ KUJDES: Kini kujdes kur kontrolloni këtë shërbim; nëse e mbyllni dhe pastaj 
     <string name="lbl_user_top_trends_sub">Trendet tuaja personale bazuar në dëgjime</string>
     <string name="lbl_discover_national_trends">Në trend në vendin tuaj</string>
     <string name="lbl_discover_national_trends_sub">Hitet më të luajtura në rajonin tuaj</string>
+    <string name="lbl_change_artist_photo">Ndrysho foton e artistit</string>
+    <string name="lbl_official_artist_photos">Foto zyrtare</string>
+    <string name="lbl_choose_from_gallery">Zgjidh nga galeria</string>
+    <string name="lbl_reset_artist_photo">Rivendos</string>
+    <string name="msg_loading_artist_photos">Duke kërkuar foto zyrtare…</string>
+    <string name="msg_no_official_artist_photos">Nuk u gjetën foto zyrtare. Mund të zgjidhni një nga galeria.</string>
+    <string name="msg_artist_photos_offline">Lidhu me internetin për të ngarkuar foto zyrtare ose zgjidh nga galeria.</string>
+    <string name="msg_artist_photo_updated">Fotoja e artistit u përditësua</string>
+    <string name="msg_artist_photo_reset">Fotoja e artistit u rivendos</string>
+    <string name="err_artist_photo_save_failed">Fotoja e artistit nuk mund të ruhej</string>
 </resources>

@@ -388,4 +388,14 @@
     <string name="lbl_user_top_trends_sub">Οι προσωπικές σας τάσεις με βάση τις αναπαραγωγές</string>
     <string name="lbl_discover_national_trends">Τάσεις στη χώρα σας</string>
     <string name="lbl_discover_national_trends_sub">Οι πιο δημοφιλείς επιτυχίες στην περιοχή σας</string>
+    <string name="lbl_change_artist_photo">Αλλαγή φωτογραφίας καλλιτέχνη</string>
+    <string name="lbl_official_artist_photos">Επίσημες φωτογραφίες</string>
+    <string name="lbl_choose_from_gallery">Επιλογή από τη συλλογή</string>
+    <string name="lbl_reset_artist_photo">Επαναφορά</string>
+    <string name="msg_loading_artist_photos">Αναζήτηση επίσημων φωτογραφιών…</string>
+    <string name="msg_no_official_artist_photos">Δεν βρέθηκαν επίσημες φωτογραφίες. Μπορείτε να επιλέξετε μία από τη συλλογή.</string>
+    <string name="msg_artist_photos_offline">Συνδεθείτε στο διαδίκτυο για φόρτωση επίσημων φωτογραφιών ή επιλέξτε από τη συλλογή.</string>
+    <string name="msg_artist_photo_updated">Η φωτογραφία καλλιτέχνη ενημερώθηκε</string>
+    <string name="msg_artist_photo_reset">Η φωτογραφία καλλιτέχνη επαναφέρθηκε</string>
+    <string name="err_artist_photo_save_failed">Αποτυχία αποθήκευσης φωτογραφίας καλλιτέχνη</string>
 </resources>

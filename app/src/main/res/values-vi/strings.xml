@@ -276,4 +276,14 @@
     <string name="lbl_user_top_trends_sub">Xu hướng cá nhân dựa trên lịch sử nghe</string>
     <string name="lbl_discover_national_trends">Thịnh hành tại quốc gia của bạn</string>
     <string name="lbl_discover_national_trends_sub">Các bản hit được phát nhiều nhất trong khu vực của bạn</string>
+    <string name="lbl_change_artist_photo">Đổi ảnh nghệ sĩ</string>
+    <string name="lbl_official_artist_photos">Ảnh chính thức</string>
+    <string name="lbl_choose_from_gallery">Chọn từ thư viện</string>
+    <string name="lbl_reset_artist_photo">Đặt lại</string>
+    <string name="msg_loading_artist_photos">Đang tìm ảnh chính thức…</string>
+    <string name="msg_no_official_artist_photos">Không tìm thấy ảnh chính thức. Bạn có thể chọn ảnh từ thư viện.</string>
+    <string name="msg_artist_photos_offline">Kết nối internet để tải ảnh chính thức hoặc chọn từ thư viện.</string>
+    <string name="msg_artist_photo_updated">Đã cập nhật ảnh nghệ sĩ</string>
+    <string name="msg_artist_photo_reset">Đã đặt lại ảnh nghệ sĩ</string>
+    <string name="err_artist_photo_save_failed">Không thể lưu ảnh nghệ sĩ</string>
 </resources>

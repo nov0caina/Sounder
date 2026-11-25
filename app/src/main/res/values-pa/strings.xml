@@ -550,4 +550,14 @@
     <string name="lbl_user_top_trends_sub">ਤੁਹਾਡੇ ਸੁਣਨ ਦੇ ਆਧਾਰ \'ਤੇ ਨਿੱਜੀ ਰੁਝਾਨ</string>
     <string name="lbl_discover_national_trends">ਤੁਹਾਡੇ ਦੇਸ਼ ਵਿੱਚ ਟ੍ਰੈਂਡਿੰਗ</string>
     <string name="lbl_discover_national_trends_sub">ਤੁਹਾਡੇ ਖੇਤਰ ਵਿੱਚ ਸਭ ਤੋਂ ਵੱਧ ਚੱਲੇ ਹਿੱਟ ਗੀਤ</string>
+    <string name="lbl_change_artist_photo">ਕਲਾਕਾਰ ਦੀ ਫੋਟੋ ਬਦਲੋ</string>
+    <string name="lbl_official_artist_photos">ਅਧਿਕਾਰਤ ਫੋਟੋਆਂ</string>
+    <string name="lbl_choose_from_gallery">ਗੈਲਰੀ ਵਿੱਚੋਂ ਚੁਣੋ</string>
+    <string name="lbl_reset_artist_photo">ਰੀਸੈੱਟ ਕਰੋ</string>
+    <string name="msg_loading_artist_photos">ਅਧਿਕਾਰਤ ਫੋਟੋਆਂ ਲੱਭੀਆਂ ਜਾ ਰਹੀਆਂ ਹਨ…</string>
+    <string name="msg_no_official_artist_photos">ਕੋਈ ਅਧਿਕਾਰਤ ਫੋਟੋ ਨਹੀਂ ਮਿਲੀ। ਤੁਸੀਂ ਗੈਲਰੀ ਵਿੱਚੋਂ ਚੁਣ ਸਕਦੇ ਹੋ।</string>
+    <string name="msg_artist_photos_offline">ਅਧਿਕਾਰਤ ਫੋਟੋਆਂ ਲੋਡ ਕਰਨ ਲਈ ਇੰਟਰਨੈੱਟ ਨਾਲ ਜੁੜੋ, ਜਾਂ ਗੈਲਰੀ ਵਿੱਚੋਂ ਚੁਣੋ।</string>
+    <string name="msg_artist_photo_updated">ਕਲਾਕਾਰ ਦੀ ਫੋਟੋ ਅੱਪਡੇਟ ਹੋ ਗਈ</string>
+    <string name="msg_artist_photo_reset">ਕਲਾਕਾਰ ਦੀ ਫੋਟੋ ਰੀਸੈੱਟ ਹੋ ਗਈ</string>
+    <string name="err_artist_photo_save_failed">ਕਲਾਕਾਰ ਦੀ ਫੋਟੋ ਸੁਰੱਖਿਅਤ ਨਹੀਂ ਕੀਤੀ ਜਾ ਸਕੀ</string>
 </resources>

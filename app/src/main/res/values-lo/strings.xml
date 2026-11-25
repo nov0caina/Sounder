@@ -574,4 +574,14 @@
     <string name="lbl_user_top_trends_sub">ແນວໂນ້ມສ່ວນຕົວຂອງທ່ານຈາກການຟັງ</string>
     <string name="lbl_discover_national_trends">ກຳລັງມາແຮງໃນປະເທດຂອງທ່ານ</string>
     <string name="lbl_discover_national_trends_sub">ເພງຮິດທີ່ຫຼິ້ນຫຼາຍທີ່ສຸດໃນພາກພື້ນຂອງທ່ານ</string>
+    <string name="lbl_change_artist_photo">ປ່ຽນຮູບສິລະປິນ</string>
+    <string name="lbl_official_artist_photos">ຮູບທາງການ</string>
+    <string name="lbl_choose_from_gallery">ເລືອກຈາກຄັງຮູບ</string>
+    <string name="lbl_reset_artist_photo">ຣີເຊັດ</string>
+    <string name="msg_loading_artist_photos">ກຳລັງຊອກຫາຮູບທາງການ…</string>
+    <string name="msg_no_official_artist_photos">ບໍ່ພົບຮູບທາງການ. ທ່ານສາມາດເລືອກຈາກຄັງຮູບໄດ້.</string>
+    <string name="msg_artist_photos_offline">ເຊື່ອມຕໍ່ອິນເຕີເນັດເພື່ອໂຫຼດຮູບທາງການ ຫຼື ເລືອກຈາກຄັງຮູບ.</string>
+    <string name="msg_artist_photo_updated">ອັບເດດຮູບສິລະປິນແລ້ວ</string>
+    <string name="msg_artist_photo_reset">ຣີເຊັດຮູບສິລະປິນແລ້ວ</string>
+    <string name="err_artist_photo_save_failed">ບໍ່ສາມາດບັນທຶກຮູບສິລະປິນໄດ້</string>
 </resources>

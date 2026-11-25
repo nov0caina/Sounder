@@ -580,4 +580,14 @@ Attenzione: fai attenzione a controllare questa impostazione; se lo chiudi e poi
     <string name="lbl_user_top_trends_sub">Le tue tendenze personali in base agli ascolti</string>
     <string name="lbl_discover_national_trends">Tendenze nel tuo paese</string>
     <string name="lbl_discover_national_trends_sub">I successi più ascoltati nella tua area</string>
+    <string name="lbl_change_artist_photo">Cambia foto dell\'artista</string>
+    <string name="lbl_official_artist_photos">Foto ufficiali</string>
+    <string name="lbl_choose_from_gallery">Scegli dalla galleria</string>
+    <string name="lbl_reset_artist_photo">Ripristina</string>
+    <string name="msg_loading_artist_photos">Ricerca di foto ufficiali…</string>
+    <string name="msg_no_official_artist_photos">Nessuna foto ufficiale trovata. Puoi sceglierne una dalla galleria.</string>
+    <string name="msg_artist_photos_offline">Connettiti a Internet per caricare foto ufficiali o scegline una dalla galleria.</string>
+    <string name="msg_artist_photo_updated">Foto dell\'artista aggiornata</string>
+    <string name="msg_artist_photo_reset">Foto dell\'artista ripristinata</string>
+    <string name="err_artist_photo_save_failed">Impossibile salvare la foto dell\'artista</string>
 </resources>

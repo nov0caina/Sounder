@@ -586,4 +586,14 @@ VAROVÁNÍ: při ovládání této služby buďte opatrní, pokud ji zavřete a 
     <string name="lbl_user_top_trends_sub">Vaše osobní trendy podle poslechu</string>
     <string name="lbl_discover_national_trends">Trendy ve vaší zemi</string>
     <string name="lbl_discover_national_trends_sub">Nejhranější hity ve vašem regionu</string>
+    <string name="lbl_change_artist_photo">Změnit fotku interpreta</string>
+    <string name="lbl_official_artist_photos">Oficiální fotky</string>
+    <string name="lbl_choose_from_gallery">Vybrat z galerie</string>
+    <string name="lbl_reset_artist_photo">Obnovit</string>
+    <string name="msg_loading_artist_photos">Hledání oficiálních fotek…</string>
+    <string name="msg_no_official_artist_photos">Nebyly nalezeny žádné oficiální fotky. Můžete vybrat z galerie.</string>
+    <string name="msg_artist_photos_offline">Pro načtení oficiálních fotek se připojte k internetu, nebo vyberte fotku z galerie.</string>
+    <string name="msg_artist_photo_updated">Fotka interpreta aktualizována</string>
+    <string name="msg_artist_photo_reset">Fotka interpreta obnovena</string>
+    <string name="err_artist_photo_save_failed">Nepodařilo se uložit fotku interpreta</string>
 </resources>

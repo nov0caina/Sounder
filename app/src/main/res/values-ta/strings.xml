@@ -576,4 +576,14 @@
     <string name="lbl_user_top_trends_sub">உங்கள் கேட்கும் பழக்கத்திற்கேற்ற தனிப்பட்ட போக்குகள்</string>
     <string name="lbl_discover_national_trends">உங்கள் நாட்டில் பிரபலமானவை</string>
     <string name="lbl_discover_national_trends_sub">உங்கள் பகுதியில் அதிகம் இசைக்கப்பட்ட பாடல்கள்</string>
+    <string name="lbl_change_artist_photo">கலைஞர் படத்தை மாற்று</string>
+    <string name="lbl_official_artist_photos">அதிகாரப்பூர்வ படங்கள்</string>
+    <string name="lbl_choose_from_gallery">கேலரியிலிருந்து தேர்ந்தெடு</string>
+    <string name="lbl_reset_artist_photo">மீட்டமை</string>
+    <string name="msg_loading_artist_photos">அதிகாரப்பூர்வ படங்களைத் தேடுகிறது…</string>
+    <string name="msg_no_official_artist_photos">அதிகாரப்பூர்வ படங்கள் கிடைக்கவில்லை. கேலரியிலிருந்து தேர்ந்தெடுக்கலாம்.</string>
+    <string name="msg_artist_photos_offline">அதிகாரப்பூர்வ படங்களை ஏற்ற இணையத்துடன் இணையவும் அல்லது கேலரியிலிருந்து தேர்ந்தெடுக்கவும்.</string>
+    <string name="msg_artist_photo_updated">கலைஞர் படம் புதுப்பிக்கப்பட்டது</string>
+    <string name="msg_artist_photo_reset">கலைஞர் படம் மீட்டமைக்கப்பட்டது</string>
+    <string name="err_artist_photo_save_failed">கலைஞர் படத்தைச் சேமிக்க முடியவில்லை</string>
 </resources>

@@ -297,4 +297,14 @@
     <string name="lbl_user_top_trends_sub">Ваши лични трендови на основу слушања</string>
     <string name="lbl_discover_national_trends">У тренду у вашој земљи</string>
     <string name="lbl_discover_national_trends_sub">Најслушанији хитови у вашем региону</string>
+    <string name="lbl_change_artist_photo">Промени слику извођача</string>
+    <string name="lbl_official_artist_photos">Званичне фотографије</string>
+    <string name="lbl_choose_from_gallery">Изабери из галерије</string>
+    <string name="lbl_reset_artist_photo">Ресетуј</string>
+    <string name="msg_loading_artist_photos">Тражење званичних фотографија…</string>
+    <string name="msg_no_official_artist_photos">Нису пронађене званичне фотографије. Можете изабрати из галерије.</string>
+    <string name="msg_artist_photos_offline">Повежите се на интернет за учитавање званичних фотографија или изаберите из галерије.</string>
+    <string name="msg_artist_photo_updated">Слика извођача је ажурирана</string>
+    <string name="msg_artist_photo_reset">Слика извођача је ресетована</string>
+    <string name="err_artist_photo_save_failed">Чување слике извођача није успело</string>
 </resources>

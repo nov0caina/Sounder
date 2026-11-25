@@ -578,4 +578,14 @@
     <string name="lbl_user_top_trends_sub">Вашите лични тенденции според слушането</string>
     <string name="lbl_discover_national_trends">Набиращи популярност в страната ви</string>
     <string name="lbl_discover_national_trends_sub">Най-слушаните хитове във вашия регион</string>
+    <string name="lbl_change_artist_photo">Смяна на снимката на изпълнителя</string>
+    <string name="lbl_official_artist_photos">Официални снимки</string>
+    <string name="lbl_choose_from_gallery">Избор от галерията</string>
+    <string name="lbl_reset_artist_photo">Нулиране</string>
+    <string name="msg_loading_artist_photos">Търсене на официални снимки…</string>
+    <string name="msg_no_official_artist_photos">Не са намерени официални снимки. Можете да изберете от галерията.</string>
+    <string name="msg_artist_photos_offline">Свържете се с интернет за зареждане на официални снимки или изберете от галерията.</string>
+    <string name="msg_artist_photo_updated">Снимката на изпълнителя е обновена</string>
+    <string name="msg_artist_photo_reset">Снимката на изпълнителя е нулирана</string>
+    <string name="err_artist_photo_save_failed">Неуспешно запазване на снимката на изпълнителя</string>
 </resources>

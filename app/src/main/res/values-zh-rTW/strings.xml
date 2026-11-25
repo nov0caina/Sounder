@@ -575,4 +575,14 @@
     <string name="lbl_user_top_trends_sub">根據你播放紀錄的個人趨勢</string>
     <string name="lbl_discover_national_trends">所在國家/地區熱門趨勢</string>
     <string name="lbl_discover_national_trends_sub">你所在地區播放次數最多的熱門歌曲</string>
+    <string name="lbl_change_artist_photo">變更藝人頭像</string>
+    <string name="lbl_official_artist_photos">官方照片</string>
+    <string name="lbl_choose_from_gallery">從相簿選擇</string>
+    <string name="lbl_reset_artist_photo">重設</string>
+    <string name="msg_loading_artist_photos">正在尋找官方照片…</string>
+    <string name="msg_no_official_artist_photos">找不到官方照片。您可以從相簿中選擇一張。</string>
+    <string name="msg_artist_photos_offline">請連線至網際網路以載入官方照片，或從相簿中選擇。</string>
+    <string name="msg_artist_photo_updated">已更新藝人頭像</string>
+    <string name="msg_artist_photo_reset">已重設藝人頭像</string>
+    <string name="err_artist_photo_save_failed">無法儲存藝人頭像</string>
 </resources>

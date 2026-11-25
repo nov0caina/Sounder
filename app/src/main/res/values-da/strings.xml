@@ -369,4 +369,14 @@
     <string name="lbl_user_top_trends_sub">Dine personlige trends baseret på afspilning</string>
     <string name="lbl_discover_national_trends">Trender i dit land</string>
     <string name="lbl_discover_national_trends_sub">De mest spillede hits i din region</string>
+    <string name="lbl_change_artist_photo">Skift kunstnerbillede</string>
+    <string name="lbl_official_artist_photos">Officielle billeder</string>
+    <string name="lbl_choose_from_gallery">Vælg fra galleri</string>
+    <string name="lbl_reset_artist_photo">Nulstil</string>
+    <string name="msg_loading_artist_photos">Søger efter officielle billeder…</string>
+    <string name="msg_no_official_artist_photos">Ingen officielle billeder fundet. Du kan vælge et fra dit galleri.</string>
+    <string name="msg_artist_photos_offline">Opret forbindelse til internettet for at hente officielle billeder, eller vælg fra dit galleri.</string>
+    <string name="msg_artist_photo_updated">Kunstnerbillede opdateret</string>
+    <string name="msg_artist_photo_reset">Kunstnerbillede nulstillet</string>
+    <string name="err_artist_photo_save_failed">Kunne ikke gemme kunstnerbillede</string>
 </resources>

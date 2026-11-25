@@ -563,4 +563,14 @@
     <string name="lbl_user_top_trends_sub">再生履歴に基づくパーソナルトレンド</string>
     <string name="lbl_discover_national_trends">国内の急上昇</string>
     <string name="lbl_discover_national_trends_sub">地域で最も再生されているヒット曲</string>
+    <string name="lbl_change_artist_photo">アーティスト写真を変更</string>
+    <string name="lbl_official_artist_photos">公式写真</string>
+    <string name="lbl_choose_from_gallery">ギャラリーから選択</string>
+    <string name="lbl_reset_artist_photo">リセット</string>
+    <string name="msg_loading_artist_photos">公式写真を検索中…</string>
+    <string name="msg_no_official_artist_photos">公式写真が見つかりませんでした。ギャラリーから選択できます。</string>
+    <string name="msg_artist_photos_offline">公式写真を読み込むにはインターネットに接続するか、ギャラリーから選択してください。</string>
+    <string name="msg_artist_photo_updated">アーティスト写真を更新しました</string>
+    <string name="msg_artist_photo_reset">アーティスト写真をリセットしました</string>
+    <string name="err_artist_photo_save_failed">アーティスト写真を保存できませんでした</string>
 </resources>

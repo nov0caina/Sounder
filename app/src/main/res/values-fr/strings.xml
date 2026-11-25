@@ -582,4 +582,14 @@ ATTENTION : Faites attention en contrôlant ce service, si vous le fermez puis e
     <string name="lbl_user_top_trends_sub">Vos tendances personnelles basées sur votre écoute</string>
     <string name="lbl_discover_national_trends">Tendances dans votre pays</string>
     <string name="lbl_discover_national_trends_sub">Les succès les plus écoutés dans votre région</string>
+    <string name="lbl_change_artist_photo">Changer la photo de l\'artiste</string>
+    <string name="lbl_official_artist_photos">Photos officielles</string>
+    <string name="lbl_choose_from_gallery">Choisir dans la galerie</string>
+    <string name="lbl_reset_artist_photo">Réinitialiser</string>
+    <string name="msg_loading_artist_photos">Recherche des photos officielles…</string>
+    <string name="msg_no_official_artist_photos">Aucune photo officielle trouvée. Vous pouvez en choisir une dans votre galerie.</string>
+    <string name="msg_artist_photos_offline">Connectez-vous à Internet pour charger des photos officielles, ou choisissez-en une dans votre galerie.</string>
+    <string name="msg_artist_photo_updated">Photo de l\'artiste mise à jour</string>
+    <string name="msg_artist_photo_reset">Photo de l\'artiste réinitialisée</string>
+    <string name="err_artist_photo_save_failed">Impossible d\'enregistrer la photo de l\'artiste</string>
 </resources>

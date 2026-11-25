@@ -389,4 +389,14 @@
     <string name="lbl_user_top_trends_sub">თქვენი პერსონალური ტრენდები მოსმენის მიხედვით</string>
     <string name="lbl_discover_national_trends">ტრენდული თქვენს ქვეყანაში</string>
     <string name="lbl_discover_national_trends_sub">ყველაზე პოპულარული ჰიტები თქვენს რეგიონში</string>
+    <string name="lbl_change_artist_photo">არტისტის ფოტოს შეცვლა</string>
+    <string name="lbl_official_artist_photos">ოფიციალური ფოტოები</string>
+    <string name="lbl_choose_from_gallery">გალერეიდან არჩევა</string>
+    <string name="lbl_reset_artist_photo">ჩამოყრა</string>
+    <string name="msg_loading_artist_photos">ოფიციალური ფოტოების ძიება…</string>
+    <string name="msg_no_official_artist_photos">ოფიციალური ფოტოები ვერ მოიძებნა. შეგიძლიათ აირჩიოთ გალერეიდან.</string>
+    <string name="msg_artist_photos_offline">ოფიციალური ფოტოების ჩასატვირთად დაუკავშირდით ინტერნეტს ან აირჩიეთ გალერეიდან.</string>
+    <string name="msg_artist_photo_updated">არტისტის ფოტო განახლდა</string>
+    <string name="msg_artist_photo_reset">არტისტის ფოტო ჩამოიყარა</string>
+    <string name="err_artist_photo_save_failed">არტისტის ფოტოს შენახვა ვერ მოხერხდა</string>
 </resources>

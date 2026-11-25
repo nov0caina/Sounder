@@ -276,4 +276,14 @@
     <string name="lbl_user_top_trends_sub">Jūsu personīgās tendences pēc atskaņošanas</string>
     <string name="lbl_discover_national_trends">Aktuāli jūsu valstī</string>
     <string name="lbl_discover_national_trends_sub">Visvairāk atskaņotie hiti jūsu reģionā</string>
+    <string name="lbl_change_artist_photo">Mainīt izpildītāja fotoattēlu</string>
+    <string name="lbl_official_artist_photos">Oficiālie fotoattēli</string>
+    <string name="lbl_choose_from_gallery">Izvēlēties no galerijas</string>
+    <string name="lbl_reset_artist_photo">Atiestatīt</string>
+    <string name="msg_loading_artist_photos">Meklē oficiālos fotoattēlus…</string>
+    <string name="msg_no_official_artist_photos">Oficiālie fotoattēli nav atrasti. Varat izvēlēties no galerijas.</string>
+    <string name="msg_artist_photos_offline">Izveidojiet savienojumu ar internetu, lai ielādētu oficiālos fotoattēlus, vai izvēlieties no galerijas.</string>
+    <string name="msg_artist_photo_updated">Izpildītāja fotoattēls atjaunināts</string>
+    <string name="msg_artist_photo_reset">Izpildītāja fotoattēls atiestatīts</string>
+    <string name="err_artist_photo_save_failed">Neizdevās saglabāt izpildītāja fotoattēlu</string>
 </resources>

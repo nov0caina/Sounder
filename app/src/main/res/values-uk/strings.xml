@@ -584,4 +584,14 @@
     <string name="lbl_user_top_trends_sub">Ваші персональні тренди на основі прослуховувань</string>
     <string name="lbl_discover_national_trends">У тренді у вашій країні</string>
     <string name="lbl_discover_national_trends_sub">Найчастіше прослуховувані хіти у вашому регіоні</string>
+    <string name="lbl_change_artist_photo">Змінити фото виконавця</string>
+    <string name="lbl_official_artist_photos">Офіційні фото</string>
+    <string name="lbl_choose_from_gallery">Вибрати з галереї</string>
+    <string name="lbl_reset_artist_photo">Скинути</string>
+    <string name="msg_loading_artist_photos">Пошук офіційних фото…</string>
+    <string name="msg_no_official_artist_photos">Офіційні фото не знайдено. Ви можете вибрати зображення з галереї.</string>
+    <string name="msg_artist_photos_offline">Підключіться до інтернету, щоб завантажити офіційні фото, або виберіть із галереї.</string>
+    <string name="msg_artist_photo_updated">Фото виконавця оновлено</string>
+    <string name="msg_artist_photo_reset">Фото виконавця скинуто</string>
+    <string name="err_artist_photo_save_failed">Не вдалося зберегти фото виконавця</string>
 </resources>

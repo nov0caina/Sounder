@@ -578,4 +578,14 @@ VARING: Ver varsam med å styra denne tenesta; om du lèt henne atter og så pr�
     <string name="lbl_user_top_trends_sub">Dine personlege trendar basert på avspeling</string>
     <string name="lbl_discover_national_trends">Trendar i landet ditt</string>
     <string name="lbl_discover_national_trends_sub">Dei mest spelte hitane i regionen din</string>
+    <string name="lbl_change_artist_photo">Endra artistbilete</string>
+    <string name="lbl_official_artist_photos">Offisielle bilete</string>
+    <string name="lbl_choose_from_gallery">Vel frå galleri</string>
+    <string name="lbl_reset_artist_photo">Tilbakestill</string>
+    <string name="msg_loading_artist_photos">Søkjer etter offisielle bilete…</string>
+    <string name="msg_no_official_artist_photos">Fann ingen offisielle bilete. Du kan velja eitt frå galleriet.</string>
+    <string name="msg_artist_photos_offline">Kopla til internett for å lasta inn offisielle bilete, eller vel frå galleriet.</string>
+    <string name="msg_artist_photo_updated">Artistbilete oppdatert</string>
+    <string name="msg_artist_photo_reset">Artistbilete tilbakestilt</string>
+    <string name="err_artist_photo_save_failed">Kunne ikkje lagra artistbilete</string>
 </resources>

@@ -572,4 +572,14 @@ FIGYELEM: Légy óvatos a szolgáltatás vezérlésével, mert ha bezárod, majd
     <string name="lbl_user_top_trends_sub">Személyes trendjeid a lejátszások alapján</string>
     <string name="lbl_discover_national_trends">Felkapott az országodban</string>
     <string name="lbl_discover_national_trends_sub">A régiód legjátszottabb slágerei</string>
+    <string name="lbl_change_artist_photo">Előadó fényképének módosítása</string>
+    <string name="lbl_official_artist_photos">Hivatalos fényképek</string>
+    <string name="lbl_choose_from_gallery">Kiválasztás a galériából</string>
+    <string name="lbl_reset_artist_photo">Visszaállítás</string>
+    <string name="msg_loading_artist_photos">Hivatalos fényképek keresése…</string>
+    <string name="msg_no_official_artist_photos">Nem találhatók hivatalos fényképek. Válasszon egyet a galériából.</string>
+    <string name="msg_artist_photos_offline">Csatlakozzon az internethez a hivatalos képek betöltéséhez, vagy válasszon a galériából.</string>
+    <string name="msg_artist_photo_updated">Előadó fényképe frissítve</string>
+    <string name="msg_artist_photo_reset">Előadó fényképe visszaállítva</string>
+    <string name="err_artist_photo_save_failed">Nem sikerült menteni az előadó fényképét</string>
 </resources>

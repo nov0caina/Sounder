@@ -586,4 +586,14 @@ UWAGA: Zachowaj ostrożność przy korzystaniu z tej opcji. Jeśli ją zamkniesz
     <string name="lbl_user_top_trends_sub">Twoje osobiste trendy na podstawie odtworzeń</string>
     <string name="lbl_discover_national_trends">Na czasie w Twoim kraju</string>
     <string name="lbl_discover_national_trends_sub">Najczęściej odtwarzane hity w Twoim regionie</string>
+    <string name="lbl_change_artist_photo">Zmień zdjęcie wykonawcy</string>
+    <string name="lbl_official_artist_photos">Oficjalne zdjęcia</string>
+    <string name="lbl_choose_from_gallery">Wybierz z galerii</string>
+    <string name="lbl_reset_artist_photo">Resetuj</string>
+    <string name="msg_loading_artist_photos">Wyszukiwanie oficjalnych zdjęć…</string>
+    <string name="msg_no_official_artist_photos">Nie znaleziono oficjalnych zdjęć. Możesz wybrać zdjęcie z galerii.</string>
+    <string name="msg_artist_photos_offline">Połącz się z internetem, aby pobrać oficjalne zdjęcia, lub wybierz z galerii.</string>
+    <string name="msg_artist_photo_updated">Zaktualizowano zdjęcie wykonawcy</string>
+    <string name="msg_artist_photo_reset">Zresetowano zdjęcie wykonawcy</string>
+    <string name="err_artist_photo_save_failed">Nie udało się zapisać zdjęcia wykonawcy</string>
 </resources>

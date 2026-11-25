@@ -329,4 +329,14 @@
     <string name="lbl_user_top_trends_sub">तपाईंको सुन्ने बानीमा आधारित व्यक्तिगत ट्रेन्डहरू</string>
     <string name="lbl_discover_national_trends">तपाईंको देशमा ट्रेन्डिङ</string>
     <string name="lbl_discover_national_trends_sub">तपाईंको क्षेत्रमा सबैभन्दा धेरै सुनिएका हिट गीतहरू</string>
+    <string name="lbl_change_artist_photo">कलाकारको फोटो परिवर्तन गर्नुहोस्</string>
+    <string name="lbl_official_artist_photos">आधिकारिक फोटोहरू</string>
+    <string name="lbl_choose_from_gallery">ग्यालेरीबाट छान्नुहोस्</string>
+    <string name="lbl_reset_artist_photo">रिसेट गर्नुहोस्</string>
+    <string name="msg_loading_artist_photos">आधिकारिक फोटोहरू खोजिँदैछ…</string>
+    <string name="msg_no_official_artist_photos">कुनै आधिकारिक फोटो फेला परेन। तपाईं ग्यालेरीबाट छान्न सक्नुहुन्छ।</string>
+    <string name="msg_artist_photos_offline">आधिकारिक फोटो लोड गर्न इन्टरनेटमा जडान गर्नुहोस् वा ग्यालेरीबाट छान्नुहोस्।</string>
+    <string name="msg_artist_photo_updated">कलाकारको फोटो अपडेट गरियो</string>
+    <string name="msg_artist_photo_reset">कलाकारको फोटो रिसेट गरियो</string>
+    <string name="err_artist_photo_save_failed">कलाकारको फोटो सुरक्षित गर्न सकिएन</string>
 </resources>

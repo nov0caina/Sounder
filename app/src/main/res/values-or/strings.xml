@@ -281,4 +281,14 @@
     <string name="lbl_user_top_trends_sub">ଆପଣଙ୍କ ଶୁଣିବା ଉପରେ ଆଧାରିତ ବ୍ୟକ୍ତିଗତ ଟ୍ରେଣ୍ଡ</string>
     <string name="lbl_discover_national_trends">ଆପଣଙ୍କ ଦେଶରେ ଟ୍ରେଣ୍ଡିଂ</string>
     <string name="lbl_discover_national_trends_sub">ଆପଣଙ୍କ ଅଞ୍ଚଳରେ ସର୍ବାଧିକ ବଜାଯାଇଥିବା ହିଟ୍ ଗୀତ</string>
+    <string name="lbl_change_artist_photo">କଳାକାରଙ୍କ ଫଟୋ ବଦଳାନ୍ତୁ</string>
+    <string name="lbl_official_artist_photos">ଅଫିସିଆଲ୍ ଫଟୋ</string>
+    <string name="lbl_choose_from_gallery">ଗ୍ୟାଲେରୀରୁ ବାଛନ୍ତୁ</string>
+    <string name="lbl_reset_artist_photo">ରିସେଟ୍ କରନ୍ତୁ</string>
+    <string name="msg_loading_artist_photos">ଅଫିସିଆଲ୍ ଫଟୋ ଖୋଜାଯାଉଛି…</string>
+    <string name="msg_no_official_artist_photos">କୌଣସି ଅଫିସିଆଲ୍ ଫଟୋ ମିଳିଲା ନାହିଁ। ଆପଣ ଗ୍ୟାଲେରୀରୁ ବାଛିପାରିବେ।</string>
+    <string name="msg_artist_photos_offline">ଅଫିସିଆଲ୍ ଫଟୋ ଲୋଡ୍ କରିବାକୁ ଇଣ୍ଟରନେଟ୍ ସହ ସଂଯୋଗ କରନ୍ତୁ କିମ୍ବା ଗ୍ୟାଲେରୀରୁ ବାଛନ୍ତୁ।</string>
+    <string name="msg_artist_photo_updated">କଳାକାରଙ୍କ ଫଟୋ ଅପଡେଟ୍ ହୋଇଛି</string>
+    <string name="msg_artist_photo_reset">କଳାକାରଙ୍କ ଫଟୋ ରିସେଟ୍ ହୋଇଛି</string>
+    <string name="err_artist_photo_save_failed">କଳାକାରଙ୍କ ଫଟୋ ସେଭ୍ ହୋଇପାରିଲା ନାହିଁ</string>
 </resources>

@@ -491,4 +491,14 @@
     <string name="lbl_user_top_trends_sub">As túas tendencias persoais segundo a reprodución</string>
     <string name="lbl_discover_national_trends">Tendencias no teu país</string>
     <string name="lbl_discover_national_trends_sub">Os éxitos máis escoitados na túa rexión</string>
+    <string name="lbl_change_artist_photo">Cambiar foto do artista</string>
+    <string name="lbl_official_artist_photos">Fotos oficiais</string>
+    <string name="lbl_choose_from_gallery">Escoller da galería</string>
+    <string name="lbl_reset_artist_photo">Restablecer</string>
+    <string name="msg_loading_artist_photos">Buscando fotos oficiais…</string>
+    <string name="msg_no_official_artist_photos">Non se atoparon fotos oficiais. Podes escoller unha da túa galería.</string>
+    <string name="msg_artist_photos_offline">Conéctate a internet para cargar fotos oficiais ou escolle unha da túa galería.</string>
+    <string name="msg_artist_photo_updated">Foto do artista actualizada</string>
+    <string name="msg_artist_photo_reset">Foto do artista restablecida</string>
+    <string name="err_artist_photo_save_failed">Non se puido gardar a foto do artista</string>
 </resources>

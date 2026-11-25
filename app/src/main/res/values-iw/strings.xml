@@ -568,4 +568,14 @@
     <string name="lbl_user_top_trends_sub">המגמות האישיות שלך על סמך ההאזנות</string>
     <string name="lbl_discover_national_trends">חם במדינה שלך</string>
     <string name="lbl_discover_national_trends_sub">הלהיטים המושמעים ביותר באזורך</string>
+    <string name="lbl_change_artist_photo">שינוי תמונת אמן</string>
+    <string name="lbl_official_artist_photos">תמונות רשמיות</string>
+    <string name="lbl_choose_from_gallery">בחירה מהגלריה</string>
+    <string name="lbl_reset_artist_photo">איפוס</string>
+    <string name="msg_loading_artist_photos">מחפש תמונות רשמיות…</string>
+    <string name="msg_no_official_artist_photos">לא נמצאו תמונות רשמיות. ניתן לבחור תמונה מהגלריה.</string>
+    <string name="msg_artist_photos_offline">יש להתחבר לאינטרנט לטעינת תמונות רשמיות, או לבחור מהגלריה.</string>
+    <string name="msg_artist_photo_updated">תמונת האמן עודכנה</string>
+    <string name="msg_artist_photo_reset">תמונת האמן אופסה</string>
+    <string name="err_artist_photo_save_failed">שמירת תמונת האמן נכשלה</string>
 </resources>

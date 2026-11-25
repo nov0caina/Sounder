@@ -574,4 +574,14 @@ AMARAN: Berhati-hati mengawal perkhidmatan ini, jika anda menutupnya dan cuba me
     <string name="lbl_user_top_trends_sub">Trend peribadi anda berdasarkan main balik</string>
     <string name="lbl_discover_national_trends">Trending di Negara Anda</string>
     <string name="lbl_discover_national_trends_sub">Lagu popular paling kerap dimainkan di rantau anda</string>
+    <string name="lbl_change_artist_photo">Tukar foto artis</string>
+    <string name="lbl_official_artist_photos">Foto rasmi</string>
+    <string name="lbl_choose_from_gallery">Pilih daripada galeri</string>
+    <string name="lbl_reset_artist_photo">Tetapkan semula</string>
+    <string name="msg_loading_artist_photos">Mencari foto rasmi…</string>
+    <string name="msg_no_official_artist_photos">Tiada foto rasmi ditemui. Anda boleh memilih daripada galeri.</string>
+    <string name="msg_artist_photos_offline">Sambungkan ke internet untuk memuatkan foto rasmi, atau pilih daripada galeri.</string>
+    <string name="msg_artist_photo_updated">Foto artis dikemas kini</string>
+    <string name="msg_artist_photo_reset">Foto artis ditetapkan semula</string>
+    <string name="err_artist_photo_save_failed">Tidak dapat menyimpan foto artis</string>
 </resources>

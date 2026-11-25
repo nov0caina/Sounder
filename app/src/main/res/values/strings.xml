@@ -735,4 +735,16 @@
     <string name="lbl_user_top_trends_sub">Your top personal trends based on playback</string>
     <string name="lbl_discover_national_trends">Trending in Your Country</string>
     <string name="lbl_discover_national_trends_sub">The most played hits in your region</string>
+
+    <!-- Local Artist Profile Photos -->
+    <string name="lbl_change_artist_photo">Change artist photo</string>
+    <string name="lbl_official_artist_photos">Official photos</string>
+    <string name="lbl_choose_from_gallery">Choose from gallery</string>
+    <string name="lbl_reset_artist_photo">Reset</string>
+    <string name="msg_loading_artist_photos">Finding official photos…</string>
+    <string name="msg_no_official_artist_photos">No official photos found. You can choose one from your gallery.</string>
+    <string name="msg_artist_photos_offline">Connect to the internet to load official photos, or choose one from your gallery.</string>
+    <string name="msg_artist_photo_updated">Artist photo updated</string>
+    <string name="msg_artist_photo_reset">Artist photo reset</string>
+    <string name="err_artist_photo_save_failed">Could not save artist photo</string>
 </resources>

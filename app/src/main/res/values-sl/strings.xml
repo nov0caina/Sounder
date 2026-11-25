@@ -552,4 +552,14 @@
     <string name="lbl_user_top_trends_sub">Vaši osebni trendi na podlagi poslušanja</string>
     <string name="lbl_discover_national_trends">Priljubljeno v vaši državi</string>
     <string name="lbl_discover_national_trends_sub">Največkrat predvajane uspešnice v vaši regiji</string>
+    <string name="lbl_change_artist_photo">Spremeni sliko izvajalca</string>
+    <string name="lbl_official_artist_photos">Uradne fotografije</string>
+    <string name="lbl_choose_from_gallery">Izberi iz galerije</string>
+    <string name="lbl_reset_artist_photo">Ponastavi</string>
+    <string name="msg_loading_artist_photos">Iskanje uradnih fotografij…</string>
+    <string name="msg_no_official_artist_photos">Ni najdenih uradnih fotografij. Izberete lahko sliko iz galerije.</string>
+    <string name="msg_artist_photos_offline">Povežite se z internetom za nalaganje uradnih fotografij ali izberite iz galerije.</string>
+    <string name="msg_artist_photo_updated">Slika izvajalca posodobljena</string>
+    <string name="msg_artist_photo_reset">Slika izvajalca ponastavljena</string>
+    <string name="err_artist_photo_save_failed">Slike izvajalca ni bilo mogoče shraniti</string>
 </resources>

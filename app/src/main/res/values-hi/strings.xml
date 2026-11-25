@@ -557,4 +557,14 @@
     <string name="lbl_user_top_trends_sub">आपके सुनने के आधार पर व्यक्तिगत रुझान</string>
     <string name="lbl_discover_national_trends">आपके देश में ट्रेंडिंग</string>
     <string name="lbl_discover_national_trends_sub">आपके क्षेत्र के सबसे ज़्यादा सुने गए हिट गाने</string>
+    <string name="lbl_change_artist_photo">कलाकार की फ़ोटो बदलें</string>
+    <string name="lbl_official_artist_photos">आधिकारिक फ़ोटो</string>
+    <string name="lbl_choose_from_gallery">गैलरी से चुनें</string>
+    <string name="lbl_reset_artist_photo">रीसेट करें</string>
+    <string name="msg_loading_artist_photos">आधिकारिक फ़ोटो खोजे जा रहे हैं…</string>
+    <string name="msg_no_official_artist_photos">कोई आधिकारिक फ़ोटो नहीं मिला। आप अपनी गैलरी से चुन सकते हैं।</string>
+    <string name="msg_artist_photos_offline">आधिकारिक फ़ोटो लोड करने के लिए इंटरनेट से जुड़ें, या अपनी गैलरी से चुनें।</string>
+    <string name="msg_artist_photo_updated">कलाकार की फ़ोटो अपडेट की गई</string>
+    <string name="msg_artist_photo_reset">कलाकार की फ़ोटो रीसेट की गई</string>
+    <string name="err_artist_photo_save_failed">कलाकार की फ़ोटो सहेजी नहीं जा सकी</string>
 </resources>

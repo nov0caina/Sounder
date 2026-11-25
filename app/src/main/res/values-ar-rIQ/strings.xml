@@ -550,4 +550,14 @@
     <string name="lbl_user_top_trends_sub">تفضيلاتك الشخصية حسب استماعك</string>
     <string name="lbl_discover_national_trends">الرائج في بلدك</string>
     <string name="lbl_discover_national_trends_sub">الأغاني الأكثر تشغيلاً في منطقتك</string>
+    <string name="lbl_change_artist_photo">تغيير صورة الفنان</string>
+    <string name="lbl_official_artist_photos">صور رسمية</string>
+    <string name="lbl_choose_from_gallery">الاختيار من المعرض</string>
+    <string name="lbl_reset_artist_photo">إعادة تعيين</string>
+    <string name="msg_loading_artist_photos">جارٍ البحث عن صور رسمية…</string>
+    <string name="msg_no_official_artist_photos">لم يتم العثور على صور رسمية. يمكنك اختيار صورة من المعرض.</string>
+    <string name="msg_artist_photos_offline">اتصل بالإنترنت لتحميل الصور الرسمية أو اختر صورة من المعرض.</string>
+    <string name="msg_artist_photo_updated">تم تحديث صورة الفنان</string>
+    <string name="msg_artist_photo_reset">تمت إعادة تعيين صورة الفنان</string>
+    <string name="err_artist_photo_save_failed">تعذر حفظ صورة الفنان</string>
 </resources>

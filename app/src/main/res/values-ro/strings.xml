@@ -512,4 +512,14 @@
     <string name="lbl_user_top_trends_sub">Tendințele tale personale pe baza redărilor</string>
     <string name="lbl_discover_national_trends">În tendințe în țara ta</string>
     <string name="lbl_discover_national_trends_sub">Cele mai ascultate hituri din regiunea ta</string>
+    <string name="lbl_change_artist_photo">Schimbă fotografia artistului</string>
+    <string name="lbl_official_artist_photos">Fotografii oficiale</string>
+    <string name="lbl_choose_from_gallery">Alege din galerie</string>
+    <string name="lbl_reset_artist_photo">Resetează</string>
+    <string name="msg_loading_artist_photos">Se caută fotografii oficiale…</string>
+    <string name="msg_no_official_artist_photos">Nu s-au găsit fotografii oficiale. Poți alege una din galerie.</string>
+    <string name="msg_artist_photos_offline">Conectează-te la internet pentru a încărca fotografii oficiale sau alege din galerie.</string>
+    <string name="msg_artist_photo_updated">Fotografia artistului a fost actualizată</string>
+    <string name="msg_artist_photo_reset">Fotografia artistului a fost resetată</string>
+    <string name="err_artist_photo_save_failed">Nu s-a putut salva fotografia artistului</string>
 </resources>

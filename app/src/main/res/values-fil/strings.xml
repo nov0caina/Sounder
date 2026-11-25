@@ -360,4 +360,14 @@
     <string name="lbl_user_top_trends_sub">Ang iyong mga personal na trend batay sa pakikinig</string>
     <string name="lbl_discover_national_trends">Trending sa Iyong Bansa</string>
     <string name="lbl_discover_national_trends_sub">Mga pinakapinapatugtog na hit sa iyong rehiyon</string>
+    <string name="lbl_change_artist_photo">Palitan ang larawan ng artist</string>
+    <string name="lbl_official_artist_photos">Mga opisyal na larawan</string>
+    <string name="lbl_choose_from_gallery">Pumili mula sa gallery</string>
+    <string name="lbl_reset_artist_photo">I-reset</string>
+    <string name="msg_loading_artist_photos">Naghahanap ng mga opisyal na larawan…</string>
+    <string name="msg_no_official_artist_photos">Walang nahanap na opisyal na larawan. Maaari kang pumili mula sa iyong gallery.</string>
+    <string name="msg_artist_photos_offline">Kumonekta sa internet upang mag-load ng mga opisyal na larawan, o pumili mula sa gallery.</string>
+    <string name="msg_artist_photo_updated">Na-update ang larawan ng artist</string>
+    <string name="msg_artist_photo_reset">Na-reset ang larawan ng artist</string>
+    <string name="err_artist_photo_save_failed">Hindi ma-save ang larawan ng artist</string>
 </resources>

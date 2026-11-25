@@ -578,4 +578,14 @@ HOIATUS: Ole selle teenuse kasutamisel hoolikas - kui sa ta sulged ja siis proov
     <string name="lbl_user_top_trends_sub">Sinu isiklikud trendid kuulamisharjumuste põhjal</string>
     <string name="lbl_discover_national_trends">Populaarne sinu riigis</string>
     <string name="lbl_discover_national_trends_sub">Enim mängitud hitid sinu piirkonnas</string>
+    <string name="lbl_change_artist_photo">Muuda esitaja fotot</string>
+    <string name="lbl_official_artist_photos">Ametlikud fotod</string>
+    <string name="lbl_choose_from_gallery">Vali galeriist</string>
+    <string name="lbl_reset_artist_photo">Lähtesta</string>
+    <string name="msg_loading_artist_photos">Ametlike fotode otsimine…</string>
+    <string name="msg_no_official_artist_photos">Ametlikke fotosid ei leitud. Saad valida pildi galeriist.</string>
+    <string name="msg_artist_photos_offline">Ühenda internetiga, et laadida ametlikke fotosid, või vali galeriist.</string>
+    <string name="msg_artist_photo_updated">Esitaja foto uuendatud</string>
+    <string name="msg_artist_photo_reset">Esitaja foto lähtestatud</string>
+    <string name="err_artist_photo_save_failed">Esitaja foto salvestamine ebaõnnestus</string>
 </resources>

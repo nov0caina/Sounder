@@ -363,4 +363,14 @@
     <string name="lbl_user_top_trends_sub">നിങ്ങളുടെ പ്ലേബാക്ക് അടിസ്ഥാനമാക്കിയുള്ള വ്യക്തിഗത ട്രെൻഡുകൾ</string>
     <string name="lbl_discover_national_trends">നിങ്ങളുടെ രാജ്യത്ത് ട്രെൻഡിംഗ്</string>
     <string name="lbl_discover_national_trends_sub">നിങ്ങളുടെ മേഖലയിൽ ഏറ്റവും കൂടുതൽ പ്ലേ ചെയ്ത ഹിറ്റുകൾ</string>
+    <string name="lbl_change_artist_photo">കലാകാരന്റെ ഫോട്ടോ മാറ്റുക</string>
+    <string name="lbl_official_artist_photos">ഔദ്യോഗിക ഫോട്ടോകൾ</string>
+    <string name="lbl_choose_from_gallery">ഗാലറിയിൽ നിന്ന് തിരഞ്ഞെടുക്കുക</string>
+    <string name="lbl_reset_artist_photo">പുനഃസജ്ജമാക്കുക</string>
+    <string name="msg_loading_artist_photos">ഔദ്യോഗിക ഫോട്ടോകൾ തിരയുന്നു…</string>
+    <string name="msg_no_official_artist_photos">ഔദ്യോഗിക ഫോട്ടോകൾ കണ്ടെത്തിയില്ല. നിങ്ങൾക്ക് ഗാലറിയിൽ നിന്ന് തിരഞ്ഞെടുക്കാം.</string>
+    <string name="msg_artist_photos_offline">ഔദ്യോഗിക ഫോട്ടോകൾ ലഭിക്കാൻ ഇന്റർനെറ്റുമായി ബന്ധിപ്പിക്കുക, അല്ലെങ്കിൽ ഗാലറിയിൽ നിന്ന് തിരഞ്ഞെടുക്കുക.</string>
+    <string name="msg_artist_photo_updated">കലാകാരന്റെ ഫോട്ടോ അപ്ഡേറ്റ് ചെയ്തു</string>
+    <string name="msg_artist_photo_reset">കലാകാരന്റെ ഫോട്ടോ പുനഃസജ്ജമാക്കി</string>
+    <string name="err_artist_photo_save_failed">കലാകാരന്റെ ഫോട്ടോ സംരക്ഷിക്കാനായില്ല</string>
 </resources>

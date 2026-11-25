@@ -574,4 +574,14 @@ Wees voorzichtig met het controleren van deze dienst, als je het sluit en het we
     <string name="lbl_user_top_trends_sub">Jouw persoonlijke trends op basis van afspelen</string>
     <string name="lbl_discover_national_trends">Trending in jouw land</string>
     <string name="lbl_discover_national_trends_sub">De meest afgespeelde hits in jouw regio</string>
+    <string name="lbl_change_artist_photo">Artiestfoto wijzigen</string>
+    <string name="lbl_official_artist_photos">Officiële foto\'s</string>
+    <string name="lbl_choose_from_gallery">Kiezen uit galerij</string>
+    <string name="lbl_reset_artist_photo">Herstellen</string>
+    <string name="msg_loading_artist_photos">Officiële foto\'s zoeken…</string>
+    <string name="msg_no_official_artist_photos">Geen officiële foto\'s gevonden. Je kunt er een uit je galerij kiezen.</string>
+    <string name="msg_artist_photos_offline">Maak verbinding met internet om officiële foto\'s te laden of kies er een uit je galerij.</string>
+    <string name="msg_artist_photo_updated">Artiestfoto bijgewerkt</string>
+    <string name="msg_artist_photo_reset">Artiestfoto hersteld</string>
+    <string name="err_artist_photo_save_failed">Kan artiestfoto niet opslaan</string>
 </resources>

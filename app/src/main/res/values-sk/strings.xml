@@ -380,4 +380,14 @@
     <string name="lbl_user_top_trends_sub">Vaše osobné trendy podľa počúvania</string>
     <string name="lbl_discover_national_trends">Trendy vo vašej krajine</string>
     <string name="lbl_discover_national_trends_sub">Najhranejšie hity vo vašom regióne</string>
+    <string name="lbl_change_artist_photo">Zmeniť fotku interpreta</string>
+    <string name="lbl_official_artist_photos">Oficiálne fotky</string>
+    <string name="lbl_choose_from_gallery">Vybrať z galérie</string>
+    <string name="lbl_reset_artist_photo">Obnoviť</string>
+    <string name="msg_loading_artist_photos">Hľadanie oficiálnych fotiek…</string>
+    <string name="msg_no_official_artist_photos">Nenašli sa žiadne oficiálne fotky. Môžete vybrať fotku z galérie.</string>
+    <string name="msg_artist_photos_offline">Pripojte sa k internetu na načítanie oficiálnych fotiek alebo vyberte z galérie.</string>
+    <string name="msg_artist_photo_updated">Fotka interpreta aktualizovaná</string>
+    <string name="msg_artist_photo_reset">Fotka interpreta obnovená</string>
+    <string name="err_artist_photo_save_failed">Nepodarilo sa uložiť fotku interpreta</string>
 </resources>

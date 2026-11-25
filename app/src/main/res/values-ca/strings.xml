@@ -582,4 +582,14 @@ AVÍS: Aneu amb compte en controlar aquest servei; si el tanqueu i després prov
     <string name="lbl_user_top_trends_sub">Les teves tendències personals segons la reproducció</string>
     <string name="lbl_discover_national_trends">Tendències al teu país</string>
     <string name="lbl_discover_national_trends_sub">Els èxits més escoltats a la teva regió</string>
+    <string name="lbl_change_artist_photo">Canvia la foto de l\'artista</string>
+    <string name="lbl_official_artist_photos">Fotos oficials</string>
+    <string name="lbl_choose_from_gallery">Tria de la galeria</string>
+    <string name="lbl_reset_artist_photo">Restableix</string>
+    <string name="msg_loading_artist_photos">Cercant fotos oficials…</string>
+    <string name="msg_no_official_artist_photos">No s\'han trobat fotos oficials. En pots triar una de la galeria.</string>
+    <string name="msg_artist_photos_offline">Connecta\'t a internet per carregar fotos oficials o tria\'n una de la galeria.</string>
+    <string name="msg_artist_photo_updated">Foto de l\'artista actualitzada</string>
+    <string name="msg_artist_photo_reset">Foto de l\'artista restablerta</string>
+    <string name="err_artist_photo_save_failed">No s\'ha pogut desar la foto de l\'artista</string>
 </resources>

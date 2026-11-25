@@ -584,4 +584,14 @@ UYARI: Bu servisi kullanırken dikkatli olun. Kapatırsanız ve sonra tekrar kul
     <string name="lbl_user_top_trends_sub">Dinleme geçmişinize dayalı kişisel trendleriniz</string>
     <string name="lbl_discover_national_trends">Ülkenizde Trend Olanlar</string>
     <string name="lbl_discover_national_trends_sub">Bölgenizde en çok çalınan hitler</string>
+    <string name="lbl_change_artist_photo">Sanatçı fotoğrafını değiştir</string>
+    <string name="lbl_official_artist_photos">Resmi fotoğraflar</string>
+    <string name="lbl_choose_from_gallery">Galeriden seç</string>
+    <string name="lbl_reset_artist_photo">Sıfırla</string>
+    <string name="msg_loading_artist_photos">Resmi fotoğraflar aranıyor…</string>
+    <string name="msg_no_official_artist_photos">Resmi fotoğraf bulunamadı. Galerinizden bir tane seçebilirsiniz.</string>
+    <string name="msg_artist_photos_offline">Resmi fotoğrafları yüklemek için internete bağlanın veya galeriden seçin.</string>
+    <string name="msg_artist_photo_updated">Sanatçı fotoğrafı güncellendi</string>
+    <string name="msg_artist_photo_reset">Sanatçı fotoğrafı sıfırlandı</string>
+    <string name="err_artist_photo_save_failed">Sanatçı fotoğrafı kaydedilemedi</string>
 </resources>
