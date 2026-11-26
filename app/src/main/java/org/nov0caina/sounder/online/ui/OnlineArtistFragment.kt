@@ -39,12 +39,16 @@ import org.nov0caina.sounder.music.resolve
 import org.nov0caina.sounder.music.resolveNames
 import org.nov0caina.sounder.online.download.DownloadStatus
 import org.nov0caina.sounder.online.model.OnlineAlbumSummary
+import org.nov0caina.sounder.online.model.OnlineArtistDetail
 import org.nov0caina.sounder.online.model.OnlineSong
 import org.nov0caina.sounder.online.model.OnlineTrack
 import org.nov0caina.sounder.playback.PlaySong
 import org.nov0caina.sounder.playback.PlaybackViewModel
 import org.oxycblt.musikr.Song
 import org.nov0caina.sounder.ui.MotionPhysics
+import org.nov0caina.sounder.ui.ScrollToTopPillController
+import org.nov0caina.sounder.ui.ScrollableToTop
+import org.nov0caina.sounder.ui.SmartScrollToTop
 import org.nov0caina.sounder.ui.ViewBindingFragment
 import org.nov0caina.sounder.ui.attachSpringTouchFeedback
 import org.nov0caina.sounder.ui.performSpringPop
@@ -55,7 +59,9 @@ import org.nov0caina.sounder.util.showToast
 
 @AndroidEntryPoint
 class OnlineArtistFragment :
-    ViewBindingFragment<FragmentOnlineArtistBinding>(), AppBarLayout.OnOffsetChangedListener {
+    ViewBindingFragment<FragmentOnlineArtistBinding>(),
+    AppBarLayout.OnOffsetChangedListener,
+    ScrollableToTop {
 
     @Inject lateinit var imageLoader: ImageLoader
 
@@ -71,14 +77,13 @@ class OnlineArtistFragment :
     private var singlesAdapter: OnlineAlbumCardAdapter? = null
     private var relatedAdapter: RecentArtistsAdapter? = null
     private var skeletonAnimator: ObjectAnimator? = null
-    private var isTopSongsExpanded: Boolean = false
+    private var scrollToTopController: ScrollToTopPillController? = null
     private val collapsedSongsCap: Int = 5
-    private var isAlbumsGridMode: Boolean = false
-    private var isAlbumsGridExpanded: Boolean = false
-    private var isSinglesGridMode: Boolean = false
-    private var isSinglesGridExpanded: Boolean = false
     private val collapsedGridCap: Int = 6
     private var spacingSmall: Int = 0
+    private var isDescriptionTruncated: Boolean = false
+    private var lastAppBarVerticalOffset: Int = 0
+    private var lastRenderedDetail: OnlineArtistDetail? = null
     private var lastDownloadStatuses: Map<String, DownloadStatus>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -100,6 +105,16 @@ class OnlineArtistFragment :
         binding.artistToolbar.setNavigationOnClickListener {
             findNavController().navigateUp()
         }
+        binding.artistToolbar.titleContainer.setOnClickListener {
+            if (binding.artistToolbar.titleContainer.alpha > 0.5f) {
+                scrollToTop()
+            }
+        }
+        scrollToTopController =
+            ScrollToTopPillController(binding.scrollToTopPill.root) { scrollToTop() }.apply {
+                attachNestedScrollView(binding.artistScroll)
+                setSuppressed(!binding.artistScroll.isVisible)
+            }
         animateToolbarTitle(binding, 1f)
 
         binding.artistHeaderName.text = args.artistName
@@ -154,15 +169,33 @@ class OnlineArtistFragment :
         ).also { it.attachToRecyclerView(binding.artistTopSongsRecycler) }
 
         albumsAdapter = OnlineAlbumCardAdapter { album ->
+            val resolvedArtistName =
+                artistModel.artistDetail.value?.name?.takeIf { it.isNotBlank() } ?: args.artistName
+            val resolvedArtistId =
+                artistModel.artistDetail.value?.id?.takeIf { it.isNotBlank() } ?: args.artistId
             findNavController().navigateSafe(
-                OnlineArtistFragmentDirections.showOnlineAlbum(album.id, album.title, args.artistName)
+                OnlineArtistFragmentDirections.showOnlineAlbum(
+                    album.id,
+                    album.title,
+                    resolvedArtistName,
+                    resolvedArtistId,
+                )
             )
         }
         binding.artistAlbumsRecycler.adapter = albumsAdapter
 
         singlesAdapter = OnlineAlbumCardAdapter { single ->
+            val resolvedArtistName =
+                artistModel.artistDetail.value?.name?.takeIf { it.isNotBlank() } ?: args.artistName
+            val resolvedArtistId =
+                artistModel.artistDetail.value?.id?.takeIf { it.isNotBlank() } ?: args.artistId
             findNavController().navigateSafe(
-                OnlineArtistFragmentDirections.showOnlineAlbum(single.id, single.title, args.artistName)
+                OnlineArtistFragmentDirections.showOnlineAlbum(
+                    single.id,
+                    single.title,
+                    resolvedArtistName,
+                    resolvedArtistId,
+                )
             )
         }
         binding.artistSinglesRecycler.adapter = singlesAdapter
@@ -175,29 +208,27 @@ class OnlineArtistFragment :
         binding.artistRelatedRecycler.adapter = relatedAdapter
 
         binding.artistTopSongsToggleBtn.setOnClickListener {
-            isTopSongsExpanded = !isTopSongsExpanded
+            artistModel.toggleTopSongsExpanded()
             updateTopSongsList(artistModel.artistDetail.value?.topSongs.orEmpty())
         }
 
         binding.artistAlbumsViewToggleBtn.setOnClickListener {
-            isAlbumsGridMode = !isAlbumsGridMode
-            if (!isAlbumsGridMode) isAlbumsGridExpanded = false
+            artistModel.toggleAlbumsGridMode()
             updateAlbumsSection(artistModel.artistDetail.value?.albums.orEmpty())
         }
 
         binding.artistAlbumsExpandBtn.setOnClickListener {
-            isAlbumsGridExpanded = !isAlbumsGridExpanded
+            artistModel.toggleAlbumsGridExpanded()
             updateAlbumsSection(artistModel.artistDetail.value?.albums.orEmpty())
         }
 
         binding.artistSinglesViewToggleBtn.setOnClickListener {
-            isSinglesGridMode = !isSinglesGridMode
-            if (!isSinglesGridMode) isSinglesGridExpanded = false
+            artistModel.toggleSinglesGridMode()
             updateSinglesSection(artistModel.artistDetail.value?.singles.orEmpty())
         }
 
         binding.artistSinglesExpandBtn.setOnClickListener {
-            isSinglesGridExpanded = !isSinglesGridExpanded
+            artistModel.toggleSinglesGridExpanded()
             updateSinglesSection(artistModel.artistDetail.value?.singles.orEmpty())
         }
 
@@ -212,8 +243,7 @@ class OnlineArtistFragment :
         binding.artistShuffleButton.setOnClickListener {
             val songs = artistModel.artistDetail.value?.topSongs.orEmpty()
             if (songs.isNotEmpty()) {
-                val randomTrack = songs.random()
-                artistModel.playTrack(randomTrack, playbackModel)
+                artistModel.playTopSongs(playbackModel, shuffle = true)
                 context?.showToast(R.string.lbl_shuffle)
             }
         }
@@ -235,17 +265,15 @@ class OnlineArtistFragment :
             }
         }
 
-        var isDescriptionExpanded = false
-        var isDescriptionTruncated = false
         val toggleDescription = {
-            if (isDescriptionTruncated || isDescriptionExpanded) {
-                isDescriptionExpanded = !isDescriptionExpanded
-                binding.artistDescription.maxLines = if (isDescriptionExpanded) Int.MAX_VALUE else 4
-                binding.artistDescription.ellipsize = if (isDescriptionExpanded) null else android.text.TextUtils.TruncateAt.END
-                binding.artistDescriptionChevron.animate()
-                    .rotation(if (isDescriptionExpanded) 180f else 0f)
-                    .setDuration(200)
-                    .start()
+            val currentlyExpanded = artistModel.uiState.value.isDescriptionExpanded
+            if (isDescriptionTruncated || currentlyExpanded) {
+                artistModel.toggleDescriptionExpanded()
+                applyDescriptionExpansion(
+                    binding = binding,
+                    isExpanded = artistModel.uiState.value.isDescriptionExpanded,
+                    animateChevron = true,
+                )
             }
         }
         binding.artistDescription.setOnClickListener { toggleDescription() }
@@ -259,6 +287,9 @@ class OnlineArtistFragment :
         )
 
         artistModel.loadArtist(args.artistId, args.artistName)
+        artistModel.artistDetail.value?.let { cachedDetail ->
+            renderArtistDetail(binding, cachedDetail, restoreScrollAndBanner = true)
+        }
 
         collect(playbackModel.song) {
             topSongsAdapter?.refreshTrackStates()
@@ -271,71 +302,8 @@ class OnlineArtistFragment :
         }
 
         collect(artistModel.artistDetail) { detail ->
-            if (detail != null) {
-                stopSkeletonPulse()
-                val wasHeaderHidden = !binding.artistHeaderContainer.isVisible
-                binding.artistLoadingLayout.isVisible = false
-                binding.artistOfflineLayout.root.isVisible = false
-                binding.artistHeaderContainer.isVisible = true
-                binding.artistAmbientGlow.isVisible = true
-                binding.artistScroll.isVisible = true
-                if (wasHeaderHidden) {
-                    animateToolbarTitle(binding, 0f)
-                }
-
-                isDescriptionExpanded = false
-                isDescriptionTruncated = false
-                binding.artistDescription.maxLines = 4
-                binding.artistDescription.ellipsize = android.text.TextUtils.TruncateAt.END
-                binding.artistDescriptionChevron.rotation = 0f
-                binding.artistToolbar.title = detail.name
-                binding.artistHeaderName.text = detail.name
-
-                if (!detail.avatarUrl.isNullOrBlank()) {
-                    binding.artistAvatar.load(detail.avatarUrl) {
-                        crossfade(true)
-                    }
-                    binding.artistAmbientGlow.bindData(detail.avatarUrl, detail.id, imageLoader)
-                } else {
-                    binding.artistAvatar.setImageResource(R.drawable.ic_artist_24)
-                    binding.artistAmbientGlow.clearGlow()
-                }
-
-                if (!detail.subscribers.isNullOrBlank()) {
-                    binding.artistHeaderAudience.isVisible = true
-                    binding.artistHeaderAudience.text = detail.subscribers
-                } else {
-                    binding.artistHeaderAudience.isVisible = false
-                }
-
-                val hasDesc = !detail.description.isNullOrBlank()
-                binding.artistDescriptionCard.isVisible = hasDesc
-                binding.artistDescription.isVisible = hasDesc
-                binding.artistDescriptionChevron.isVisible = false
-                binding.artistDescription.text = detail.description?.let {
-                    it.replace(Regex("""(?is)[\s\n]*(From Wikipedia|De Wikipedia|Fuente:\s*Wikipedia).*$"""), "")
-                        .replace(Regex("""\(?\s*https?://\S+\s*\)?"""), "")
-                        .trim()
-                }
-                if (hasDesc) {
-                    binding.artistDescription.post {
-                        val b = this@OnlineArtistFragment.binding ?: return@post
-                        val layout = b.artistDescription.layout ?: return@post
-                        val lineCount = layout.lineCount
-                        isDescriptionTruncated = lineCount > 4 || (lineCount > 0 && layout.getEllipsisCount(lineCount - 1) > 0)
-                        b.artistDescriptionChevron.isVisible = isDescriptionTruncated
-                    }
-                }
-
-                updateTopSongsList(detail.topSongs)
-
-                updateAlbumsSection(detail.albums)
-                updateSinglesSection(detail.singles)
-
-                relatedAdapter?.submitList(detail.relatedArtists)
-                binding.artistRelatedSection.isVisible = detail.relatedArtists.isNotEmpty()
-
-                updateArtistPlayButton()
+            if (detail != null && detail != lastRenderedDetail) {
+                renderArtistDetail(binding, detail, restoreScrollAndBanner = false)
             }
         }
 
@@ -370,9 +338,13 @@ class OnlineArtistFragment :
                 binding.artistAmbientGlow.isVisible = true
                 binding.artistScroll.isVisible = true
                 if (wasHeaderHidden) {
-                    animateToolbarTitle(binding, 0f)
+                    applyCollapsedHeaderVisualState(
+                        binding,
+                        collapsed = artistModel.uiState.value.isAppBarCollapsed,
+                    )
                 }
             }
+            scrollToTopController?.setSuppressed(!binding.artistScroll.isVisible)
             binding.artistProgress.isVisible = isLoading && hasData
         }
 
@@ -503,6 +475,157 @@ class OnlineArtistFragment :
         target.alpha = 1.0f
     }
 
+    private fun applyDescriptionExpansion(
+        binding: FragmentOnlineArtistBinding,
+        isExpanded: Boolean,
+        animateChevron: Boolean,
+    ) {
+        binding.artistDescription.maxLines = if (isExpanded) Int.MAX_VALUE else 4
+        binding.artistDescription.ellipsize =
+            if (isExpanded) null else android.text.TextUtils.TruncateAt.END
+        val targetRotation = if (isExpanded) 180f else 0f
+        if (animateChevron) {
+            binding.artistDescriptionChevron.animate()
+                .rotation(targetRotation)
+                .setDuration(200)
+                .start()
+        } else {
+            binding.artistDescriptionChevron.rotation = targetRotation
+        }
+    }
+
+    private fun applyCollapsedHeaderVisualState(
+        binding: FragmentOnlineArtistBinding,
+        collapsed: Boolean,
+    ) {
+        val headerAlpha = if (collapsed) 0f else 1f
+        val headerScale = if (collapsed) 0.88f else 1f
+        binding.artistHeaderContainer.apply {
+            alpha = headerAlpha
+            scaleX = headerScale
+            scaleY = headerScale
+        }
+        binding.artistAmbientGlow.apply {
+            alpha = headerAlpha
+            scaleX = headerScale
+            scaleY = headerScale
+        }
+        animateToolbarTitle(binding, if (collapsed) 1f else 0f)
+    }
+
+    private fun renderArtistDetail(
+        binding: FragmentOnlineArtistBinding,
+        detail: OnlineArtistDetail,
+        restoreScrollAndBanner: Boolean,
+    ) {
+        val previousDetail = lastRenderedDetail
+        lastRenderedDetail = detail
+
+        stopSkeletonPulse()
+        val wasHeaderHidden = !binding.artistHeaderContainer.isVisible
+        binding.artistLoadingLayout.isVisible = false
+        binding.artistOfflineLayout.root.isVisible = false
+        binding.artistHeaderContainer.isVisible = true
+        binding.artistAmbientGlow.isVisible = true
+        binding.artistScroll.isVisible = true
+
+        val uiState = artistModel.uiState.value
+        val avatarChanged =
+            previousDetail == null ||
+                previousDetail.id != detail.id ||
+                previousDetail.avatarUrl != detail.avatarUrl
+
+        binding.artistToolbar.title = detail.name
+        binding.artistHeaderName.text = detail.name
+
+        if (avatarChanged) {
+            if (!detail.avatarUrl.isNullOrBlank()) {
+                binding.artistAvatar.load(detail.avatarUrl) {
+                    crossfade(!restoreScrollAndBanner)
+                }
+                binding.artistAmbientGlow.bindData(detail.avatarUrl, detail.id, imageLoader)
+            } else {
+                binding.artistAvatar.setImageResource(R.drawable.ic_artist_24)
+                binding.artistAmbientGlow.clearGlow()
+            }
+        }
+
+        if (!detail.subscribers.isNullOrBlank()) {
+            binding.artistHeaderAudience.isVisible = true
+            binding.artistHeaderAudience.text = detail.subscribers
+        } else {
+            binding.artistHeaderAudience.isVisible = false
+        }
+
+        val hasDesc = !detail.description.isNullOrBlank()
+        binding.artistDescriptionCard.isVisible = hasDesc
+        binding.artistDescription.isVisible = hasDesc
+        applyDescriptionExpansion(
+            binding = binding,
+            isExpanded = uiState.isDescriptionExpanded,
+            animateChevron = false,
+        )
+        binding.artistDescriptionChevron.isVisible = uiState.isDescriptionExpanded
+        binding.artistDescription.text = detail.description?.let {
+            it.replace(Regex("""(?is)[\s\n]*(From Wikipedia|De Wikipedia|Fuente:\s*Wikipedia).*$"""), "")
+                .replace(Regex("""\(?\s*https?://\S+\s*\)?"""), "")
+                .trim()
+        }
+        if (hasDesc) {
+            binding.artistDescription.post {
+                val b = this@OnlineArtistFragment.binding ?: return@post
+                val layout = b.artistDescription.layout ?: return@post
+                val lineCount = layout.lineCount
+                val currentlyExpanded = artistModel.uiState.value.isDescriptionExpanded
+                isDescriptionTruncated =
+                    currentlyExpanded ||
+                        lineCount > 4 ||
+                        (lineCount > 0 && layout.getEllipsisCount(lineCount - 1) > 0)
+                b.artistDescriptionChevron.isVisible = isDescriptionTruncated || currentlyExpanded
+            }
+        } else {
+            isDescriptionTruncated = false
+        }
+
+        updateTopSongsList(detail.topSongs)
+        updateAlbumsSection(detail.albums)
+        updateSinglesSection(detail.singles)
+
+        relatedAdapter?.submitList(detail.relatedArtists)
+        binding.artistRelatedSection.isVisible = detail.relatedArtists.isNotEmpty()
+
+        updateArtistPlayButton()
+
+        if (restoreScrollAndBanner) {
+            if (uiState.isAppBarCollapsed || uiState.scrollY > 0) {
+                applyCollapsedHeaderVisualState(binding, collapsed = true)
+                binding.artistAppbar.setExpanded(false, false)
+                binding.artistScroll.post {
+                    val b = this@OnlineArtistFragment.binding ?: return@post
+                    if (uiState.isAppBarCollapsed) {
+                        b.artistAppbar.setExpanded(false, false)
+                        applyCollapsedHeaderVisualState(b, collapsed = true)
+                    }
+                    if (uiState.scrollY > 0) {
+                        b.artistScroll.scrollTo(0, uiState.scrollY)
+                    }
+                }
+            } else {
+                applyCollapsedHeaderVisualState(binding, collapsed = false)
+                binding.artistAppbar.setExpanded(true, false)
+            }
+        } else if (wasHeaderHidden) {
+            applyCollapsedHeaderVisualState(binding, collapsed = uiState.isAppBarCollapsed)
+        }
+        scrollToTopController?.setSuppressed(false)
+    }
+
+    override fun scrollToTop() {
+        val b = binding ?: return
+        scrollToTopController?.reset()
+        SmartScrollToTop.scrollNestedToTop(b.artistScroll, b.artistAppbar)
+    }
+
     private fun updateTopSongsList(songs: List<OnlineTrack>) {
         val binding = binding ?: return
         if (songs.isEmpty()) {
@@ -511,17 +634,19 @@ class OnlineArtistFragment :
             topSongsAdapter?.submitList(emptyList())
             return
         }
+        val isExpanded = artistModel.uiState.value.isTopSongsExpanded
         binding.artistTopSongsSection.isVisible = true
         val hasOverflow = songs.size > collapsedSongsCap
         binding.artistTopSongsToggleBtn.isVisible = hasOverflow
-        val listToSubmit = if (isTopSongsExpanded) songs else songs.take(collapsedSongsCap)
-        val buttonTextRes = if (isTopSongsExpanded) R.string.btn_show_less_tracks else R.string.btn_show_more_tracks
+        val listToSubmit = if (isExpanded) songs else songs.take(collapsedSongsCap)
+        val buttonTextRes = if (isExpanded) R.string.btn_show_less_tracks else R.string.btn_show_more_tracks
         binding.artistTopSongsToggleBtn.setText(buttonTextRes)
         topSongsAdapter?.submitList(listToSubmit)
     }
 
     private fun updateAlbumsSection(albums: List<OnlineAlbumSummary>) {
         val b = binding ?: return
+        val uiState = artistModel.uiState.value
         updateReleasesSection(
             releases = albums,
             section = b.artistAlbumsSection,
@@ -531,13 +656,14 @@ class OnlineArtistFragment :
             adapter = albumsAdapter,
             viewToggleBtn = b.artistAlbumsViewToggleBtn,
             expandBtn = b.artistAlbumsExpandBtn,
-            isGridMode = isAlbumsGridMode,
-            isExpanded = isAlbumsGridExpanded
+            isGridMode = uiState.isAlbumsGridMode,
+            isExpanded = uiState.isAlbumsGridExpanded
         )
     }
 
     private fun updateSinglesSection(singles: List<OnlineAlbumSummary>) {
         val b = binding ?: return
+        val uiState = artistModel.uiState.value
         updateReleasesSection(
             releases = singles,
             section = b.artistSinglesSection,
@@ -547,8 +673,8 @@ class OnlineArtistFragment :
             adapter = singlesAdapter,
             viewToggleBtn = b.artistSinglesViewToggleBtn,
             expandBtn = b.artistSinglesExpandBtn,
-            isGridMode = isSinglesGridMode,
-            isExpanded = isSinglesGridExpanded
+            isGridMode = uiState.isSinglesGridMode,
+            isExpanded = uiState.isSinglesGridExpanded
         )
     }
 
@@ -607,6 +733,7 @@ class OnlineArtistFragment :
     }
 
     override fun onOffsetChanged(appBarLayout: AppBarLayout, verticalOffset: Int) {
+        lastAppBarVerticalOffset = verticalOffset
         val b = binding ?: return
         if (!b.artistHeaderContainer.isVisible) {
             animateToolbarTitle(b, 1f)
@@ -653,14 +780,25 @@ class OnlineArtistFragment :
     }
 
     override fun onDestroyBinding(binding: FragmentOnlineArtistBinding) {
+        val totalRange = binding.artistAppbar.totalScrollRange
+        val isCollapsed = if (totalRange > 0) {
+            abs(lastAppBarVerticalOffset) >= totalRange / 2
+        } else {
+            artistModel.uiState.value.isAppBarCollapsed
+        }
+        artistModel.saveScrollState(
+            scrollY = binding.artistScroll.scrollY,
+            isAppBarCollapsed = isCollapsed,
+        )
+        lastAppBarVerticalOffset = 0
+        lastRenderedDetail = null
+        isDescriptionTruncated = false
         super.onDestroyBinding(binding)
+        scrollToTopController?.detach()
+        scrollToTopController = null
+        binding.artistToolbar.titleContainer.setOnClickListener(null)
         lastDownloadStatuses = null
         binding.artistAppbar.removeOnOffsetChangedListener(this)
-        isTopSongsExpanded = false
-        isAlbumsGridMode = false
-        isAlbumsGridExpanded = false
-        isSinglesGridMode = false
-        isSinglesGridExpanded = false
         artistTouchHelper?.attachToRecyclerView(null)
         artistTouchHelper = null
         binding.artistTopSongsRecycler.adapter = null

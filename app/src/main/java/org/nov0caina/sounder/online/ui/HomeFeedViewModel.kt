@@ -59,6 +59,40 @@ data class HeroSpotlightState(
     val badgeResId: Int,
 )
 
+/** Persistent UI presentation and scroll state for [HomeFeedFragment]. */
+data class HomeFeedUiState(
+    val isFavoriteArtistsGridMode: Boolean = false,
+    val isFavoriteArtistsGridExpanded: Boolean = false,
+    val savedScrollY: Int = 0,
+)
+
+/** Pure state holder for [HomeFeedViewModel] UI layout flags and scroll position. */
+internal class HomeFeedUiStateHolder {
+    private val _uiState = MutableStateFlow(HomeFeedUiState())
+    val uiState: StateFlow<HomeFeedUiState> = _uiState.asStateFlow()
+
+    fun toggleFavoriteArtistsGridMode() {
+        _uiState.value = _uiState.value.let {
+            val nextGrid = !it.isFavoriteArtistsGridMode
+            it.copy(
+                isFavoriteArtistsGridMode = nextGrid,
+                isFavoriteArtistsGridExpanded =
+                    if (nextGrid) it.isFavoriteArtistsGridExpanded else false,
+            )
+        }
+    }
+
+    fun toggleFavoriteArtistsGridExpanded() {
+        _uiState.value = _uiState.value.let {
+            it.copy(isFavoriteArtistsGridExpanded = !it.isFavoriteArtistsGridExpanded)
+        }
+    }
+
+    fun saveScrollY(scrollY: Int) {
+        _uiState.value = _uiState.value.copy(savedScrollY = scrollY.coerceAtLeast(0))
+    }
+}
+
 @HiltViewModel
 class HomeFeedViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -70,6 +104,15 @@ class HomeFeedViewModel @Inject constructor(
     private val recentArtistsDao: RecentArtistsDao,
     private val onlineSettings: OnlineSettings,
 ) : ViewModel() {
+
+    private val uiStateHolder = HomeFeedUiStateHolder()
+    val uiState: StateFlow<HomeFeedUiState> = uiStateHolder.uiState
+
+    fun toggleFavoriteArtistsGridMode() = uiStateHolder.toggleFavoriteArtistsGridMode()
+
+    fun toggleFavoriteArtistsGridExpanded() = uiStateHolder.toggleFavoriteArtistsGridExpanded()
+
+    fun saveScrollY(scrollY: Int) = uiStateHolder.saveScrollY(scrollY)
 
     private val _feedData = MutableStateFlow(HomeFeedData())
     val feedData: StateFlow<HomeFeedData> = _feedData.asStateFlow()
@@ -265,7 +308,12 @@ class HomeFeedViewModel @Inject constructor(
                     if (!primaryArtistId.isNullOrBlank()) {
                         try {
                             val detail = repository.browseArtist(primaryArtistId, recordRecent = false)
-                            val primaryAlbums = detail.albums.take(6).ifEmpty { detail.singles.take(4) }
+                            val primaryAlbums = detail.albums.take(6).ifEmpty { detail.singles.take(4) }.map { album ->
+                                album.copy(
+                                    artistName = album.artistName?.takeIf { it.isNotBlank() } ?: detail.name.takeIf { it.isNotBlank() },
+                                    artistId = album.artistId?.takeIf { it.isNotBlank() } ?: detail.id.takeIf { it.isNotBlank() },
+                                )
+                            }
                             collectedAlbums.addAll(primaryAlbums)
                             seedTracks.addAll(detail.topSongs.filter(::isSeedArtistTrack))
 
@@ -299,7 +347,12 @@ class HomeFeedViewModel @Inject constructor(
                             val extraArtistId = knownId ?: extraSearch.artists.firstOrNull()?.id
                             if (!extraArtistId.isNullOrBlank()) {
                                 val extraDetail = repository.browseArtist(extraArtistId, recordRecent = false)
-                                val extraAlbums = extraDetail.albums.take(4).ifEmpty { extraDetail.singles.take(3) }
+                                val extraAlbums = extraDetail.albums.take(4).ifEmpty { extraDetail.singles.take(3) }.map { album ->
+                                    album.copy(
+                                        artistName = album.artistName?.takeIf { it.isNotBlank() } ?: extraDetail.name.takeIf { it.isNotBlank() },
+                                        artistId = album.artistId?.takeIf { it.isNotBlank() } ?: extraDetail.id.takeIf { it.isNotBlank() },
+                                    )
+                                }
                                 collectedAlbums.addAll(extraAlbums)
                             }
                             val normExtra = SongMatcher.normalizeArtist(extraArtist)

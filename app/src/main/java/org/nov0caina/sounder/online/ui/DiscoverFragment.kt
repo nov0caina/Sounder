@@ -45,6 +45,9 @@ import org.nov0caina.sounder.online.model.OnlineSong
 import org.nov0caina.sounder.online.model.OnlineTrack
 import org.nov0caina.sounder.playback.PlaySong
 import org.nov0caina.sounder.playback.PlaybackViewModel
+import org.nov0caina.sounder.ui.ScrollToTopPillController
+import org.nov0caina.sounder.ui.ScrollableToTop
+import org.nov0caina.sounder.ui.SmartScrollToTop
 import org.nov0caina.sounder.ui.ViewBindingFragment
 import org.nov0caina.sounder.util.NetworkUtil
 import org.nov0caina.sounder.util.collect
@@ -53,9 +56,7 @@ import org.nov0caina.sounder.util.navigateSafe
 import org.nov0caina.sounder.util.showToast
 
 @AndroidEntryPoint
-class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>() {
-
-    private enum class ResultFilter { ALL, ARTISTS, SONGS }
+class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), ScrollableToTop {
 
     @Inject lateinit var imageLoader: ImageLoader
     @Inject lateinit var onlineSettings: OnlineSettings
@@ -91,12 +92,8 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>() {
     private var nationalTrendingAdapter: OnlineTrackAdapter? = null
     private var discoverTrendingTouchHelper: ItemTouchHelper? = null
 
-    private var currentFilter = ResultFilter.ALL
-    private var isAllTracksExpanded = false
-    private var isArtistsExpanded = false
-    private var isSongsExpanded = false
     private var isSuppressingTextWatcher = false
-    private var hasRevealedResultsForActiveQuery = false
+    private var lastRenderedSearchResult: OnlineSearchResult? = null
     private var lastGenreVisibility: Pair<Boolean, Boolean>? = null
     private var lastDownloadStatuses: Map<String, DownloadStatus>? = null
 
@@ -108,6 +105,8 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>() {
     private var allTouchHelper: ItemTouchHelper? = null
     private var songsTabTouchHelper: ItemTouchHelper? = null
     private var skeletonAnimator: ObjectAnimator? = null
+    private var scrollToTopController: ScrollToTopPillController? = null
+    private var attachedScrollTarget: View? = null
     private var searchBackPressedCallback: OnBackPressedCallback? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -129,9 +128,17 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>() {
         }
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, searchBackPressedCallback!!)
 
+        binding.discoverAppbar.apply {
+            isLiftOnScroll = false
+            setLifted(false)
+        }
+
         binding.discoverCategoryBackBtn.setOnClickListener {
             exitResultsToHome(binding)
         }
+
+        scrollToTopController =
+            ScrollToTopPillController(binding.scrollToTopPill.root) { scrollToTop() }
 
         binding.discoverNormalToolbar.setNavigationOnClickListener {
             if (discoverModel.activeQueryState.value !is DiscoverQueryState.Idle) {
@@ -154,8 +161,8 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>() {
                 } else {
                     val title = getString(moodItem.nameRes)
                     clearSearchInputSilently(binding)
-                    startSearchLoading()
                     discoverModel.selectCategory(title = title, apiQuery = moodItem.query)
+                    startSearchLoading()
                 }
             }
         )
@@ -197,9 +204,9 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>() {
         // Setup Genre Adapter (leaves search bar clear)
         genreAdapter = GenreAdapter(genres = loadActiveGenres()) { genre ->
             clearSearchInputSilently(binding)
-            startSearchLoading()
             val title = if (genre.nameRes != 0) getString(genre.nameRes) else genre.name
             discoverModel.selectCategory(title = title, apiQuery = genre.query)
+            startSearchLoading()
         }
         binding.genresRecycler.apply {
             layoutManager = GridLayoutManager(requireContext(), 2)
@@ -297,7 +304,7 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>() {
         ).also { it.attachToRecyclerView(binding.discoverRecycler) }
 
         binding.resultsTracksToggleBtn.setOnClickListener {
-            isAllTracksExpanded = !isAllTracksExpanded
+            discoverModel.toggleAllTracksExpanded()
             updateAllTracksSlice(binding, discoverModel.categorizedResults.value.tracks)
         }
 
@@ -320,7 +327,7 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>() {
             useGridLayout = true
         }
         artistsToggleFooterAdapter = DiscoverToggleFooterAdapter {
-            isArtistsExpanded = !isArtistsExpanded
+            discoverModel.toggleArtistsExpanded()
             updateArtistsTabSlice(discoverModel.categorizedResults.value)
         }
         artistsConcatAdapter = ConcatAdapter(
@@ -370,7 +377,7 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>() {
             compactMode = true
         }
         songsToggleFooterAdapter = DiscoverToggleFooterAdapter {
-            isSongsExpanded = !isSongsExpanded
+            discoverModel.toggleSongsExpanded()
             updateSongsTabMoreSlice(discoverModel.categorizedResults.value.tracks)
         }
         songsConcatAdapter = ConcatAdapter(
@@ -434,10 +441,10 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>() {
             setColorSchemeColors(refreshPrimary)
             setProgressBackgroundColorSchemeColor(refreshBg)
             setOnChildScrollUpCallback { _, _ ->
-                when (currentFilter) {
-                    ResultFilter.ALL -> binding.discoverResultsScroll.canScrollVertically(-1)
-                    ResultFilter.ARTISTS -> binding.discoverArtistsTabRecycler.canScrollVertically(-1)
-                    ResultFilter.SONGS -> binding.discoverSongsTabRecycler.canScrollVertically(-1)
+                when (discoverModel.presentationState.value.activeFilter) {
+                    DiscoverResultFilter.ALL -> binding.discoverResultsScroll.canScrollVertically(-1)
+                    DiscoverResultFilter.ARTISTS -> binding.discoverArtistsTabRecycler.canScrollVertically(-1)
+                    DiscoverResultFilter.SONGS -> binding.discoverSongsTabRecycler.canScrollVertically(-1)
                 }
             }
             setOnRefreshListener {
@@ -460,8 +467,8 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>() {
                 binding.discoverSearchInput.clearFocus()
                 val query = binding.discoverSearchInput.text?.toString()?.trim().orEmpty()
                 if (query.isNotEmpty()) {
-                    startSearchLoading()
                     discoverModel.search(query)
+                    startSearchLoading()
                 }
                 true
             } else {
@@ -470,30 +477,44 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>() {
         }
 
         binding.discoverSearchInput.addTextChangedListener { text ->
+            binding.discoverSearchClearBtn.isVisible = !text.isNullOrEmpty()
             if (isSuppressingTextWatcher) return@addTextChangedListener
             val hasText = !text.isNullOrBlank()
             if (!hasText && discoverModel.activeQueryState.value is DiscoverQueryState.Search) {
-                isAllTracksExpanded = false
-                isArtistsExpanded = false
-                isSongsExpanded = false
-                hasRevealedResultsForActiveQuery = false
+                lastRenderedSearchResult = null
                 clearResultAdapters()
                 binding.resultsFilterChipsBar.isVisible = false
                 binding.resultsSongsActionBar.isVisible = false
                 discoverModel.clearSearch()
+                updateFilterButtons(binding)
                 updateSearchDisplayState()
             }
+        }
+
+        binding.discoverSearchClearBtn.setOnClickListener {
+            binding.discoverSearchInput.text?.clear()
+            binding.discoverSearchInput.requestFocus()
+            val imm =
+                context?.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+                    as? android.view.inputmethod.InputMethodManager
+            imm?.showSoftInput(
+                binding.discoverSearchInput,
+                android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT,
+            )
         }
 
         OfflineStateHelper.setup(
             binding = binding.discoverOfflineLayout,
             onRetry = {
                 if (discoverModel.activeQueryState.value !is DiscoverQueryState.Idle) {
-                    startSearchLoading()
                     discoverModel.retryActiveQuery()
+                    startSearchLoading()
                 }
             }
         )
+
+        hydrateInitialStateIfCached(binding)
+        binding.discoverSearchClearBtn.isVisible = !binding.discoverSearchInput.text.isNullOrEmpty()
 
         collect(discoverModel.activeQueryState) { queryState ->
             val b = this.binding ?: return@collect
@@ -509,6 +530,7 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>() {
                 b.discoverCategoryHeader.isVisible = false
                 moodAdapter?.setSelectedMood("all")
             }
+            updateLiftOnScrollTarget(b)
         }
 
         // Collect Recent Artists
@@ -523,12 +545,14 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>() {
             val b = this.binding ?: return@collect
             val hasActiveQuery = discoverModel.activeQueryState.value !is DiscoverQueryState.Idle
             if (!hasActiveQuery) {
+                lastRenderedSearchResult = null
                 b.discoverResultsSwipeRefresh.isRefreshing = false
                 updateSearchDisplayState()
                 return@collect
             }
 
             if (result.artists.isEmpty() && result.tracks.isEmpty()) {
+                lastRenderedSearchResult = null
                 if (discoverModel.isSearching.value) {
                     if (!b.discoverResultsSwipeRefresh.isRefreshing) {
                         b.discoverHomeSwipeRefresh.isVisible = false
@@ -550,8 +574,15 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>() {
                     b.discoverResultsSwipeRefresh.isVisible = false
                     showEmptyOrOfflineState(b)
                 }
+                updateLiftOnScrollTarget(b)
                 return@collect
             }
+
+            if (result === lastRenderedSearchResult && b.discoverResultsSwipeRefresh.isVisible) {
+                b.discoverResultsSwipeRefresh.isRefreshing = discoverModel.isSearching.value
+                return@collect
+            }
+            lastRenderedSearchResult = result
 
             // Reattach All tab adapters if detached cleanly
             if (b.discoverRecycler.adapter == null) {
@@ -567,8 +598,9 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>() {
             prefetchUpcomingArtwork(result)
 
             val wasRefreshing = b.discoverResultsSwipeRefresh.isRefreshing
-            val shouldResetScroll = !wasRefreshing && !hasRevealedResultsForActiveQuery
-            hasRevealedResultsForActiveQuery = true
+            val alreadyRevealed = discoverModel.presentationState.value.hasRevealedResultsForActiveQuery
+            val shouldResetScroll = !wasRefreshing && !alreadyRevealed
+            discoverModel.markResultsRevealed()
             b.discoverHomeSwipeRefresh.isVisible = false
             hideEmptyAndOfflineState(b)
             b.resultsFilterChipsBar.isVisible = true
@@ -592,6 +624,7 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>() {
                     currentBinding.discoverResultsSwipeRefresh.isVisible = true
                     currentBinding.discoverResultsSwipeRefresh.isRefreshing = discoverModel.isSearching.value
                     searchBackPressedCallback?.isEnabled = true
+                    updateLiftOnScrollTarget(currentBinding)
                     val imm = context?.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
                     imm?.hideSoftInputFromWindow(currentBinding.discoverSearchInput.windowToken, 0)
                     currentBinding.discoverSearchInput.clearFocus()
@@ -628,6 +661,7 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>() {
                         showEmptyOrOfflineState(b)
                     }
                 }
+                syncScrollToTopTarget(b)
             }
         }
 
@@ -683,6 +717,142 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>() {
         }
     }
 
+    private fun hydrateInitialStateIfCached(binding: FragmentDiscoverBinding) {
+        val queryState = discoverModel.activeQueryState.value
+        val presentation = discoverModel.presentationState.value
+        searchBackPressedCallback?.isEnabled = queryState !is DiscoverQueryState.Idle
+
+        if (queryState is DiscoverQueryState.Search) {
+            if (binding.discoverSearchInput.text?.toString() != queryState.query) {
+                isSuppressingTextWatcher = true
+                binding.discoverSearchInput.setText(queryState.query)
+                isSuppressingTextWatcher = false
+            }
+        } else if (queryState is DiscoverQueryState.Category) {
+            binding.discoverCategoryHeader.isVisible = true
+            binding.discoverCategoryTitle.text = queryState.title
+            val matchingQuickMood = DiscoverViewModel.ACTIVITY_MOODS.find {
+                it.id != "all" && it.query.equals(queryState.apiQuery, ignoreCase = true)
+            }
+            moodAdapter?.setSelectedMood(matchingQuickMood?.id ?: "all")
+        }
+
+        // Pre-populate Discover home sections when returning to Idle or ready
+        val cachedRecents = discoverModel.recentArtists.value
+        recentAdapter?.submitList(cachedRecents)
+        binding.recentArtistsSection.isVisible = cachedRecents.isNotEmpty()
+        val cachedTrends = discoverModel.nationalTrendingTracks.value
+        if (cachedTrends.isNotEmpty()) {
+            updateDiscoverTrendingCharts(cachedTrends, discoverModel.isTrendingExpanded.value)
+        }
+
+        if (queryState !is DiscoverQueryState.Idle) {
+            val result = discoverModel.categorizedResults.value
+            val hasResults = result.artists.isNotEmpty() || result.tracks.isNotEmpty()
+            if (hasResults) {
+                lastRenderedSearchResult = result
+                discoverModel.markResultsRevealed()
+                val savedArtistsState = discoverModel.artistsRecyclerState
+                val savedSongsState = discoverModel.songsRecyclerState
+                discoverModel.artistsRecyclerState = null
+                discoverModel.songsRecyclerState = null
+
+                populateAllTabs(
+                    binding = binding,
+                    result = result,
+                    onArtistsCommitted = {
+                        if (savedArtistsState != null) {
+                            this@DiscoverFragment.binding
+                                ?.discoverArtistsTabRecycler
+                                ?.layoutManager
+                                ?.onRestoreInstanceState(savedArtistsState)
+                        }
+                    },
+                    onSongsCommitted = {
+                        if (savedSongsState != null) {
+                            this@DiscoverFragment.binding
+                                ?.discoverSongsTabRecycler
+                                ?.layoutManager
+                                ?.onRestoreInstanceState(savedSongsState)
+                        }
+                    },
+                )
+                updateFilterButtons(binding)
+                applyTabVisibility(binding, result)
+                stopSkeletonPulse()
+                binding.discoverHomeSwipeRefresh.isVisible = false
+                binding.discoverLoadingLayout.isVisible = false
+                hideEmptyAndOfflineState(binding)
+                binding.resultsFilterChipsBar.isVisible = true
+                binding.discoverResultsSwipeRefresh.isVisible = true
+                binding.discoverResultsSwipeRefresh.isRefreshing = discoverModel.isSearching.value
+
+                val savedAllScrollY = presentation.allResultsScrollY
+                if (savedAllScrollY > 0) {
+                    binding.discoverResultsScroll.post {
+                        this@DiscoverFragment.binding?.discoverResultsScroll?.scrollTo(0, savedAllScrollY)
+                    }
+                }
+            } else {
+                updateSearchDisplayState()
+            }
+        } else {
+            updateFilterButtons(binding)
+            updateSearchDisplayState()
+            val savedHomeScrollY = presentation.homeScrollY
+            if (savedHomeScrollY > 0) {
+                binding.discoverHomeScroll.post {
+                    this@DiscoverFragment.binding?.discoverHomeScroll?.scrollTo(0, savedHomeScrollY)
+                }
+            }
+        }
+        updateLiftOnScrollTarget(binding)
+    }
+
+    private fun updateLiftOnScrollTarget(binding: FragmentDiscoverBinding) {
+        syncScrollToTopTarget(binding)
+    }
+
+    private fun syncScrollToTopTarget(binding: FragmentDiscoverBinding) {
+        val controller = scrollToTopController ?: return
+        val targetView: View =
+            if (discoverModel.activeQueryState.value is DiscoverQueryState.Idle) {
+                binding.discoverHomeScroll
+            } else {
+                when (discoverModel.presentationState.value.activeFilter) {
+                    DiscoverResultFilter.ALL -> binding.discoverResultsScroll
+                    DiscoverResultFilter.ARTISTS -> binding.discoverArtistsTabRecycler
+                    DiscoverResultFilter.SONGS -> binding.discoverSongsTabRecycler
+                }
+            }
+        if (targetView !== attachedScrollTarget) {
+            attachedScrollTarget = targetView
+            controller.attachScrollTarget(targetView)
+        }
+        val suppressed =
+            binding.discoverLoadingLayout.isVisible ||
+                binding.discoverEmptyState.isVisible ||
+                binding.discoverOfflineLayout.root.isVisible
+        controller.setSuppressed(suppressed)
+    }
+
+    override fun scrollToTop() {
+        val b = binding ?: return
+        scrollToTopController?.reset()
+        if (discoverModel.activeQueryState.value is DiscoverQueryState.Idle) {
+            SmartScrollToTop.scrollNestedToTop(b.discoverHomeScroll, b.discoverAppbar)
+            return
+        }
+        when (discoverModel.presentationState.value.activeFilter) {
+            DiscoverResultFilter.ALL ->
+                SmartScrollToTop.scrollNestedToTop(b.discoverResultsScroll, b.discoverAppbar)
+            DiscoverResultFilter.ARTISTS ->
+                SmartScrollToTop.scrollRecyclerToTop(b.discoverArtistsTabRecycler, b.discoverAppbar)
+            DiscoverResultFilter.SONGS ->
+                SmartScrollToTop.scrollRecyclerToTop(b.discoverSongsTabRecycler, b.discoverAppbar)
+        }
+    }
+
     private fun openSongMenu(track: OnlineTrack) {
         val onlineSong = OnlineSong(track, Uri.parse("https://music.youtube.com/watch?v=${track.id}"))
         listModel.openMenu(R.menu.song, onlineSong, PlaySong.ByItself)
@@ -709,15 +879,17 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>() {
         songsToggleFooterAdapter?.textRes = null
     }
 
+    internal fun clearSearchIfActive(): Boolean {
+        val b = binding ?: return false
+        if (discoverModel.activeQueryState.value is DiscoverQueryState.Idle) return false
+        exitResultsToHome(b)
+        return true
+    }
+
     private fun exitResultsToHome(b: FragmentDiscoverBinding) {
         val imm = context?.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
         imm?.hideSoftInputFromWindow(b.discoverSearchInput.windowToken, 0)
-        isAllTracksExpanded = false
-        isArtistsExpanded = false
-        isSongsExpanded = false
-        hasRevealedResultsForActiveQuery = false
-        currentFilter = ResultFilter.ALL
-        updateFilterButtons(b)
+        lastRenderedSearchResult = null
         moodAdapter?.setSelectedMood("all")
         clearResultAdapters()
         b.topResultCard.root.isVisible = false
@@ -728,6 +900,8 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>() {
         b.discoverCategoryHeader.isVisible = false
         clearSearchInputSilently(b)
         discoverModel.clearSearch()
+        scrollToTopController?.reset()
+        updateFilterButtons(b)
         stopSkeletonPulse()
         b.discoverResultsSwipeRefresh.isRefreshing = false
         b.discoverHomeSwipeRefresh.isRefreshing = false
@@ -736,15 +910,19 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>() {
         hideEmptyAndOfflineState(b)
         b.discoverHomeSwipeRefresh.isVisible = true
         searchBackPressedCallback?.isEnabled = false
+        updateLiftOnScrollTarget(b)
+        val savedHomeY = discoverModel.presentationState.value.homeScrollY
+        if (savedHomeY > 0) {
+            b.discoverHomeScroll.post {
+                this@DiscoverFragment.binding?.discoverHomeScroll?.scrollTo(0, savedHomeY)
+            }
+        }
     }
 
     private fun startSearchLoading() {
         val b = binding ?: return
-        isAllTracksExpanded = false
-        isArtistsExpanded = false
-        isSongsExpanded = false
-        hasRevealedResultsForActiveQuery = false
-        currentFilter = ResultFilter.ALL
+        lastRenderedSearchResult = null
+        scrollToTopController?.reset()
         updateFilterButtons(b)
         searchBackPressedCallback?.isEnabled = true
 
@@ -761,19 +939,21 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>() {
         hideEmptyAndOfflineState(b)
         b.discoverLoadingLayout.isVisible = true
         b.discoverResultsScroll.scrollTo(0, 0)
+        updateLiftOnScrollTarget(b)
         startSkeletonPulse()
     }
 
     private fun setupFilterChips(binding: FragmentDiscoverBinding) {
-        binding.filterChipAll.setOnClickListener { setFilter(ResultFilter.ALL) }
-        binding.filterChipArtists.setOnClickListener { setFilter(ResultFilter.ARTISTS) }
-        binding.filterChipSongs.setOnClickListener { setFilter(ResultFilter.SONGS) }
+        binding.filterChipAll.setOnClickListener { setFilter(DiscoverResultFilter.ALL) }
+        binding.filterChipArtists.setOnClickListener { setFilter(DiscoverResultFilter.ARTISTS) }
+        binding.filterChipSongs.setOnClickListener { setFilter(DiscoverResultFilter.SONGS) }
         updateFilterButtons(binding)
     }
 
-    private fun setFilter(filter: ResultFilter) {
-        if (currentFilter == filter) return
-        currentFilter = filter
+    private fun setFilter(filter: DiscoverResultFilter) {
+        if (discoverModel.presentationState.value.activeFilter == filter) return
+        discoverModel.setFilter(filter)
+        scrollToTopController?.reset()
         val b = binding ?: return
         updateFilterButtons(b)
         applyTabVisibility(b, discoverModel.categorizedResults.value)
@@ -781,22 +961,28 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>() {
 
     private fun updateFilterButtons(binding: FragmentDiscoverBinding) {
         val ctx = binding.root.context
+        val activeFilter = discoverModel.presentationState.value.activeFilter
         val activeBg = ctx.getAttrColorCompat(androidx.appcompat.R.attr.colorPrimary)
         val activeText = ctx.getAttrColorCompat(com.google.android.material.R.attr.colorOnPrimary)
         val inactiveBg = ctx.getAttrColorCompat(com.google.android.material.R.attr.colorSurfaceContainerHigh)
         val inactiveText = ctx.getAttrColorCompat(com.google.android.material.R.attr.colorOnSurfaceVariant)
 
-        binding.filterChipAll.backgroundTintList = if (currentFilter == ResultFilter.ALL) activeBg else inactiveBg
-        binding.filterChipAll.setTextColor(if (currentFilter == ResultFilter.ALL) activeText else inactiveText)
+        binding.filterChipAll.backgroundTintList = if (activeFilter == DiscoverResultFilter.ALL) activeBg else inactiveBg
+        binding.filterChipAll.setTextColor(if (activeFilter == DiscoverResultFilter.ALL) activeText else inactiveText)
 
-        binding.filterChipArtists.backgroundTintList = if (currentFilter == ResultFilter.ARTISTS) activeBg else inactiveBg
-        binding.filterChipArtists.setTextColor(if (currentFilter == ResultFilter.ARTISTS) activeText else inactiveText)
+        binding.filterChipArtists.backgroundTintList = if (activeFilter == DiscoverResultFilter.ARTISTS) activeBg else inactiveBg
+        binding.filterChipArtists.setTextColor(if (activeFilter == DiscoverResultFilter.ARTISTS) activeText else inactiveText)
 
-        binding.filterChipSongs.backgroundTintList = if (currentFilter == ResultFilter.SONGS) activeBg else inactiveBg
-        binding.filterChipSongs.setTextColor(if (currentFilter == ResultFilter.SONGS) activeText else inactiveText)
+        binding.filterChipSongs.backgroundTintList = if (activeFilter == DiscoverResultFilter.SONGS) activeBg else inactiveBg
+        binding.filterChipSongs.setTextColor(if (activeFilter == DiscoverResultFilter.SONGS) activeText else inactiveText)
     }
 
-    private fun populateAllTabs(binding: FragmentDiscoverBinding, result: OnlineSearchResult) {
+    private fun populateAllTabs(
+        binding: FragmentDiscoverBinding,
+        result: OnlineSearchResult,
+        onArtistsCommitted: (() -> Unit)? = null,
+        onSongsCommitted: (() -> Unit)? = null,
+    ) {
         val validArtists = result.artists.filter { !it.avatarUrl.isNullOrBlank() }
 
         // 1. Tab ALL
@@ -807,22 +993,24 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>() {
 
         // 2. Tab ARTISTS (Hero + 3-col recycling grid)
         artistsHeroAdapter?.artist = validArtists.firstOrNull()
-        updateArtistsTabSlice(result)
+        updateArtistsTabSlice(result, onArtistsCommitted)
 
         // 3. Tab SONGS (Action header + 2-col Top Picks + Compact list)
         binding.resultsSongsCountHeader.setText(R.string.header_songs)
         val topPicks = result.tracks.take(songsTopPicksCap)
         topPicksHeaderAdapter?.visible = topPicks.isNotEmpty()
         topPickAdapter?.submitList(topPicks)
-        updateSongsTabMoreSlice(result.tracks)
+        updateSongsTabMoreSlice(result.tracks, onSongsCommitted)
     }
 
     private fun applyTabVisibility(binding: FragmentDiscoverBinding, result: OnlineSearchResult) {
         val hasTracks = result.tracks.isNotEmpty()
-        binding.discoverResultsScroll.isVisible = currentFilter == ResultFilter.ALL
-        binding.discoverArtistsTabRecycler.isVisible = currentFilter == ResultFilter.ARTISTS
-        binding.discoverSongsTabRecycler.isVisible = currentFilter == ResultFilter.SONGS
-        binding.resultsSongsActionBar.isVisible = currentFilter == ResultFilter.SONGS && hasTracks
+        val activeFilter = discoverModel.presentationState.value.activeFilter
+        binding.discoverResultsScroll.isVisible = activeFilter == DiscoverResultFilter.ALL
+        binding.discoverArtistsTabRecycler.isVisible = activeFilter == DiscoverResultFilter.ARTISTS
+        binding.discoverSongsTabRecycler.isVisible = activeFilter == DiscoverResultFilter.SONGS
+        binding.resultsSongsActionBar.isVisible = activeFilter == DiscoverResultFilter.SONGS && hasTracks
+        updateLiftOnScrollTarget(binding)
     }
 
     private fun updateAllTabTopResult(
@@ -869,11 +1057,12 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>() {
             allTrackAdapter?.submitList(emptyList())
             return
         }
+        val isExpanded = discoverModel.presentationState.value.isAllTracksExpanded
         binding.resultsTracksSection.isVisible = true
         val hasOverflow = tracks.size > collapsedTracksCapAll
         binding.resultsTracksToggleBtn.isVisible = hasOverflow
-        val listToSubmit = if (isAllTracksExpanded) tracks else tracks.take(collapsedTracksCapAll)
-        val buttonTextRes = if (isAllTracksExpanded) R.string.btn_show_less_tracks else R.string.btn_show_more_tracks
+        val listToSubmit = if (isExpanded) tracks else tracks.take(collapsedTracksCapAll)
+        val buttonTextRes = if (isExpanded) R.string.btn_show_less_tracks else R.string.btn_show_more_tracks
         binding.resultsTracksToggleBtn.setText(buttonTextRes)
         allTrackAdapter?.submitList(listToSubmit)
     }
@@ -883,46 +1072,56 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>() {
         return if (validArtists.size > 1) validArtists.drop(1) else emptyList()
     }
 
-    private fun updateArtistsTabSlice(result: OnlineSearchResult) {
+    private fun updateArtistsTabSlice(
+        result: OnlineSearchResult,
+        onCommitted: (() -> Unit)? = null,
+    ) {
         val gridArtists = currentArtistsForGrid(result)
         if (gridArtists.isEmpty()) {
             artistsHeaderAdapter?.visible = false
             artistsToggleFooterAdapter?.textRes = null
             artistAdapter?.submitList(emptyList())
+            onCommitted?.let { binding?.discoverArtistsTabRecycler?.post { it() } }
             return
         }
+        val isExpanded = discoverModel.presentationState.value.isArtistsExpanded
         artistsHeaderAdapter?.visible = true
         val hasOverflow = gridArtists.size > artistGridInitialCap
-        val listToSubmit = if (isArtistsExpanded) gridArtists else gridArtists.take(artistGridInitialCap)
+        val listToSubmit = if (isExpanded) gridArtists else gridArtists.take(artistGridInitialCap)
         artistsToggleFooterAdapter?.textRes = if (!hasOverflow) {
             null
-        } else if (isArtistsExpanded) {
+        } else if (isExpanded) {
             R.string.btn_show_less_artists
         } else {
             R.string.btn_show_more_artists
         }
         artistAdapter?.submitList(listToSubmit)
+        onCommitted?.let { binding?.discoverArtistsTabRecycler?.post { it() } }
     }
 
-    private fun updateSongsTabMoreSlice(allTracks: List<OnlineTrack>) {
+    private fun updateSongsTabMoreSlice(
+        allTracks: List<OnlineTrack>,
+        onCommitted: (() -> Unit)? = null,
+    ) {
         val moreTracks = allTracks.drop(songsTopPicksCap)
         if (moreTracks.isEmpty()) {
             moreSongsHeaderAdapter?.visible = false
             songsToggleFooterAdapter?.textRes = null
-            compactTrackAdapter?.submitList(emptyList())
+            compactTrackAdapter?.submitList(emptyList()) { onCommitted?.invoke() }
             return
         }
+        val isExpanded = discoverModel.presentationState.value.isSongsExpanded
         moreSongsHeaderAdapter?.visible = true
         val hasOverflow = moreTracks.size > songsMoreInitialCap
-        val listToSubmit = if (isSongsExpanded) moreTracks else moreTracks.take(songsMoreInitialCap)
+        val listToSubmit = if (isExpanded) moreTracks else moreTracks.take(songsMoreInitialCap)
         songsToggleFooterAdapter?.textRes = if (!hasOverflow) {
             null
-        } else if (isSongsExpanded) {
+        } else if (isExpanded) {
             R.string.btn_show_less_tracks
         } else {
             R.string.btn_show_more_tracks
         }
-        compactTrackAdapter?.submitList(listToSubmit)
+        compactTrackAdapter?.submitList(listToSubmit) { onCommitted?.invoke() }
     }
 
     private fun prefetchUpcomingArtwork(result: OnlineSearchResult) {
@@ -993,6 +1192,7 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>() {
             b.discoverHomeSwipeRefresh.isVisible = true
         }
         b.discoverProgress.isVisible = false
+        updateLiftOnScrollTarget(b)
     }
 
     private fun showEmptyOrOfflineState(b: FragmentDiscoverBinding) {
@@ -1083,6 +1283,16 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>() {
     }
 
     override fun onDestroyBinding(binding: FragmentDiscoverBinding) {
+        discoverModel.saveHomeScrollY(binding.discoverHomeScroll.scrollY)
+        discoverModel.saveAllResultsScrollY(binding.discoverResultsScroll.scrollY)
+        discoverModel.artistsRecyclerState =
+            binding.discoverArtistsTabRecycler.layoutManager?.onSaveInstanceState()
+        discoverModel.songsRecyclerState =
+            binding.discoverSongsTabRecycler.layoutManager?.onSaveInstanceState()
+        lastRenderedSearchResult = null
+        scrollToTopController?.detach()
+        scrollToTopController = null
+        attachedScrollTarget = null
         super.onDestroyBinding(binding)
         lastGenreVisibility = null
         lastDownloadStatuses = null

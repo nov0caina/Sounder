@@ -27,7 +27,9 @@ data class OnlineAlbumSummary(
     val id: String,
     val title: String,
     val year: String? = null,
-    val coverUrl: String? = null
+    val coverUrl: String? = null,
+    val artistName: String? = null,
+    val artistId: String? = null,
 )
 
 /**
@@ -58,7 +60,8 @@ data class OnlineAlbumDetail(
     val artist: String,
     val year: String?,
     val coverUrl: String?,
-    val tracks: List<OnlineTrack> = emptyList()
+    val tracks: List<OnlineTrack> = emptyList(),
+    val artistId: String? = null,
 )
 
 /**

@@ -11,7 +11,11 @@
     <org.nov0caina.sounder.ui.CoordinatorAppBarLayout
         android:id="@+id/discover_appbar"
         style="@style/Widget.Auxio.AppBarLayout"
-        app:liftOnScroll="true">
+        android:background="?attr/colorSurface"
+        app:elevation="0dp"
+        app:liftOnScroll="false"
+        app:liftOnScrollColor="?attr/colorSurface"
+        app:statusBarForeground="?attr/colorSurface">
 
         <org.nov0caina.sounder.ui.MultiToolbar
             android:id="@+id/discover_toolbar"
@@ -25,23 +29,46 @@
                 app:brandNavigationInteractive="true"
                 app:brandNavigationLogo="@drawable/ic_sounder_logo">
 
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/discover_search_input"
+                <LinearLayout
+                    android:id="@+id/discover_search_pill"
                     android:layout_width="match_parent"
                     android:layout_height="44dp"
                     android:layout_marginTop="6dp"
                     android:layout_marginBottom="6dp"
                     android:layout_marginEnd="@dimen/spacing_medium"
                     android:background="@drawable/bg_search_pill"
-                    android:drawablePadding="@dimen/spacing_small"
-                    android:hint="@string/search_online_hint"
-                    android:imeOptions="actionSearch|flagNoExtractUi"
-                    android:inputType="text"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
                     android:paddingStart="@dimen/spacing_medium"
-                    android:paddingEnd="@dimen/spacing_medium"
-                    android:textAppearance="?attr/textAppearanceBodyLarge"
-                    app:drawableStartCompat="@drawable/ic_search_24"
-                    app:drawableTint="?attr/colorOnSurfaceVariant" />
+                    android:paddingEnd="@dimen/spacing_tiny">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/discover_search_input"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@android:color/transparent"
+                        android:drawablePadding="@dimen/spacing_small"
+                        android:hint="@string/search_online_hint"
+                        android:imeOptions="actionSearch|flagNoExtractUi"
+                        android:inputType="text"
+                        android:paddingStart="0dp"
+                        android:paddingEnd="@dimen/spacing_tiny"
+                        android:textAppearance="?attr/textAppearanceBodyLarge"
+                        app:drawableStartCompat="@drawable/ic_search_24"
+                        app:drawableTint="?attr/colorOnSurfaceVariant" />
+
+                    <org.nov0caina.sounder.ui.RippleFixMaterialButton
+                        android:id="@+id/discover_search_clear_btn"
+                        style="@style/Widget.Auxio.Button.Icon.Small"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:contentDescription="@string/desc_clear_search"
+                        android:visibility="gone"
+                        app:icon="@drawable/ic_close_24"
+                        app:iconTint="?attr/colorOnSurfaceVariant" />
+
+                </LinearLayout>
 
             </org.nov0caina.sounder.ui.AuxioToolbar>
 
@@ -598,6 +625,10 @@
             <include layout="@layout/layout_discover_skeleton" />
 
         </FrameLayout>
+
+        <include
+            android:id="@+id/scroll_to_top_pill"
+            layout="@layout/view_scroll_to_top_pill" />
 
         </FrameLayout>
 

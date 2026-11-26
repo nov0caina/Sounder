@@ -30,10 +30,86 @@ import org.nov0caina.sounder.online.model.OnlineTrack
 import org.nov0caina.sounder.online.repository.OnlineMusicRepository
 import org.nov0caina.sounder.playback.PlaybackViewModel
 import org.nov0caina.sounder.playback.PlaySong
+import org.nov0caina.sounder.playback.state.ShuffleMode
 import org.nov0caina.sounder.util.SongMatcher
 import org.nov0caina.sounder.util.showToast
 import org.oxycblt.musikr.Song
 import timber.log.Timber as L
+
+/** Presentation and scroll snapshot preserved across navigation & view recreation for an artist. */
+data class OnlineArtistUiState(
+    val isTopSongsExpanded: Boolean = false,
+    val isAlbumsGridMode: Boolean = false,
+    val isAlbumsGridExpanded: Boolean = false,
+    val isSinglesGridMode: Boolean = false,
+    val isSinglesGridExpanded: Boolean = false,
+    val isDescriptionExpanded: Boolean = false,
+    val scrollY: Int = 0,
+    val isAppBarCollapsed: Boolean = false,
+)
+
+/** Pure state holder for [OnlineArtistViewModel] presentation flags and scroll restoration. */
+internal class OnlineArtistUiStateHolder {
+    private var currentArtistKey: String? = null
+    private val _uiState = MutableStateFlow(OnlineArtistUiState())
+    val uiState: StateFlow<OnlineArtistUiState> = _uiState.asStateFlow()
+
+    fun onArtistLoadStarted(artistKey: String) {
+        val normalized = artistKey.trim()
+        if (normalized.isEmpty()) return
+        if (currentArtistKey != null && currentArtistKey != normalized) {
+            _uiState.value = OnlineArtistUiState()
+        }
+        currentArtistKey = normalized
+    }
+
+    fun toggleTopSongsExpanded() {
+        _uiState.value = _uiState.value.let { it.copy(isTopSongsExpanded = !it.isTopSongsExpanded) }
+    }
+
+    fun toggleAlbumsGridMode() {
+        _uiState.value = _uiState.value.let {
+            val nextGrid = !it.isAlbumsGridMode
+            it.copy(
+                isAlbumsGridMode = nextGrid,
+                isAlbumsGridExpanded = if (nextGrid) it.isAlbumsGridExpanded else false,
+            )
+        }
+    }
+
+    fun toggleAlbumsGridExpanded() {
+        _uiState.value =
+            _uiState.value.let { it.copy(isAlbumsGridExpanded = !it.isAlbumsGridExpanded) }
+    }
+
+    fun toggleSinglesGridMode() {
+        _uiState.value = _uiState.value.let {
+            val nextGrid = !it.isSinglesGridMode
+            it.copy(
+                isSinglesGridMode = nextGrid,
+                isSinglesGridExpanded = if (nextGrid) it.isSinglesGridExpanded else false,
+            )
+        }
+    }
+
+    fun toggleSinglesGridExpanded() {
+        _uiState.value =
+            _uiState.value.let { it.copy(isSinglesGridExpanded = !it.isSinglesGridExpanded) }
+    }
+
+    fun toggleDescriptionExpanded() {
+        _uiState.value =
+            _uiState.value.let { it.copy(isDescriptionExpanded = !it.isDescriptionExpanded) }
+    }
+
+    fun saveScrollState(scrollY: Int, isAppBarCollapsed: Boolean) {
+        _uiState.value =
+            _uiState.value.copy(
+                scrollY = scrollY.coerceAtLeast(0),
+                isAppBarCollapsed = isAppBarCollapsed,
+            )
+    }
+}
 
 @HiltViewModel
 class OnlineArtistViewModel @Inject constructor(
@@ -43,6 +119,9 @@ class OnlineArtistViewModel @Inject constructor(
     private val favoriteArtistDao: FavoriteArtistDao,
     private val artistCoverResolver: ArtistCoverResolver,
 ) : ViewModel() {
+
+    private val uiStateHolder = OnlineArtistUiStateHolder()
+    val uiState: StateFlow<OnlineArtistUiState> = uiStateHolder.uiState
 
     private val _artistDetail = MutableStateFlow<OnlineArtistDetail?>(null)
     val artistDetail: StateFlow<OnlineArtistDetail?> = _artistDetail.asStateFlow()
@@ -64,7 +143,23 @@ class OnlineArtistViewModel @Inject constructor(
 
     val downloads: StateFlow<List<DownloadItem>> = downloadManager.downloads
 
+    fun toggleTopSongsExpanded() = uiStateHolder.toggleTopSongsExpanded()
+
+    fun toggleAlbumsGridMode() = uiStateHolder.toggleAlbumsGridMode()
+
+    fun toggleAlbumsGridExpanded() = uiStateHolder.toggleAlbumsGridExpanded()
+
+    fun toggleSinglesGridMode() = uiStateHolder.toggleSinglesGridMode()
+
+    fun toggleSinglesGridExpanded() = uiStateHolder.toggleSinglesGridExpanded()
+
+    fun toggleDescriptionExpanded() = uiStateHolder.toggleDescriptionExpanded()
+
+    fun saveScrollState(scrollY: Int, isAppBarCollapsed: Boolean) =
+        uiStateHolder.saveScrollState(scrollY, isAppBarCollapsed)
+
     fun loadArtist(browseId: String, artistName: String? = null) {
+        uiStateHolder.onArtistLoadStarted(browseId.ifBlank { artistName.orEmpty() })
         if (browseId.isNotBlank()) {
             _currentArtistId.value = browseId
         }
@@ -182,6 +277,19 @@ class OnlineArtistViewModel @Inject constructor(
                 true
             }
         }
+
+        internal fun resolveShuffleMode(shuffle: Boolean): ShuffleMode =
+            if (shuffle) ShuffleMode.ON else ShuffleMode.OFF
+
+        internal fun resolvePlayTopSongsPlan(
+            tracks: List<OnlineTrack>,
+            shuffle: Boolean,
+            random: kotlin.random.Random = kotlin.random.Random.Default,
+        ): Pair<OnlineTrack, ShuffleMode>? {
+            if (tracks.isEmpty()) return null
+            val starter = if (shuffle) tracks.random(random) else tracks.first()
+            return starter to resolveShuffleMode(shuffle)
+        }
     }
 
     private fun toSong(track: OnlineTrack, streamUrl: String? = null): Song {
@@ -261,7 +369,11 @@ class OnlineArtistViewModel @Inject constructor(
         }
     }
 
-    fun playTrack(track: OnlineTrack, playbackModel: PlaybackViewModel) {
+    fun playTrack(
+        track: OnlineTrack,
+        playbackModel: PlaybackViewModel,
+        shuffle: Boolean = false,
+    ) {
         viewModelScope.launch {
             _loadingTrackId.value = track.id
             try {
@@ -300,7 +412,7 @@ class OnlineArtistViewModel @Inject constructor(
                     if (t.id == track.id) targetSong else toSong(t)
                 }
                 val finalQueue = if (queue.any { it.uid.toString() == targetSong.uid.toString() }) queue else listOf(targetSong) + queue
-                playbackModel.play(targetSong, finalQueue)
+                playbackModel.play(targetSong, finalQueue, resolveShuffleMode(shuffle))
 
                 // Background prefetch for remaining artist tracks
                 launch(Dispatchers.IO) {
@@ -359,12 +471,13 @@ class OnlineArtistViewModel @Inject constructor(
     }
 
     /**
-     * Plays artist popular songs starting with Track 1 immediately, enqueuing at least 20 songs.
+     * Plays artist popular songs immediately (ordered from Track 1, or shuffled when requested),
+     * enqueuing at least 20 songs and applying the corresponding [ShuffleMode].
      */
-    fun playTopSongs(playbackModel: PlaybackViewModel) {
+    fun playTopSongs(playbackModel: PlaybackViewModel, shuffle: Boolean = false) {
         val tracks = _artistDetail.value?.topSongs ?: return
-        if (tracks.isEmpty()) return
-        playTrack(tracks.first(), playbackModel)
+        val (starter, _) = resolvePlayTopSongsPlan(tracks, shuffle) ?: return
+        playTrack(starter, playbackModel, shuffle = shuffle)
     }
 
     fun downloadTrack(track: OnlineTrack) {

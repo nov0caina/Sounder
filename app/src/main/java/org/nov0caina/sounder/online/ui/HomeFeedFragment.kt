@@ -3,11 +3,16 @@ package org.nov0caina.sounder.online.ui
 import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Rect
 import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.view.animation.AccelerateDecelerateInterpolator
+import androidx.dynamicanimation.animation.DynamicAnimation
+import androidx.dynamicanimation.animation.SpringAnimation
+import androidx.dynamicanimation.animation.SpringForce
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -29,6 +34,7 @@ import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.transition.MaterialSharedAxis
 import dagger.hilt.android.AndroidEntryPoint
 import java.util.Calendar
+import javax.inject.Inject
 import kotlinx.coroutines.launch
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.FragmentHomeFeedBinding
@@ -51,7 +57,13 @@ import org.nov0caina.sounder.list.ListViewModel
 import org.nov0caina.sounder.list.menu.Menu
 import org.nov0caina.sounder.music.PlaylistDecision
 import org.nov0caina.sounder.playback.PlaySong
+import org.nov0caina.sounder.support.SupportBottomSheetDialogFragment
+import org.nov0caina.sounder.support.SupportLinks
+import org.nov0caina.sounder.support.SupportMilestoneManager
 import org.nov0caina.sounder.ui.MotionPhysics
+import org.nov0caina.sounder.ui.ScrollToTopPillController
+import org.nov0caina.sounder.ui.ScrollableToTop
+import org.nov0caina.sounder.ui.SmartScrollToTop
 import org.nov0caina.sounder.ui.ViewBindingFragment
 import org.nov0caina.sounder.ui.attachSpringTouchFeedback
 import org.nov0caina.sounder.ui.performSpringPop
@@ -63,7 +75,9 @@ import org.nov0caina.sounder.util.navigateSafe
 import org.nov0caina.sounder.util.showToast
 
 @AndroidEntryPoint
-class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>() {
+class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), ScrollableToTop {
+
+    @Inject lateinit var supportMilestoneManager: SupportMilestoneManager
 
     private val feedModel: HomeFeedViewModel by activityViewModels()
     private val playbackModel: PlaybackViewModel by activityViewModels()
@@ -75,16 +89,19 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>() {
     private var trendingAlbumsAdapter: OnlineAlbumCardAdapter? = null
     private var popularArtistsAdapter: RecentArtistsAdapter? = null
     private var favoriteArtistsAdapter: HomeFavoriteArtistsAdapter? = null
-    private var isFavoriteArtistsGridMode: Boolean = false
-    private var isFavoriteArtistsGridExpanded: Boolean = false
     private var quickPicksAdapter: QuickPicksColumnAdapter? = null
     private var becauseYouListenAdapter: QuickPicksColumnAdapter? = null
     private var offlineBackupAdapter: OnlineTrackAdapter? = null
     private var currentHeroTrack: OnlineTrack? = null
+    private var lastBoundHeroTrackId: String? = null
+    private var lastBoundHeroBadgeRes: Int = 0
     private var trendingTouchHelper: ItemTouchHelper? = null
     private var quickPicksTouchHelper: ItemTouchHelper? = null
     private var skeletonAnimator: ObjectAnimator? = null
+    private var scrollToTopController: ScrollToTopPillController? = null
     private var lastDownloadStatuses: Map<String, DownloadStatus>? = null
+    private var hasAnimatedSupportHero: Boolean = false
+    private var hasCheckedMilestoneThisResume: Boolean = false
 
     private val storagePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -107,6 +124,9 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>() {
         super.onBindingCreated(binding, savedInstanceState)
 
         binding.homeFeedToolbar.inflateMenu(R.menu.toolbar_home_feed)
+        binding.homeFeedToolbar.titleContainer.setOnClickListener { scrollToTop() }
+        scrollToTopController =
+            ScrollToTopPillController(binding.scrollToTopPill.root) { scrollToTop() }
         binding.homeHeroSpotlight.heroSpotlightCard.attachSpringTouchFeedback(
             MotionPhysics.DEFAULT_SQUISH_SCALE
         )
@@ -214,13 +234,12 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>() {
         }
 
         binding.favoriteArtistsViewToggleBtn.setOnClickListener {
-            isFavoriteArtistsGridMode = !isFavoriteArtistsGridMode
-            if (!isFavoriteArtistsGridMode) isFavoriteArtistsGridExpanded = false
+            feedModel.toggleFavoriteArtistsGridMode()
             updateFavoriteArtistsSection(feedModel.favoriteArtists.value)
         }
 
         binding.favoriteArtistsExpandBtn.setOnClickListener {
-            isFavoriteArtistsGridExpanded = !isFavoriteArtistsGridExpanded
+            feedModel.toggleFavoriteArtistsGridExpanded()
             updateFavoriteArtistsSection(feedModel.favoriteArtists.value)
         }
 
@@ -286,6 +305,8 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>() {
             feedModel.toggleTopChartsExpanded()
         }
 
+        setupSupportHeroBanner(binding)
+
         // Offline / Error state setup
         OfflineStateHelper.setup(
             binding = binding.homeOfflineLayout,
@@ -334,6 +355,11 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>() {
             binding = binding.homeOfflineBackupLayout,
             onModeSelected = { mode -> feedModel.selectBackupFilterMode(mode) }
         )
+        binding.homeOfflineBackupLayout.offlineBackupRoot.setOnScrollChangeListener { v, _, scrollY, _, oldScrollY ->
+            scrollToTopController?.onNestedScrollChanged(scrollY, oldScrollY, v.height)
+        }
+
+        hydrateInitialFeedIfCached(binding)
 
         // Collect Offline Backup tracks & filters
         collect(feedModel.offlineBackupTracks) { allCached ->
@@ -590,6 +616,9 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>() {
             b.homeOfflineBackupLayout.root.isVisible = false
             b.homeSwipeRefresh.isVisible = true
         }
+        scrollToTopController?.setSuppressed(
+            !b.homeSwipeRefresh.isVisible && !b.homeOfflineBackupLayout.root.isVisible
+        )
     }
 
     private fun startSkeletonPulse() {
@@ -641,6 +670,8 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>() {
         b.homeOfflineLayout.root.isVisible = false
         b.homeOfflineBackupLayout.root.isVisible = false
         b.homeSwipeRefresh.isVisible = true
+        updateSupportHeroVisibility()
+        b.homeFeedScroll.post { maybeAnimateSupportHeroBounce() }
     }
 
     private fun refreshTopCharts() {
@@ -687,6 +718,8 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>() {
         val topTrack = state?.track
         currentHeroTrack = topTrack
         if (state == null || topTrack == null) {
+            lastBoundHeroTrackId = null
+            lastBoundHeroBadgeRes = 0
             b.homeHeroSpotlight.heroSpotlightAmbientGlow.clearGlow()
             b.homeHeroSpotlight.root.isVisible = false
             return
@@ -702,19 +735,24 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>() {
         }
         b.homeHeroSpotlight.heroSpotlightArtist.text = artistSubtitle
 
-        CoilUtils.dispose(b.homeHeroSpotlight.heroSpotlightCover)
-        b.homeHeroSpotlight.heroSpotlightCover.setImageDrawable(null)
-        if (!topTrack.artworkUrl.isNullOrBlank()) {
-            b.homeHeroSpotlight.heroSpotlightCover.load(topTrack.artworkUrl) {
-                crossfade(true)
+        val isSameHero = topTrack.id == lastBoundHeroTrackId && state.badgeResId == lastBoundHeroBadgeRes
+        lastBoundHeroTrackId = topTrack.id
+        lastBoundHeroBadgeRes = state.badgeResId
+        if (!isSameHero) {
+            CoilUtils.dispose(b.homeHeroSpotlight.heroSpotlightCover)
+            b.homeHeroSpotlight.heroSpotlightCover.setImageDrawable(null)
+            if (!topTrack.artworkUrl.isNullOrBlank()) {
+                b.homeHeroSpotlight.heroSpotlightCover.load(topTrack.artworkUrl) {
+                    crossfade(true)
+                }
+                b.homeHeroSpotlight.heroSpotlightAmbientGlow.bindData(
+                    topTrack.artworkUrl,
+                    topTrack.artworkUrl,
+                )
+            } else {
+                b.homeHeroSpotlight.heroSpotlightCover.setImageResource(R.drawable.ic_song_24)
+                b.homeHeroSpotlight.heroSpotlightAmbientGlow.clearGlow()
             }
-            b.homeHeroSpotlight.heroSpotlightAmbientGlow.bindData(
-                topTrack.artworkUrl,
-                topTrack.artworkUrl,
-            )
-        } else {
-            b.homeHeroSpotlight.heroSpotlightCover.setImageResource(R.drawable.ic_song_24)
-            b.homeHeroSpotlight.heroSpotlightAmbientGlow.clearGlow()
         }
 
         b.homeHeroSpotlight.heroSpotlightPlayBtn.setOnClickListener {
@@ -780,6 +818,158 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>() {
     override fun onResume() {
         super.onResume()
         feedModel.refreshPersonalizationState()
+        updateSupportHeroVisibility()
+        maybeCheckSupportMilestone()
+    }
+
+    private fun setupSupportHeroBanner(binding: FragmentHomeFeedBinding) {
+        val hero = binding.homeSupportHero
+        hero.supportHeroAmbientGlow.bindData(R.drawable.ic_sounder_logo, "sounder_support_hero")
+        hero.supportHeroKofiBtn.attachSpringTouchFeedback(MotionPhysics.DEFAULT_SQUISH_SCALE)
+        hero.supportHeroPaypalBtn.attachSpringTouchFeedback(MotionPhysics.DEFAULT_SQUISH_SCALE)
+        hero.supportHeroDismissBtn.attachSpringTouchFeedback(MotionPhysics.ICON_SQUISH_SCALE)
+
+        hero.supportHeroKofiBtn.setOnClickListener {
+            SupportLinks.openKofi(requireContext())
+        }
+        hero.supportHeroPaypalBtn.setOnClickListener {
+            SupportLinks.openPayPal(requireContext())
+        }
+        hero.supportHeroDismissBtn.setOnClickListener {
+            val wasAtTop =
+                supportMilestoneManager.resolveHeroBannerPlacement() ==
+                    SupportMilestoneManager.HeroBannerPlacement.TOP
+            if (wasAtTop) {
+                supportMilestoneManager.dismissTopHeroBanner()
+            } else {
+                supportMilestoneManager.dismissHeroBannerForSession()
+            }
+            hero.supportHeroCard.animate()
+                .alpha(0f)
+                .scaleX(0.95f)
+                .scaleY(0.95f)
+                .setDuration(180L)
+                .withEndAction {
+                    this.binding ?: return@withEndAction
+                    hero.supportHeroCard.alpha = 1f
+                    hero.supportHeroCard.scaleX = 1f
+                    hero.supportHeroCard.scaleY = 1f
+                    if (wasAtTop) {
+                        hasAnimatedSupportHero = false
+                        applySupportHeroPlacement(SupportMilestoneManager.HeroBannerPlacement.BOTTOM)
+                    } else {
+                        hero.root.isVisible = false
+                    }
+                }
+                .start()
+        }
+
+        binding.homeFeedScroll.setOnScrollChangeListener(
+            androidx.core.widget.NestedScrollView.OnScrollChangeListener { v, _, scrollY, _, oldScrollY ->
+                maybeAnimateSupportHeroBounce()
+                scrollToTopController?.onNestedScrollChanged(scrollY, oldScrollY, v.height)
+            }
+        )
+        updateSupportHeroVisibility()
+    }
+
+    private fun updateSupportHeroVisibility() {
+        applySupportHeroPlacement(supportMilestoneManager.resolveHeroBannerPlacement())
+    }
+
+    private fun applySupportHeroPlacement(
+        placement: SupportMilestoneManager.HeroBannerPlacement,
+    ) {
+        val b = binding ?: return
+        val container = b.homeFeedContentContainer
+        val heroView = b.homeSupportHero.root
+        when (placement) {
+            SupportMilestoneManager.HeroBannerPlacement.HIDDEN -> {
+                heroView.isVisible = false
+            }
+            SupportMilestoneManager.HeroBannerPlacement.TOP -> {
+                val targetIndex = (container.indexOfChild(b.homeGreetingText) + 1).coerceAtLeast(0)
+                if (container.indexOfChild(heroView) != targetIndex) {
+                    container.removeView(heroView)
+                    container.addView(heroView, targetIndex)
+                }
+                (heroView.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                    lp.topMargin = resources.getDimensionPixelSize(R.dimen.spacing_small)
+                    lp.bottomMargin = resources.getDimensionPixelSize(R.dimen.spacing_medium)
+                    heroView.layoutParams = lp
+                }
+                heroView.isVisible = true
+            }
+            SupportMilestoneManager.HeroBannerPlacement.BOTTOM -> {
+                val lastIndex = (container.childCount - 1).coerceAtLeast(0)
+                if (container.indexOfChild(heroView) != lastIndex) {
+                    container.removeView(heroView)
+                    container.addView(heroView)
+                }
+                (heroView.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                    lp.topMargin = resources.getDimensionPixelSize(R.dimen.spacing_large)
+                    lp.bottomMargin = (32f * resources.displayMetrics.density).toInt()
+                    heroView.layoutParams = lp
+                }
+                heroView.isVisible = true
+            }
+        }
+    }
+
+    private fun maybeAnimateSupportHeroBounce() {
+        val b = binding ?: return
+        if (
+            hasAnimatedSupportHero ||
+                supportMilestoneManager.resolveHeroBannerPlacement() ==
+                    SupportMilestoneManager.HeroBannerPlacement.HIDDEN
+        ) {
+            return
+        }
+        val card = b.homeSupportHero.supportHeroCard
+        if (!b.homeSupportHero.root.isVisible || !b.homeSwipeRefresh.isVisible) return
+
+        val visibleRect = Rect()
+        if (!card.getGlobalVisibleRect(visibleRect) || visibleRect.height() <= 0) return
+
+        hasAnimatedSupportHero = true
+        card.scaleX = 0.92f
+        card.scaleY = 0.92f
+        card.translationY = 28f
+
+        val springSpec = SpringForce(1.0f).apply {
+            stiffness = SpringForce.STIFFNESS_MEDIUM
+            dampingRatio = SpringForce.DAMPING_RATIO_MEDIUM_BOUNCY
+        }
+        SpringAnimation(card, DynamicAnimation.SCALE_X, 1.0f).apply {
+            spring = springSpec
+            start()
+        }
+        SpringAnimation(card, DynamicAnimation.SCALE_Y, 1.0f).apply {
+            spring = springSpec
+            start()
+        }
+        SpringAnimation(card, DynamicAnimation.TRANSLATION_Y, 0f).apply {
+            spring = SpringForce(0f).apply {
+                stiffness = SpringForce.STIFFNESS_MEDIUM
+                dampingRatio = SpringForce.DAMPING_RATIO_MEDIUM_BOUNCY
+            }
+            start()
+        }
+    }
+
+    private fun maybeCheckSupportMilestone() {
+        if (hasCheckedMilestoneThisResume) return
+        hasCheckedMilestoneThisResume = true
+        viewLifecycleOwner.lifecycleScope.launch {
+            val evaluation = supportMilestoneManager.checkEligibleMilestone() ?: return@launch
+            if (!isAdded || !isResumed) return@launch
+            if (childFragmentManager.findFragmentByTag(SupportBottomSheetDialogFragment.TAG) != null) {
+                return@launch
+            }
+            supportMilestoneManager.markMilestonePromptShown(evaluation)
+            SupportBottomSheetDialogFragment.newInstance(evaluation)
+                .show(childFragmentManager, SupportBottomSheetDialogFragment.TAG)
+        }
     }
 
     private fun isTrackMatching(track: OnlineTrack?, song: Song?): Boolean {
@@ -923,21 +1113,95 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>() {
     }
 
     private fun onAlbumSelected(album: OnlineAlbumSummary) {
-        val args = Bundle().apply {
-            putString("albumId", album.id)
-            putString("albumTitle", album.title)
-            putString("artistName", album.year ?: "")
-        }
-        findNavController().navigate(R.id.action_global_online_album, args)
+        findNavController().navigateSafe(
+            InnerDirections.actionGlobalOnlineAlbum(
+                album.id,
+                album.title,
+                album.artistName.orEmpty(),
+                album.artistId.orEmpty(),
+            )
+        )
     }
 
     private fun onArtistSelected(artist: OnlineArtistSummary) {
         feedModel.recordRecentArtist(artist)
-        val args = Bundle().apply {
-            putString("artistId", artist.id)
-            putString("artistName", artist.name)
+        findNavController().navigateSafe(
+            InnerDirections.actionGlobalOnlineArtist(artist.id, artist.name)
+        )
+    }
+
+    private fun hydrateInitialFeedIfCached(binding: FragmentHomeFeedBinding) {
+        val data = feedModel.feedData.value
+        val hasData = data.trendingTracks.isNotEmpty() ||
+            data.trendingAlbums.isNotEmpty() ||
+            data.popularArtists.isNotEmpty()
+        val isOffline = feedModel.isOffline.value
+        val offlineBackup = feedModel.offlineBackupTracks.value
+
+        if (isOffline && offlineBackup.isNotEmpty()) {
+            binding.homeOfflineBackupLayout.offlineBackupSubtitle.text =
+                getString(R.string.offline_backup_subtitle, offlineBackup.size)
+            OfflineBackupUiBinder.renderFilterState(
+                binding = binding.homeOfflineBackupLayout,
+                allTracks = offlineBackup,
+                state = feedModel.offlineBackupFilter.value,
+                onValueSelected = { value -> feedModel.selectBackupFilterValue(value) }
+            )
+            offlineBackupAdapter?.submitList(feedModel.filteredOfflineBackupTracks.value)
+            updateViewState(data, feedModel.isLoading.value, isOffline, feedModel.error.value)
+            return
         }
-        findNavController().navigate(R.id.action_global_online_artist, args)
+
+        if (!hasData) {
+            updateViewState(data, feedModel.isLoading.value, isOffline, feedModel.error.value)
+            return
+        }
+
+        revealContent()
+
+        val spotlight = feedModel.heroSpotlight.value ?: data.trendingTracks.firstOrNull()?.let { track ->
+            HeroSpotlightState(
+                track = track,
+                isPersonalized = false,
+                badgeResId = R.string.header_hero_spotlight_tag,
+            )
+        }
+        updateHeroSpotlight(spotlight)
+
+        val quickAccess = feedModel.quickAccessItems.value
+        binding.homeQuickAccessSection.isVisible = quickAccess.isNotEmpty()
+        quickAccessAdapter?.submitList(quickAccess)
+
+        val displayQuickPicks = feedModel.personalizedQuickPicks.value.ifEmpty { data.quickPicks }
+        binding.quickPicksSection.isVisible = displayQuickPicks.isNotEmpty()
+        quickPicksAdapter?.submitList(displayQuickPicks.take(24).chunked(3))
+
+        updateFavoriteArtistsSection(feedModel.favoriteArtists.value)
+
+        val becauseArtist = feedModel.becauseYouListenArtist.value
+        val becauseTracks = feedModel.becauseYouListenTracks.value
+        binding.becauseYouListenSection.isVisible = !becauseArtist.isNullOrBlank() && becauseTracks.isNotEmpty()
+        if (!becauseArtist.isNullOrBlank()) {
+            binding.becauseYouListenHeader.text = getString(R.string.fmt_because_you_listen_to, becauseArtist)
+        }
+        becauseYouListenAdapter?.submitList(becauseTracks.take(18).chunked(3))
+
+        val displayAlbums = feedModel.personalizedTrendingAlbums.value.ifEmpty { data.trendingAlbums }
+        binding.trendingAlbumsSection.isVisible = displayAlbums.isNotEmpty()
+        trendingAlbumsAdapter?.submitList(displayAlbums)
+
+        binding.popularArtistsSection.isVisible = data.popularArtists.isNotEmpty()
+        popularArtistsAdapter?.submitList(data.popularArtists)
+
+        refreshTopCharts()
+
+        val savedScrollY = feedModel.uiState.value.savedScrollY
+        if (savedScrollY > 0) {
+            binding.homeFeedScroll.post {
+                val b = this@HomeFeedFragment.binding ?: return@post
+                b.homeFeedScroll.scrollTo(0, savedScrollY)
+            }
+        }
     }
 
     private fun updateFavoriteArtistsSection(artists: List<OnlineArtistSummary>) {
@@ -950,10 +1214,14 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>() {
             return
         }
 
+        val uiState = feedModel.uiState.value
+        val isGridMode = uiState.isFavoriteArtistsGridMode
+        val isGridExpanded = uiState.isFavoriteArtistsGridExpanded
+
         b.favoriteArtistsHeader.text = "${getString(R.string.header_favorite_artists)} (${artists.size})"
         b.favoriteArtistsViewToggleBtn.isVisible = artists.size > 3
 
-        if (isFavoriteArtistsGridMode) {
+        if (isGridMode) {
             if (b.favoriteArtistsRecycler.layoutManager !is GridLayoutManager) {
                 b.favoriteArtistsRecycler.layoutManager = GridLayoutManager(requireContext(), 3)
             }
@@ -964,8 +1232,8 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>() {
 
             val hasOverflow = artists.size > 6
             b.favoriteArtistsExpandBtn.isVisible = hasOverflow
-            val displayed = if (isFavoriteArtistsGridExpanded || !hasOverflow) artists else artists.take(6)
-            b.favoriteArtistsExpandBtn.setText(if (isFavoriteArtistsGridExpanded) R.string.btn_show_less else R.string.btn_show_more)
+            val displayed = if (isGridExpanded || !hasOverflow) artists else artists.take(6)
+            b.favoriteArtistsExpandBtn.setText(if (isGridExpanded) R.string.btn_show_less else R.string.btn_show_more)
             favoriteArtistsAdapter?.submitList(displayed)
         } else {
             val currentLm = b.favoriteArtistsRecycler.layoutManager
@@ -981,8 +1249,33 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>() {
         }
     }
 
+    override fun scrollToTop() {
+        val b = binding ?: return
+        scrollToTopController?.reset()
+        if (b.homeOfflineBackupLayout.root.isVisible) {
+            SmartScrollToTop.scrollNestedToTop(
+                b.homeOfflineBackupLayout.offlineBackupRoot,
+                b.homeFeedAppbar,
+            )
+        } else {
+            SmartScrollToTop.scrollNestedToTop(b.homeFeedScroll, b.homeFeedAppbar)
+        }
+    }
+
     override fun onDestroyBinding(binding: FragmentHomeFeedBinding) {
+        feedModel.saveScrollY(binding.homeFeedScroll.scrollY)
         super.onDestroyBinding(binding)
+        scrollToTopController?.detach()
+        scrollToTopController = null
+        binding.homeFeedToolbar.titleContainer.setOnClickListener(null)
+        binding.homeOfflineBackupLayout.offlineBackupRoot.setOnScrollChangeListener(
+            null as androidx.core.widget.NestedScrollView.OnScrollChangeListener?
+        )
+        lastBoundHeroTrackId = null
+        lastBoundHeroBadgeRes = 0
+        binding.homeFeedScroll.setOnScrollChangeListener(null as androidx.core.widget.NestedScrollView.OnScrollChangeListener?)
+        binding.homeSupportHero.supportHeroAmbientGlow.clearGlow()
+        hasCheckedMilestoneThisResume = false
         lastDownloadStatuses = null
         trendingTouchHelper?.attachToRecyclerView(null)
         trendingTouchHelper = null

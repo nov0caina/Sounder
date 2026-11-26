@@ -41,11 +41,15 @@ import org.nov0caina.sounder.music.PlaylistDecision
 import org.nov0caina.sounder.music.resolve
 import org.nov0caina.sounder.music.resolveNames
 import org.nov0caina.sounder.online.download.DownloadStatus
+import org.nov0caina.sounder.online.model.OnlineAlbumDetail
 import org.nov0caina.sounder.online.model.OnlineSong
 import org.nov0caina.sounder.online.model.OnlineTrack
 import org.nov0caina.sounder.playback.PlaySong
 import org.nov0caina.sounder.playback.PlaybackViewModel
 import org.oxycblt.musikr.Song
+import org.nov0caina.sounder.ui.ScrollToTopPillController
+import org.nov0caina.sounder.ui.ScrollableToTop
+import org.nov0caina.sounder.ui.SmartScrollToTop
 import org.nov0caina.sounder.ui.ViewBindingFragment
 import org.nov0caina.sounder.util.collect
 import org.nov0caina.sounder.util.navigateSafe
@@ -53,7 +57,9 @@ import org.nov0caina.sounder.util.showToast
 
 @AndroidEntryPoint
 class OnlineAlbumFragment :
-    ViewBindingFragment<FragmentOnlineAlbumBinding>(), AppBarLayout.OnOffsetChangedListener {
+    ViewBindingFragment<FragmentOnlineAlbumBinding>(),
+    AppBarLayout.OnOffsetChangedListener,
+    ScrollableToTop {
 
     @Inject lateinit var imageLoader: ImageLoader
 
@@ -67,7 +73,10 @@ class OnlineAlbumFragment :
     private var moreAlbumsAdapter: OnlineAlbumCardAdapter? = null
     private var albumTouchHelper: ItemTouchHelper? = null
     private var skeletonAnimator: ObjectAnimator? = null
+    private var scrollToTopController: ScrollToTopPillController? = null
     private var spacingSmall: Int = 0
+    private var lastAppBarVerticalOffset: Int = 0
+    private var lastRenderedDetail: OnlineAlbumDetail? = null
     private var lastDownloadStatuses: Map<String, DownloadStatus>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -91,16 +100,45 @@ class OnlineAlbumFragment :
         binding.albumToolbar.setNavigationOnClickListener {
             findNavController().navigateUp()
         }
+        binding.albumToolbar.titleContainer.setOnClickListener {
+            if (binding.albumToolbar.titleContainer.alpha > 0.5f) {
+                scrollToTop()
+            }
+        }
+        scrollToTopController =
+            ScrollToTopPillController(binding.scrollToTopPill.root) { scrollToTop() }.apply {
+                attachNestedScrollView(binding.albumScroll)
+                setSuppressed(!binding.albumScroll.isVisible)
+            }
         animateToolbarTitle(binding, 1f)
 
         binding.albumHeaderTitle.text = cleanInitialTitle
         binding.albumHeaderArtist.text = args.artistName
         binding.albumHeaderArtist.setOnClickListener {
-            val artistName = binding.albumHeaderArtist.text?.toString() ?: args.artistName
-            if (artistName.isNotBlank()) {
-                findNavController().navigateSafe(
-                    OnlineAlbumFragmentDirections.showOnlineArtist("", artistName)
+            val detail = albumModel.albumDetail.value
+            val artistName = detail?.artist
+                ?.takeIf { it.isNotBlank() && !it.equals("Unknown Artist", ignoreCase = true) }
+                ?: binding.albumHeaderArtist.text?.toString()?.takeIf { it.isNotBlank() }
+                ?: args.artistName
+            val resolvedArtistId =
+                detail?.artistId?.takeIf { it.isNotBlank() } ?: args.artistId
+            if (artistName.isNotBlank() || resolvedArtistId.isNotBlank()) {
+                val navController = findNavController()
+                val prevEntry = navController.previousBackStackEntry
+                val shouldPop = shouldPopToPreviousArtist(
+                    previousDestinationId = prevEntry?.destination?.id,
+                    previousArtistId = prevEntry?.arguments?.getString("artistId"),
+                    previousArtistName = prevEntry?.arguments?.getString("artistName"),
+                    targetArtistId = resolvedArtistId,
+                    targetArtistName = artistName,
                 )
+                if (shouldPop) {
+                    navController.popBackStack()
+                } else {
+                    navController.navigateSafe(
+                        OnlineAlbumFragmentDirections.showOnlineArtist(resolvedArtistId, artistName)
+                    )
+                }
             }
         }
 
@@ -140,11 +178,20 @@ class OnlineAlbumFragment :
         }
 
         moreAlbumsAdapter = OnlineAlbumCardAdapter { album ->
+            val resolvedArtistName =
+                album.artistName?.takeIf { it.isNotBlank() }
+                    ?: albumModel.albumDetail.value?.artist
+                    ?: args.artistName
+            val resolvedArtistId =
+                album.artistId?.takeIf { it.isNotBlank() }
+                    ?: albumModel.albumDetail.value?.artistId?.takeIf { it.isNotBlank() }
+                    ?: args.artistId
             findNavController().navigateSafe(
                 OnlineAlbumFragmentDirections.showOnlineAlbum(
                     album.id,
                     album.title,
-                    albumModel.albumDetail.value?.artist ?: args.artistName
+                    resolvedArtistName,
+                    resolvedArtistId,
                 )
             )
         }
@@ -281,11 +328,19 @@ class OnlineAlbumFragment :
         OfflineStateHelper.setup(
             binding = binding.albumOfflineLayout,
             onRetry = {
-                albumModel.loadAlbum(args.albumId, args.albumTitle, args.artistName)
+                albumModel.loadAlbum(args.albumId, args.albumTitle, args.artistName, args.artistId)
             }
         )
 
-        albumModel.loadAlbum(args.albumId, args.albumTitle, args.artistName)
+        albumModel.loadAlbum(args.albumId, args.albumTitle, args.artistName, args.artistId)
+        albumModel.albumDetail.value?.let { cachedDetail ->
+            renderAlbumDetail(binding, cachedDetail, restoreScrollAndBanner = true)
+        }
+        val cachedMoreAlbums = albumModel.moreAlbums.value
+        if (cachedMoreAlbums.isNotEmpty()) {
+            moreAlbumsAdapter?.submitList(cachedMoreAlbums)
+            binding.albumMoreSection.isVisible = true
+        }
 
         collect(playbackModel.song) {
             tracklistAdapter?.refreshTrackStates()
@@ -298,55 +353,8 @@ class OnlineAlbumFragment :
         }
 
         collect(albumModel.albumDetail) { detail ->
-            if (detail != null) {
-                stopSkeletonPulse()
-                val wasHeaderHidden = !binding.albumHeaderContainer.isVisible
-                binding.albumLoadingLayout.isVisible = false
-                binding.albumOfflineLayout.root.isVisible = false
-                binding.albumHeaderContainer.isVisible = true
-                binding.albumAmbientGlow.isVisible = true
-                binding.albumScroll.isVisible = true
-                if (wasHeaderHidden) {
-                    animateToolbarTitle(binding, 0f)
-                }
-
-                binding.albumToolbar.title = detail.title
-                binding.albumHeaderTitle.text = detail.title
-                binding.albumHeaderArtist.text = detail.artist
-
-                val yearStr = detail.year ?: ""
-                val countStr = resources.getQuantityString(R.plurals.fmt_song_count, detail.tracks.size, detail.tracks.size)
-                val totalMs = detail.tracks.sumOf { it.durationMs }
-                val totalDurationStr = if (totalMs > 0) {
-                    val totalMins = totalMs / 1000 / 60
-                    if (totalMins >= 60) {
-                        val hours = totalMins / 60
-                        val mins = totalMins % 60
-                        "${hours}h ${mins}m"
-                    } else {
-                        "${totalMins} min"
-                    }
-                } else ""
-                val infoParts = listOfNotNull(
-                    yearStr.takeIf { it.isNotBlank() },
-                    countStr,
-                    totalDurationStr.takeIf { it.isNotBlank() }
-                )
-                binding.albumHeaderInfo.text = infoParts.joinToString(" • ")
-                binding.albumMoreHeader.text = getString(R.string.header_more_by, detail.artist)
-
-                if (!detail.coverUrl.isNullOrBlank()) {
-                    binding.albumCoverImage.load(detail.coverUrl) {
-                        crossfade(true)
-                    }
-                    binding.albumAmbientGlow.bindData(detail.coverUrl, detail.coverUrl, imageLoader)
-                } else {
-                    binding.albumAmbientGlow.clearGlow()
-                }
-
-                tracklistAdapter?.submitList(detail.tracks)
-                updateAlbumDownloadButton()
-                updateAlbumPlayButton()
+            if (detail != null && detail != lastRenderedDetail) {
+                renderAlbumDetail(binding, detail, restoreScrollAndBanner = false)
             }
         }
 
@@ -386,9 +394,13 @@ class OnlineAlbumFragment :
                 binding.albumAmbientGlow.isVisible = true
                 binding.albumScroll.isVisible = true
                 if (wasHeaderHidden) {
-                    animateToolbarTitle(binding, 0f)
+                    applyCollapsedHeaderVisualState(
+                        binding,
+                        collapsed = albumModel.uiState.value.isAppBarCollapsed,
+                    )
                 }
             }
+            scrollToTopController?.setSuppressed(!binding.albumScroll.isVisible)
             binding.albumProgress.isVisible = isLoading && hasData
         }
 
@@ -533,7 +545,119 @@ class OnlineAlbumFragment :
         target.alpha = 1.0f
     }
 
+    private fun applyCollapsedHeaderVisualState(
+        binding: FragmentOnlineAlbumBinding,
+        collapsed: Boolean,
+    ) {
+        val headerAlpha = if (collapsed) 0f else 1f
+        val headerScale = if (collapsed) 0.88f else 1f
+        binding.albumHeaderContainer.apply {
+            alpha = headerAlpha
+            scaleX = headerScale
+            scaleY = headerScale
+        }
+        binding.albumAmbientGlow.apply {
+            alpha = headerAlpha
+            scaleX = headerScale
+            scaleY = headerScale
+        }
+        animateToolbarTitle(binding, if (collapsed) 1f else 0f)
+    }
+
+    private fun renderAlbumDetail(
+        binding: FragmentOnlineAlbumBinding,
+        detail: OnlineAlbumDetail,
+        restoreScrollAndBanner: Boolean,
+    ) {
+        val previousDetail = lastRenderedDetail
+        lastRenderedDetail = detail
+
+        stopSkeletonPulse()
+        val wasHeaderHidden = !binding.albumHeaderContainer.isVisible
+        binding.albumLoadingLayout.isVisible = false
+        binding.albumOfflineLayout.root.isVisible = false
+        binding.albumHeaderContainer.isVisible = true
+        binding.albumAmbientGlow.isVisible = true
+        binding.albumScroll.isVisible = true
+
+        binding.albumToolbar.title = detail.title
+        binding.albumHeaderTitle.text = detail.title
+        binding.albumHeaderArtist.text = detail.artist
+
+        val yearStr = detail.year ?: ""
+        val countStr =
+            resources.getQuantityString(R.plurals.fmt_song_count, detail.tracks.size, detail.tracks.size)
+        val totalMs = detail.tracks.sumOf { it.durationMs }
+        val totalDurationStr = if (totalMs > 0) {
+            val totalMins = totalMs / 1000 / 60
+            if (totalMins >= 60) {
+                val hours = totalMins / 60
+                val mins = totalMins % 60
+                "${hours}h ${mins}m"
+            } else {
+                "${totalMins} min"
+            }
+        } else ""
+        val infoParts = listOfNotNull(
+            yearStr.takeIf { it.isNotBlank() },
+            countStr,
+            totalDurationStr.takeIf { it.isNotBlank() }
+        )
+        binding.albumHeaderInfo.text = infoParts.joinToString(" • ")
+        binding.albumMoreHeader.text = getString(R.string.header_more_by, detail.artist)
+
+        val coverChanged =
+            previousDetail == null ||
+                previousDetail.id != detail.id ||
+                previousDetail.coverUrl != detail.coverUrl
+        if (coverChanged) {
+            if (!detail.coverUrl.isNullOrBlank()) {
+                binding.albumCoverImage.load(detail.coverUrl) {
+                    crossfade(!restoreScrollAndBanner)
+                }
+                binding.albumAmbientGlow.bindData(detail.coverUrl, detail.coverUrl, imageLoader)
+            } else {
+                binding.albumAmbientGlow.clearGlow()
+            }
+        }
+
+        tracklistAdapter?.submitList(detail.tracks)
+        updateAlbumDownloadButton()
+        updateAlbumPlayButton()
+
+        val uiState = albumModel.uiState.value
+        if (restoreScrollAndBanner) {
+            if (uiState.isAppBarCollapsed || uiState.scrollY > 0) {
+                applyCollapsedHeaderVisualState(binding, collapsed = true)
+                binding.albumAppbar.setExpanded(false, false)
+                binding.albumScroll.post {
+                    val b = this@OnlineAlbumFragment.binding ?: return@post
+                    if (uiState.isAppBarCollapsed) {
+                        b.albumAppbar.setExpanded(false, false)
+                        applyCollapsedHeaderVisualState(b, collapsed = true)
+                    }
+                    if (uiState.scrollY > 0) {
+                        b.albumScroll.scrollTo(0, uiState.scrollY)
+                    }
+                }
+            } else {
+                applyCollapsedHeaderVisualState(binding, collapsed = false)
+                binding.albumAppbar.setExpanded(true, false)
+            }
+        } else if (wasHeaderHidden) {
+            applyCollapsedHeaderVisualState(binding, collapsed = uiState.isAppBarCollapsed)
+        }
+        scrollToTopController?.setSuppressed(false)
+    }
+
+    override fun scrollToTop() {
+        val b = binding ?: return
+        scrollToTopController?.reset()
+        SmartScrollToTop.scrollNestedToTop(b.albumScroll, b.albumAppbar)
+    }
+
     override fun onOffsetChanged(appBarLayout: AppBarLayout, verticalOffset: Int) {
+        lastAppBarVerticalOffset = verticalOffset
         val b = binding ?: return
         val range = appBarLayout.totalScrollRange
         if (range <= 0 || !b.albumHeaderContainer.isVisible) {
@@ -576,7 +700,22 @@ class OnlineAlbumFragment :
     }
 
     override fun onDestroyBinding(binding: FragmentOnlineAlbumBinding) {
+        val totalRange = binding.albumAppbar.totalScrollRange
+        val isCollapsed = if (totalRange > 0) {
+            abs(lastAppBarVerticalOffset) >= totalRange / 2
+        } else {
+            albumModel.uiState.value.isAppBarCollapsed
+        }
+        albumModel.saveScrollState(
+            scrollY = binding.albumScroll.scrollY,
+            isAppBarCollapsed = isCollapsed,
+        )
+        lastAppBarVerticalOffset = 0
+        lastRenderedDetail = null
         super.onDestroyBinding(binding)
+        scrollToTopController?.detach()
+        scrollToTopController = null
+        binding.albumToolbar.titleContainer.setOnClickListener(null)
         lastDownloadStatuses = null
         binding.albumAppbar.removeOnOffsetChangedListener(this)
         albumTouchHelper?.attachToRecyclerView(null)

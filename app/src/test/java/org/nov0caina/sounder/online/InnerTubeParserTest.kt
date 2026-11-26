@@ -509,6 +509,86 @@ class InnerTubeParserTest {
     }
 
     @Test
+    fun testParseAlbumDetailExtractsArtistIdFromStraplineAndSubtitleFallback() {
+        val straplineJson = """
+        {
+          "contents": {
+            "twoColumnBrowseResultsRenderer": {
+              "tabs": [
+                {
+                  "tabRenderer": {
+                    "content": {
+                      "sectionListRenderer": {
+                        "contents": [
+                          {
+                            "musicResponsiveHeaderRenderer": {
+                              "title": { "runs": [{ "text": "Lateralus" }] },
+                              "straplineTextOne": {
+                                "runs": [
+                                  {
+                                    "text": "TOOL",
+                                    "navigationEndpoint": {
+                                      "browseEndpoint": {
+                                        "browseId": "UC_TOOL_ARTIST"
+                                      }
+                                    }
+                                  }
+                                ]
+                              },
+                              "subtitle": { "runs": [{ "text": "Album • 2001" }] }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+        """.trimIndent()
+        val straplineAlbum = InnerTubeParser.parseAlbumDetail("MPREb_lateralus", straplineJson)
+        assertEquals("UC_TOOL_ARTIST", straplineAlbum.artistId)
+        assertEquals("TOOL", straplineAlbum.artist)
+
+        val subtitleFallbackJson = """
+        {
+          "header": {
+            "musicDetailHeaderRenderer": {
+              "title": { "runs": [{ "text": "Meds" }] },
+              "subtitle": {
+                "runs": [
+                  { "text": "Album" },
+                  { "text": " • " },
+                  {
+                    "text": "Placebo",
+                    "navigationEndpoint": {
+                      "browseEndpoint": {
+                        "browseId": "MPLA_custom_artist_id",
+                        "browseEndpointContextSupportedConfigs": {
+                          "browseEndpointContextMusicConfig": {
+                            "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  { "text": " • " },
+                  { "text": "2006" }
+                ]
+              }
+            }
+          }
+        }
+        """.trimIndent()
+        val subtitleAlbum = InnerTubeParser.parseAlbumDetail("MPREb_meds", subtitleFallbackJson)
+        assertEquals("MPLA_custom_artist_id", subtitleAlbum.artistId)
+        assertEquals("Placebo", subtitleAlbum.artist)
+        assertEquals("2006", subtitleAlbum.year)
+    }
+
+    @Test
     fun testParseStreamUrl() {
         val playerJson = """
         {

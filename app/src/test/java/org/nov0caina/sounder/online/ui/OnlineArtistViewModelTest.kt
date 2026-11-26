@@ -21,6 +21,8 @@ import org.nov0caina.sounder.online.db.RecentArtistsDao
 import org.nov0caina.sounder.online.innertube.InnerTubeClient
 import org.nov0caina.sounder.online.model.OnlineArtistDetail
 import org.nov0caina.sounder.online.model.OnlineTrack
+import org.nov0caina.sounder.playback.state.ShuffleMode
+import kotlin.random.Random
 
 class OnlineArtistViewModelTest {
 
@@ -167,5 +169,78 @@ class OnlineArtistViewModelTest {
             ArtistCoverManager.clearMemoryCacheForTests()
             tempDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun uiStateHolder_retainsStateForSameArtistAndResetsOnDistinctArtist() {
+        val holder = OnlineArtistUiStateHolder()
+        holder.onArtistLoadStarted("UC_ARTIST_A")
+
+        holder.toggleTopSongsExpanded()
+        holder.toggleAlbumsGridMode()
+        holder.toggleAlbumsGridExpanded()
+        holder.toggleSinglesGridMode()
+        holder.toggleSinglesGridExpanded()
+        holder.toggleDescriptionExpanded()
+        holder.saveScrollState(scrollY = 1420, isAppBarCollapsed = true)
+
+        val saved = holder.uiState.value
+        assertTrue(saved.isTopSongsExpanded)
+        assertTrue(saved.isAlbumsGridMode)
+        assertTrue(saved.isAlbumsGridExpanded)
+        assertTrue(saved.isSinglesGridMode)
+        assertTrue(saved.isSinglesGridExpanded)
+        assertTrue(saved.isDescriptionExpanded)
+        assertEquals(1420, saved.scrollY)
+        assertTrue(saved.isAppBarCollapsed)
+
+        // Reloading the same artist ID retains all flags and scroll state
+        holder.onArtistLoadStarted("UC_ARTIST_A")
+        assertEquals(saved, holder.uiState.value)
+
+        // Returning from albums/singles grid to carousel collapses grid expansion
+        holder.toggleAlbumsGridMode()
+        holder.toggleSinglesGridMode()
+        assertFalse(holder.uiState.value.isAlbumsGridMode)
+        assertFalse(holder.uiState.value.isAlbumsGridExpanded)
+        assertFalse(holder.uiState.value.isSinglesGridMode)
+        assertFalse(holder.uiState.value.isSinglesGridExpanded)
+
+        // Loading a different artist ID resets all flags and scroll/collapse state
+        holder.onArtistLoadStarted("UC_ARTIST_B")
+        assertEquals(OnlineArtistUiState(), holder.uiState.value)
+    }
+
+    @Test
+    fun playTopSongsPlan_enablesShuffleModeOnAndPicksRandomStarter() {
+        val tracks = (1..5).map { index ->
+            OnlineTrack(
+                id = "track_$index",
+                title = "Track $index",
+                artist = "TOOL",
+                album = "Lateralus",
+                durationMs = 180_000L,
+                artworkUrl = null,
+            )
+        }
+
+        assertEquals(null, OnlineArtistViewModel.resolvePlayTopSongsPlan(emptyList(), shuffle = true))
+
+        val ordered = OnlineArtistViewModel.resolvePlayTopSongsPlan(tracks, shuffle = false)
+        assertNotNull(ordered)
+        assertEquals("track_1", ordered!!.first.id)
+        assertEquals(ShuffleMode.OFF, ordered.second)
+
+        val pickedIds = (0..10).map { seed ->
+            val plan = OnlineArtistViewModel.resolvePlayTopSongsPlan(
+                tracks = tracks,
+                shuffle = true,
+                random = Random(seed),
+            )
+            assertNotNull(plan)
+            assertEquals(ShuffleMode.ON, plan!!.second)
+            plan.first.id
+        }.toSet()
+        assertTrue("Shuffle should pick more than one starting track across seeds", pickedIds.size > 1)
     }
 }

@@ -1,6 +1,7 @@
 package org.nov0caina.sounder.online.ui
 
 import android.net.Uri
+import android.os.Parcelable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -31,6 +32,22 @@ import org.nov0caina.sounder.playback.state.ShuffleMode
 import org.oxycblt.musikr.Song
 import timber.log.Timber as L
 
+enum class DiscoverResultFilter {
+    ALL,
+    ARTISTS,
+    SONGS,
+}
+
+data class DiscoverPresentationState(
+    val activeFilter: DiscoverResultFilter = DiscoverResultFilter.ALL,
+    val isAllTracksExpanded: Boolean = false,
+    val isArtistsExpanded: Boolean = false,
+    val isSongsExpanded: Boolean = false,
+    val hasRevealedResultsForActiveQuery: Boolean = false,
+    val homeScrollY: Int = 0,
+    val allResultsScrollY: Int = 0,
+)
+
 sealed interface DiscoverQueryState {
     data object Idle : DiscoverQueryState
     data class Search(val query: String) : DiscoverQueryState
@@ -38,12 +55,66 @@ sealed interface DiscoverQueryState {
 }
 
 internal class DiscoverQueryCoordinator(
-    private val repository: OnlineMusicRepository
+    private val repository: OnlineMusicRepository,
+    private val onResultsStateReset: (() -> Unit)? = null,
 ) {
     private val _activeQueryState = MutableStateFlow<DiscoverQueryState>(DiscoverQueryState.Idle)
     val activeQueryState: StateFlow<DiscoverQueryState> = _activeQueryState.asStateFlow()
 
+    private val _presentationState = MutableStateFlow(DiscoverPresentationState())
+    val presentationState: StateFlow<DiscoverPresentationState> = _presentationState.asStateFlow()
+
     private var searchJob: Job? = null
+
+    fun setFilter(filter: DiscoverResultFilter) {
+        _presentationState.value = _presentationState.value.copy(activeFilter = filter)
+    }
+
+    fun toggleAllTracksExpanded() {
+        _presentationState.value = _presentationState.value.let {
+            it.copy(isAllTracksExpanded = !it.isAllTracksExpanded)
+        }
+    }
+
+    fun toggleArtistsExpanded() {
+        _presentationState.value = _presentationState.value.let {
+            it.copy(isArtistsExpanded = !it.isArtistsExpanded)
+        }
+    }
+
+    fun toggleSongsExpanded() {
+        _presentationState.value = _presentationState.value.let {
+            it.copy(isSongsExpanded = !it.isSongsExpanded)
+        }
+    }
+
+    fun markResultsRevealed() {
+        _presentationState.value =
+            _presentationState.value.copy(hasRevealedResultsForActiveQuery = true)
+    }
+
+    fun saveHomeScrollY(scrollY: Int) {
+        _presentationState.value =
+            _presentationState.value.copy(homeScrollY = scrollY.coerceAtLeast(0))
+    }
+
+    fun saveAllResultsScrollY(scrollY: Int) {
+        _presentationState.value =
+            _presentationState.value.copy(allResultsScrollY = scrollY.coerceAtLeast(0))
+    }
+
+    private fun resetResultsPresentation() {
+        _presentationState.value =
+            _presentationState.value.copy(
+                activeFilter = DiscoverResultFilter.ALL,
+                isAllTracksExpanded = false,
+                isArtistsExpanded = false,
+                isSongsExpanded = false,
+                hasRevealedResultsForActiveQuery = false,
+                allResultsScrollY = 0,
+            )
+        onResultsStateReset?.invoke()
+    }
 
     fun search(scope: CoroutineScope, query: String, forceRefresh: Boolean = false) {
         val trimmed = query.trim()
@@ -51,6 +122,11 @@ internal class DiscoverQueryCoordinator(
             clearSearch(scope)
             return
         }
+        resetResultsPresentation()
+        launchSearch(scope, trimmed, forceRefresh = forceRefresh)
+    }
+
+    private fun launchSearch(scope: CoroutineScope, trimmed: String, forceRefresh: Boolean) {
         _activeQueryState.value = DiscoverQueryState.Search(trimmed)
         searchJob?.cancel()
         searchJob = scope.launch {
@@ -58,14 +134,29 @@ internal class DiscoverQueryCoordinator(
         }
     }
 
-    fun selectCategory(scope: CoroutineScope, title: String, apiQuery: String, forceRefresh: Boolean = false) {
+    fun selectCategory(
+        scope: CoroutineScope,
+        title: String,
+        apiQuery: String,
+        forceRefresh: Boolean = false
+    ) {
         val trimmedQuery = apiQuery.trim()
         if (trimmedQuery.isEmpty()) {
             clearSearch(scope)
             return
         }
+        resetResultsPresentation()
+        launchCategory(scope, title.trim(), trimmedQuery, forceRefresh = forceRefresh)
+    }
+
+    private fun launchCategory(
+        scope: CoroutineScope,
+        title: String,
+        trimmedQuery: String,
+        forceRefresh: Boolean,
+    ) {
         _activeQueryState.value = DiscoverQueryState.Category(
-            title = title.trim(),
+            title = title,
             apiQuery = trimmedQuery
         )
         searchJob?.cancel()
@@ -76,13 +167,14 @@ internal class DiscoverQueryCoordinator(
 
     fun retryActiveQuery(scope: CoroutineScope, forceRefresh: Boolean = false) {
         when (val current = _activeQueryState.value) {
-            is DiscoverQueryState.Search -> search(scope, current.query, forceRefresh = forceRefresh)
-            is DiscoverQueryState.Category -> selectCategory(scope, current.title, current.apiQuery, forceRefresh = forceRefresh)
+            is DiscoverQueryState.Search -> launchSearch(scope, current.query, forceRefresh = forceRefresh)
+            is DiscoverQueryState.Category -> launchCategory(scope, current.title, current.apiQuery, forceRefresh = forceRefresh)
             DiscoverQueryState.Idle -> Unit
         }
     }
 
     fun clearSearch(scope: CoroutineScope) {
+        resetResultsPresentation()
         _activeQueryState.value = DiscoverQueryState.Idle
         searchJob?.cancel()
         searchJob = scope.launch {
@@ -97,7 +189,32 @@ class DiscoverViewModel @Inject constructor(
     val downloadManager: DownloadManager
 ) : ViewModel() {
 
-    private val queryCoordinator = DiscoverQueryCoordinator(repository)
+    var artistsRecyclerState: Parcelable? = null
+    var songsRecyclerState: Parcelable? = null
+
+    private val queryCoordinator = DiscoverQueryCoordinator(
+        repository = repository,
+        onResultsStateReset = {
+            artistsRecyclerState = null
+            songsRecyclerState = null
+        },
+    )
+
+    val presentationState: StateFlow<DiscoverPresentationState> = queryCoordinator.presentationState
+
+    fun setFilter(filter: DiscoverResultFilter) = queryCoordinator.setFilter(filter)
+
+    fun toggleAllTracksExpanded() = queryCoordinator.toggleAllTracksExpanded()
+
+    fun toggleArtistsExpanded() = queryCoordinator.toggleArtistsExpanded()
+
+    fun toggleSongsExpanded() = queryCoordinator.toggleSongsExpanded()
+
+    fun markResultsRevealed() = queryCoordinator.markResultsRevealed()
+
+    fun saveHomeScrollY(scrollY: Int) = queryCoordinator.saveHomeScrollY(scrollY)
+
+    fun saveAllResultsScrollY(scrollY: Int) = queryCoordinator.saveAllResultsScrollY(scrollY)
 
     val searchResults: StateFlow<List<OnlineTrack>> = repository.searchResults
     val categorizedResults: StateFlow<OnlineSearchResult> = repository.categorizedResults

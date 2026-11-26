@@ -7,6 +7,8 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.nov0caina.sounder.online.model.AudioQuality
 import org.nov0caina.sounder.online.model.HomeFeedData
@@ -125,5 +127,70 @@ class DiscoverViewModelTest {
         advanceUntilIdle()
         assertEquals(DiscoverQueryState.Idle, coordinator.activeQueryState.value)
         assertEquals(Triple("", false, false), repo.recordedCalls.last())
+    }
+
+    @Test
+    fun presentationState_preservesAcrossPullToRefreshAndResetsOnlyOnNewQueryOrClear() = runTest {
+        val repo = FakeOnlineMusicRepository()
+        var resetCallbacks = 0
+        val coordinator = DiscoverQueryCoordinator(repo) { resetCallbacks++ }
+
+        coordinator.saveHomeScrollY(480)
+        coordinator.search(this, "Deftones")
+        advanceUntilIdle()
+        assertEquals(1, resetCallbacks)
+
+        // User switches filter tab, expands sections, reveals results, and scrolls down
+        coordinator.setFilter(DiscoverResultFilter.ARTISTS)
+        coordinator.toggleAllTracksExpanded()
+        coordinator.toggleArtistsExpanded()
+        coordinator.toggleSongsExpanded()
+        coordinator.markResultsRevealed()
+        coordinator.saveAllResultsScrollY(1250)
+
+        val stateBeforeRefresh = coordinator.presentationState.value
+        assertEquals(DiscoverResultFilter.ARTISTS, stateBeforeRefresh.activeFilter)
+        assertTrue(stateBeforeRefresh.isAllTracksExpanded)
+        assertTrue(stateBeforeRefresh.isArtistsExpanded)
+        assertTrue(stateBeforeRefresh.isSongsExpanded)
+        assertTrue(stateBeforeRefresh.hasRevealedResultsForActiveQuery)
+        assertEquals(480, stateBeforeRefresh.homeScrollY)
+        assertEquals(1250, stateBeforeRefresh.allResultsScrollY)
+
+        // Pull-to-refresh (retryActiveQuery) MUST preserve active filter, expansions, and revealed state
+        coordinator.retryActiveQuery(this, forceRefresh = true)
+        advanceUntilIdle()
+        assertEquals(stateBeforeRefresh, coordinator.presentationState.value)
+        assertEquals(1, resetCallbacks)
+
+        // New search query resets result filter/expansions/scroll while keeping homeScrollY
+        coordinator.search(this, "Tool")
+        advanceUntilIdle()
+        assertEquals(2, resetCallbacks)
+        val afterNewSearch = coordinator.presentationState.value
+        assertEquals(DiscoverResultFilter.ALL, afterNewSearch.activeFilter)
+        assertFalse(afterNewSearch.isAllTracksExpanded)
+        assertFalse(afterNewSearch.isArtistsExpanded)
+        assertFalse(afterNewSearch.isSongsExpanded)
+        assertFalse(afterNewSearch.hasRevealedResultsForActiveQuery)
+        assertEquals(0, afterNewSearch.allResultsScrollY)
+        assertEquals(480, afterNewSearch.homeScrollY)
+
+        // Select category also resets result presentation state
+        coordinator.setFilter(DiscoverResultFilter.SONGS)
+        coordinator.toggleSongsExpanded()
+        coordinator.selectCategory(this, title = "Metal", apiQuery = "Metal artists")
+        advanceUntilIdle()
+        assertEquals(3, resetCallbacks)
+        assertEquals(DiscoverResultFilter.ALL, coordinator.presentationState.value.activeFilter)
+        assertFalse(coordinator.presentationState.value.isSongsExpanded)
+
+        // Clearing search returns to Idle and resets result state while preserving homeScrollY
+        coordinator.setFilter(DiscoverResultFilter.ARTISTS)
+        coordinator.clearSearch(this)
+        advanceUntilIdle()
+        assertEquals(4, resetCallbacks)
+        assertEquals(DiscoverResultFilter.ALL, coordinator.presentationState.value.activeFilter)
+        assertEquals(480, coordinator.presentationState.value.homeScrollY)
     }
 }

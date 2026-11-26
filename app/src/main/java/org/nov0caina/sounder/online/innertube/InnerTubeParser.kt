@@ -849,7 +849,14 @@ object InnerTubeParser {
                     headerNorm.contains("release") ||
                     headerNorm.contains("lanzamiento") ||
                     headerNorm.contains("discogra") -> {
-                    val release = OnlineAlbumSummary(id = itemBrowseId, title = itemTitle, year = yearMatch ?: subtitleText, coverUrl = itemThumb)
+                    val release = OnlineAlbumSummary(
+                        id = itemBrowseId,
+                        title = itemTitle,
+                        year = yearMatch ?: subtitleText,
+                        coverUrl = itemThumb,
+                        artistName = name.takeIf { it.isNotBlank() },
+                        artistId = browseId.takeIf { it.isNotBlank() },
+                    )
                     if (subtitleNorm.contains("single") || subtitleNorm.contains("sencillo") || Regex("""\bep\b""").containsMatchIn(subtitleNorm)) {
                         addAlbumRelease(singles, seenSingleIds, release)
                     } else {
@@ -859,7 +866,18 @@ object InnerTubeParser {
                 headerNorm.contains("single") ||
                     headerNorm.contains("sencillo") ||
                     Regex("""\beps?\b""").containsMatchIn(headerNorm) -> {
-                    addAlbumRelease(singles, seenSingleIds, OnlineAlbumSummary(id = itemBrowseId, title = itemTitle, year = yearMatch ?: subtitleText, coverUrl = itemThumb))
+                    addAlbumRelease(
+                        singles,
+                        seenSingleIds,
+                        OnlineAlbumSummary(
+                            id = itemBrowseId,
+                            title = itemTitle,
+                            year = yearMatch ?: subtitleText,
+                            coverUrl = itemThumb,
+                            artistName = name.takeIf { it.isNotBlank() },
+                            artistId = browseId.takeIf { it.isNotBlank() },
+                        ),
+                    )
                 }
                 headerNorm.contains("fans") ||
                     headerNorm.contains("like") ||
@@ -869,7 +887,14 @@ object InnerTubeParser {
                     relatedArtists.add(OnlineArtistSummary(id = itemBrowseId, name = itemTitle, avatarUrl = itemThumb, subtitle = subtitleText))
                 }
                 isReleaseId -> {
-                    val release = OnlineAlbumSummary(id = itemBrowseId, title = itemTitle, year = yearMatch ?: subtitleText, coverUrl = itemThumb)
+                    val release = OnlineAlbumSummary(
+                        id = itemBrowseId,
+                        title = itemTitle,
+                        year = yearMatch ?: subtitleText,
+                        coverUrl = itemThumb,
+                        artistName = name.takeIf { it.isNotBlank() },
+                        artistId = browseId.takeIf { it.isNotBlank() },
+                    )
                     if (subtitleNorm.contains("single") || subtitleNorm.contains("sencillo") || Regex("""\bep\b""").containsMatchIn(subtitleNorm)) {
                         addAlbumRelease(singles, seenSingleIds, release)
                     } else {
@@ -1226,6 +1251,28 @@ object InnerTubeParser {
     fun parseArtistDiscographyBrowse(jsonString: String): List<OnlineAlbumSummary> =
         parseArtistDiscographyBrowseWithContinuation(jsonString).first
 
+    private fun extractArtistBrowseInfo(runs: JSONArray?): Pair<String?, String?> {
+        if (runs == null) return null to null
+        for (i in 0 until runs.length()) {
+            val run = runs.optJSONObject(i) ?: continue
+            val browseEndpoint = run.optJSONObject("navigationEndpoint")?.optJSONObject("browseEndpoint") ?: continue
+            val browseId = browseEndpoint.optString("browseId").trim()
+            if (browseId.isBlank()) continue
+            val pageType = browseEndpoint
+                .optJSONObject("browseEndpointContextSupportedConfigs")
+                ?.optJSONObject("browseEndpointContextMusicConfig")
+                ?.optString("pageType")
+                .orEmpty()
+            if (browseId.startsWith("UC") || pageType == "MUSIC_PAGE_TYPE_ARTIST") {
+                val runText = run.optString("text").trim().takeIf { it.isNotBlank() }
+                return browseId to runText
+            }
+        }
+        return null to null
+    }
+
+    private fun extractArtistBrowseId(runs: JSONArray?): String? = extractArtistBrowseInfo(runs).first
+
     /**
      * Parses album details and ordered tracklist from an InnerTube browse response.
      */
@@ -1236,6 +1283,7 @@ object InnerTubeParser {
 
         var title = ""
         var artist = "Unknown Artist"
+        var artistId: String? = null
         var year: String? = null
         var coverUrl: String? = null
         val tracks = mutableListOf<OnlineTrack>()
@@ -1259,15 +1307,20 @@ object InnerTubeParser {
             val targetHeader = headerSection ?: detailHeader
             if (targetHeader != null) {
                 title = targetHeader.optJSONObject("title")?.optJSONArray("runs")?.optJSONObject(0)?.optString("text") ?: ""
-                val strapline = targetHeader.optJSONObject("straplineTextOne")?.optJSONArray("runs")?.optJSONObject(0)?.optString("text")
+                val straplineRuns = targetHeader.optJSONObject("straplineTextOne")?.optJSONArray("runs")
+                val strapline = straplineRuns?.optJSONObject(0)?.optString("text")
                 if (!strapline.isNullOrBlank()) {
                     artist = strapline
                 }
+                artistId = extractArtistBrowseId(straplineRuns)
 
                 val subtitleRuns = targetHeader.optJSONObject("subtitle")?.optJSONArray("runs")
                 if (subtitleRuns != null) {
                     val subText = (0 until subtitleRuns.length()).joinToString("") { subtitleRuns.getJSONObject(it).optString("text") }
                     year = Regex("\\b(19|20)\\d{2}\\b").find(subText)?.value
+                    if (artistId.isNullOrBlank()) {
+                        artistId = extractArtistBrowseId(subtitleRuns)
+                    }
                     if (artist == "Unknown Artist") {
                         for (k in 0 until subtitleRuns.length()) {
                             val t = subtitleRuns.getJSONObject(k).optString("text").trim()
@@ -1386,7 +1439,8 @@ object InnerTubeParser {
             artist = artist,
             year = year,
             coverUrl = coverUrl,
-            tracks = tracks
+            tracks = tracks,
+            artistId = artistId,
         )
     }
 
@@ -1694,6 +1748,22 @@ object InnerTubeParser {
                                                 subtitleRuns.getJSONObject(it).optString("text")
                                             }.trim()
                                         } else null
+                                        val (parsedArtistId, parsedArtistFromEndpoint) =
+                                            extractArtistBrowseInfo(subtitleRuns)
+                                        val releaseTypeLabels = setOf(
+                                            "album", "álbum", "single", "sencillo", "ep", "e.p."
+                                        )
+                                        val parsedArtistName = parsedArtistFromEndpoint ?: subtitleRuns?.let { runs ->
+                                            (0 until runs.length())
+                                                .map { idx -> runs.getJSONObject(idx).optString("text").trim() }
+                                                .firstOrNull { text ->
+                                                    text.isNotEmpty() &&
+                                                        text != "•" &&
+                                                        text != "·" &&
+                                                        text.lowercase() !in releaseTypeLabels &&
+                                                        !text.matches(Regex("\\d{4}"))
+                                                }
+                                        }
 
                                         val thumbs = twoRow.optJSONObject("thumbnailRenderer")
                                             ?.optJSONObject("musicThumbnailRenderer")
@@ -1708,7 +1778,9 @@ object InnerTubeParser {
                                                 id = browseId,
                                                 title = albumTitle,
                                                 year = subtitle,
-                                                coverUrl = thumbUrl
+                                                coverUrl = thumbUrl,
+                                                artistName = parsedArtistName,
+                                                artistId = parsedArtistId,
                                             )
                                         )
                                     }

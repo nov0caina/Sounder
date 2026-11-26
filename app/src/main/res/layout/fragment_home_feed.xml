@@ -11,7 +11,8 @@
     <org.nov0caina.sounder.ui.CoordinatorAppBarLayout
         android:id="@+id/home_feed_appbar"
         style="@style/Widget.Auxio.AppBarLayout"
-        app:liftOnScroll="true">
+        app:liftOnScroll="true"
+        app:liftOnScrollTargetViewId="@id/home_feed_scroll">
 
         <org.nov0caina.sounder.ui.MultiToolbar
             android:id="@+id/home_feed_multitoolbar"
@@ -56,6 +57,7 @@
             android:paddingBottom="@dimen/recycler_fab_space_normal">
 
             <LinearLayout
+                android:id="@+id/home_feed_content_container"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
@@ -414,6 +416,13 @@
 
                 </LinearLayout>
 
+                <!-- 8. Support Sounder Hero Banner -->
+                <include
+                    android:id="@+id/home_support_hero"
+                    layout="@layout/item_home_support_hero"
+                    android:visibility="gone"
+                    tools:visibility="visible" />
+
             </LinearLayout>
 
         </androidx.core.widget.NestedScrollView>
@@ -446,6 +455,10 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:visibility="gone" />
+
+        <include
+            android:id="@+id/scroll_to_top_pill"
+            layout="@layout/view_scroll_to_top_pill" />
 
     </FrameLayout>
 

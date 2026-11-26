@@ -23,11 +23,44 @@ import org.nov0caina.sounder.playback.PlaySong
 import org.oxycblt.musikr.Song
 import timber.log.Timber as L
 
+/** Presentation and scroll snapshot preserved across back navigation for an online album. */
+data class OnlineAlbumUiState(
+    val scrollY: Int = 0,
+    val isAppBarCollapsed: Boolean = false,
+)
+
+/** Pure state holder for [OnlineAlbumViewModel] scroll & header collapse restoration. */
+internal class OnlineAlbumUiStateHolder {
+    private var currentAlbumKey: String? = null
+    private val _uiState = MutableStateFlow(OnlineAlbumUiState())
+    val uiState: StateFlow<OnlineAlbumUiState> = _uiState.asStateFlow()
+
+    fun onAlbumLoadStarted(albumKey: String) {
+        val normalized = albumKey.trim()
+        if (normalized.isEmpty()) return
+        if (currentAlbumKey != null && currentAlbumKey != normalized) {
+            _uiState.value = OnlineAlbumUiState()
+        }
+        currentAlbumKey = normalized
+    }
+
+    fun saveScrollState(scrollY: Int, isAppBarCollapsed: Boolean) {
+        _uiState.value =
+            OnlineAlbumUiState(
+                scrollY = scrollY.coerceAtLeast(0),
+                isAppBarCollapsed = isAppBarCollapsed,
+            )
+    }
+}
+
 @HiltViewModel
 class OnlineAlbumViewModel @Inject constructor(
     private val repository: OnlineMusicRepository,
     val downloadManager: DownloadManager
 ) : ViewModel() {
+
+    private val uiStateHolder = OnlineAlbumUiStateHolder()
+    val uiState: StateFlow<OnlineAlbumUiState> = uiStateHolder.uiState
 
     private val _albumDetail = MutableStateFlow<OnlineAlbumDetail?>(null)
     val albumDetail: StateFlow<OnlineAlbumDetail?> = _albumDetail.asStateFlow()
@@ -43,7 +76,17 @@ class OnlineAlbumViewModel @Inject constructor(
 
     val downloads: StateFlow<List<DownloadItem>> = downloadManager.downloads
 
-    fun loadAlbum(browseId: String, albumTitle: String? = null, artistName: String? = null) {
+    fun saveScrollState(scrollY: Int, isAppBarCollapsed: Boolean) =
+        uiStateHolder.saveScrollState(scrollY, isAppBarCollapsed)
+
+    fun loadAlbum(
+        browseId: String,
+        albumTitle: String? = null,
+        artistName: String? = null,
+        artistId: String? = null,
+    ) {
+        val albumKey = browseId.ifBlank { "${albumTitle.orEmpty().trim()}|${artistName.orEmpty().trim()}" }
+        uiStateHolder.onAlbumLoadStarted(albumKey)
         if (browseId.isNotBlank() && _albumDetail.value?.id == browseId) return
 
         viewModelScope.launch {
@@ -51,8 +94,15 @@ class OnlineAlbumViewModel @Inject constructor(
             try {
                 val resolvedDetail = resolveOnlineAlbumDetail(repository, browseId, albumTitle, artistName)
                 if (resolvedDetail != null) {
-                    _albumDetail.value = resolvedDetail
-                    fetchMoreAlbums(resolvedDetail)
+                    val fallbackArtistId = artistId?.takeIf { it.isNotBlank() }
+                    val hydratedDetail =
+                        if (resolvedDetail.artistId.isNullOrBlank() && fallbackArtistId != null) {
+                            resolvedDetail.copy(artistId = fallbackArtistId)
+                        } else {
+                            resolvedDetail
+                        }
+                    _albumDetail.value = hydratedDetail
+                    fetchMoreAlbums(hydratedDetail)
                 }
             } catch (e: Exception) {
                 L.e(e, "Failed to load album detail for %s", browseId)
@@ -63,17 +113,27 @@ class OnlineAlbumViewModel @Inject constructor(
     }
 
     private fun fetchMoreAlbums(detail: OnlineAlbumDetail) {
+        val directArtistId = detail.artistId?.takeIf { it.isNotBlank() }
         val artist = detail.artist.trim()
-        if (artist.isBlank() || artist.equals("Unknown Artist", ignoreCase = true)) return
+        if (directArtistId == null && (artist.isBlank() || artist.equals("Unknown Artist", ignoreCase = true))) {
+            return
+        }
         viewModelScope.launch {
             try {
-                val searchResult = repository.queryCategorized(artist)
-                val artistId = searchResult.artists.firstOrNull()?.id
+                val artistId = directArtistId
+                    ?: repository.queryCategorized(artist).artists.firstOrNull()?.id
                 if (!artistId.isNullOrBlank()) {
                     val artistDetail = repository.browseArtist(artistId)
-                    val filtered = (artistDetail.albums + artistDetail.singles).filter {
-                        it.id != detail.id && !it.title.equals(detail.title, ignoreCase = true)
-                    }
+                    val filtered = (artistDetail.albums + artistDetail.singles)
+                        .filter {
+                            it.id != detail.id && !it.title.equals(detail.title, ignoreCase = true)
+                        }
+                        .map { album ->
+                            album.copy(
+                                artistName = album.artistName?.takeIf { it.isNotBlank() } ?: artistDetail.name.takeIf { it.isNotBlank() },
+                                artistId = album.artistId?.takeIf { it.isNotBlank() } ?: artistDetail.id.takeIf { it.isNotBlank() },
+                            )
+                        }
                     _moreAlbums.value = filtered
                 }
             } catch (e: Exception) {

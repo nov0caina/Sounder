@@ -206,13 +206,19 @@
 
     </org.nov0caina.sounder.ui.CoordinatorAppBarLayout>
 
+    <FrameLayout
+        android:id="@+id/album_scroll_container"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        app:layout_behavior="com.google.android.material.appbar.AppBarLayout$ScrollingViewBehavior">
+
     <androidx.core.widget.NestedScrollView
         android:id="@+id/album_scroll"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipToPadding="false"
-        android:paddingBottom="@dimen/recycler_fab_space_normal"
-        app:layout_behavior="com.google.android.material.appbar.AppBarLayout$ScrollingViewBehavior">
+        android:paddingBottom="@dimen/recycler_fab_space_normal">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -284,6 +290,12 @@
         </LinearLayout>
 
     </androidx.core.widget.NestedScrollView>
+
+    <include
+        android:id="@+id/scroll_to_top_pill"
+        layout="@layout/view_scroll_to_top_pill" />
+
+    </FrameLayout>
 
     <!-- Loading Skeleton Layout -->
     <FrameLayout
