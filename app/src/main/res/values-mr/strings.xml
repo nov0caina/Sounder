@@ -158,7 +158,7 @@
     <string name="header_more_by">%1$s चे आणखी</string>
     <string name="lyrics_offline">गाण्याचे बोल लोड करण्यासाठी इंटरनेटशी कनेक्ट करा</string>
     <string name="lyrics_autoscroll">ऑटो-स्क्रोल</string>
-    <string name="lbl_donate_kofi">Ko-fi वर समर्थन करा</string>
+    <string name="lbl_donate_kofi">मला एक कॉफी द्या</string>
     <string name="lbl_donate_paypal">PayPal द्वारे देणगी द्या</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -292,4 +292,21 @@
     <string name="msg_artist_photo_updated">कलाकाराचा फोटो अद्यतनित केला</string>
     <string name="msg_artist_photo_reset">कलाकाराचा फोटो रीसेट केला</string>
     <string name="err_artist_photo_save_failed">कलाकाराचा फोटो जतन करता आला नाही</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">Sounder ला पाठिंबा द्या</string>
+    <string name="set_support_project_desc">Sounder खाजगी, जाहिरात-मुक्त आणि कायमस्वरूपी मोफत ठेवण्यासाठी मदत करा</string>
+    <string name="support_sheet_title">Sounder ला पाठिंबा द्या</string>
+    <string name="support_sheet_body">Sounder वापरल्याबद्दल धन्यवाद! तुम्हाला जाहिरातींशिवाय, खाजगीरित्या आणि कायमचे मोफत संगीत ऐकणे आवडत असल्यास विकासास पाठिंबा द्या.</string>
+    <string name="support_hero_title">Sounder वापरल्याबद्दल धन्यवाद</string>
+    <string name="support_hero_body">जर तुम्हाला खाजगी, मोफत आणि कायमस्वरूपी संगीत ऐकायला आवडत असेल, तर Sounder जिवंत आणि मोफत ठेवण्यासाठी त्याच्या विकासास पाठिंबा द्या.</string>
+    <string name="support_kofi_btn">मला एक कॉफी द्या</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">आत्ता नको</string>
+    <string name="desc_dismiss_support_banner">समर्थन बॅनर लपवा</string>
+    <string name="fmt_support_milestone_hours">तुम्ही या महिन्यात Sounder वर %1$d तास संगीत ऐकले आहे</string>
+    <string name="fmt_support_milestone_downloads">तुम्ही या महिन्यात Sounder वर %1$d गाणी डाउनलोड केली आहेत</string>
+    <string name="support_milestone_body">तुम्हाला हे प्लॅटफॉर्म आवडल्यास, हे अ‍ॅप खाजगी आणि मोफत ठेवण्यासाठी त्याच्या विकासास पाठिंबा द्या.</string>
+    <string name="btn_back_to_top">वर जा</string>
+    <string name="desc_clear_search">शोध क्वेरी साफ करा</string>
 </resources>

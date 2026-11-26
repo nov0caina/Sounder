@@ -468,7 +468,7 @@
     <string name="header_more_by">%1$s 的其他作品</string>
     <string name="lyrics_offline">請連接網路以載入歌詞</string>
     <string name="lyrics_autoscroll">自動滾動</string>
-    <string name="lbl_donate_kofi">在 Ko-fi 上支持</string>
+    <string name="lbl_donate_kofi">請我喝杯咖啡</string>
     <string name="lbl_donate_paypal">透過 PayPal 贊助</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -585,4 +585,20 @@
     <string name="msg_artist_photo_updated">已更新藝人頭像</string>
     <string name="msg_artist_photo_reset">已重設藝人頭像</string>
     <string name="err_artist_photo_save_failed">無法儲存藝人頭像</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">支持 Sounder</string>
+    <string name="set_support_project_desc">協助維持 Sounder 私密、無廣告且永久免費</string>
+    <string name="support_sheet_title">支持 Sounder</string>
+    <string name="support_sheet_body">感謝您使用 Sounder！如果您喜歡私密、無廣告且永久免費地聆聽音樂，請考慮支持開發，讓專案持續運作下去。</string>
+    <string name="support_hero_title">感謝您使用 Sounder</string>
+    <string name="support_hero_body">如果您喜歡私密、免費且永久地聽音樂，請考慮支持 Sounder 的開發，讓它長久保持活力與免費。</string>
+    <string name="support_kofi_btn">請我喝杯咖啡</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">暫時不要</string>
+    <string name="desc_dismiss_support_banner">隱藏支持橫幅</string>
+    <string name="fmt_support_milestone_hours">本月您已在 Sounder 收聽了 %1$d 小時音樂</string>
+    <string name="fmt_support_milestone_downloads">本月您已在 Sounder 下載了 %1$d 首歌曲</string>
+    <string name="support_milestone_body">如果您喜歡此平台，請考慮支持其開發，以保持此應用程式私密且免費。</string>
+    <string name="btn_back_to_top">回到頂部</string>
 </resources>

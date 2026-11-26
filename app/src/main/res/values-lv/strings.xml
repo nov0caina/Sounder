@@ -150,7 +150,7 @@
     <string name="header_more_by">Vairāk no %1$s</string>
     <string name="lyrics_offline">Pievienojieties internetam, lai ielādētu dziesmu vārdus</string>
     <string name="lyrics_autoscroll">Automātiskā ritināšana</string>
-    <string name="lbl_donate_kofi">Atbalstīt Ko-fi</string>
+    <string name="lbl_donate_kofi">Uzsauc man kafiju</string>
     <string name="lbl_donate_paypal">Ziedot ar PayPal</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -286,4 +286,21 @@
     <string name="msg_artist_photo_updated">Izpildītāja fotoattēls atjaunināts</string>
     <string name="msg_artist_photo_reset">Izpildītāja fotoattēls atiestatīts</string>
     <string name="err_artist_photo_save_failed">Neizdevās saglabāt izpildītāja fotoattēlu</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">Atbalstīt Sounder</string>
+    <string name="set_support_project_desc">Palīdzi saglabāt Sounder privātu, bez reklāmām un bez maksas uz visiem laikiem</string>
+    <string name="support_sheet_title">Atbalstīt Sounder</string>
+    <string name="support_sheet_body">Paldies, ka izmanto Sounder! Ja tev patīk klausīties mūziku privāti, bez reklāmām un bez maksas vienmēr, apsver iespēju atbalstīt izstrādi.</string>
+    <string name="support_hero_title">Paldies, ka izmanto Sounder</string>
+    <string name="support_hero_body">Ja tev patīk klausīties mūziku privāti, bez maksas un vienmēr, atbalsti Sounder izstrādi, lai tas ilgi paliktu dzīvs un bezmaksas.</string>
+    <string name="support_kofi_btn">Uzsauc man kafiju</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">Ne tagad</string>
+    <string name="desc_dismiss_support_banner">Paslēpt atbalsta joslu</string>
+    <string name="fmt_support_milestone_hours">Šomēnes esi klausījies %1$d stundas mūzikas lietotnē Sounder</string>
+    <string name="fmt_support_milestone_downloads">Šomēnes esi lejupielādējis %1$d dziesmas lietotnē Sounder</string>
+    <string name="support_milestone_body">Ja tev patīk šī platforma, apsver iespēju atbalstīt tās izstrādi, lai lietotne paliktu privāta un bez maksas.</string>
+    <string name="btn_back_to_top">Uz augšu</string>
+    <string name="desc_clear_search">Notīrīt meklēšanas vaicājumu</string>
 </resources>

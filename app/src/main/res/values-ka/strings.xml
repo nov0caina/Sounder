@@ -275,7 +275,7 @@
     <string name="header_more_by">მეტი %1$s-სგან</string>
     <string name="lyrics_offline">დაუკავშირდით ინტერნეტს ტექსტის ჩასატვირთად</string>
     <string name="lyrics_autoscroll">ავტო-სქროლი</string>
-    <string name="lbl_donate_kofi">მხარდაჭერა Ko-fi-ზე</string>
+    <string name="lbl_donate_kofi">მიყიდე ყავა</string>
     <string name="lbl_donate_paypal">შემოწირულობა PayPal-ით</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -399,4 +399,21 @@
     <string name="msg_artist_photo_updated">არტისტის ფოტო განახლდა</string>
     <string name="msg_artist_photo_reset">არტისტის ფოტო ჩამოიყარა</string>
     <string name="err_artist_photo_save_failed">არტისტის ფოტოს შენახვა ვერ მოხერხდა</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">Sounder-ის მხარდაჭერა</string>
+    <string name="set_support_project_desc">დაგვეხმარეთ Sounder დარჩეს კონფიდენციალური, რეკლამის გარეშე და უფასო სამუდამოდ</string>
+    <string name="support_sheet_title">Sounder-ის მხარდაჭერა</string>
+    <string name="support_sheet_body">გმადლობთ Sounder-ის გამოყენებისთვის! თუ მოგწონთ მუსიკის მოსმენა კონფიდენციალურად, რეკლამის გარეშე და უფასოდ, მხარი დაუჭირეთ მის განვითარებას.</string>
+    <string name="support_hero_title">გმადლობთ Sounder-ის გამოყენებისთვის</string>
+    <string name="support_hero_body">თუ გიყვართ მუსიკის მოსმენა კონფიდენციალურად, უფასოდ და სამუდამოდ, მხარი დაუჭირეთ Sounder-ის განვითარებას.</string>
+    <string name="support_kofi_btn">მიყიდე ყავა</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">ახლა არა</string>
+    <string name="desc_dismiss_support_banner">მხარდაჭერის ბანერის დამალვა</string>
+    <string name="fmt_support_milestone_hours">ამ თვეში Sounder-ში %1$d საათი მოუსმინეთ მუსიკას</string>
+    <string name="fmt_support_milestone_downloads">ამ თვეში Sounder-ში %1$d სიმღერა ჩამოტვირთეთ</string>
+    <string name="support_milestone_body">თუ მოგწონთ პლატფორმა, მხარი დაუჭირეთ მის განვითარებას, რათა აპლიკაცია დარჩეს კონფიდენციალური და უფასო.</string>
+    <string name="btn_back_to_top">ზემოთ</string>
+    <string name="desc_clear_search">ძიების მოთხოვნის გასუფთავება</string>
 </resources>

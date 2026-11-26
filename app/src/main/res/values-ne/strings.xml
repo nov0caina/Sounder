@@ -210,7 +210,7 @@
     <string name="header_more_by">%1$s बाट थप</string>
     <string name="lyrics_offline">गीतका शब्दहरू लोड गर्न इन्टरनेटमा जडान गर्नुहोस्</string>
     <string name="lyrics_autoscroll">अटो-स्क्रोल</string>
-    <string name="lbl_donate_kofi">Ko-fi मा समर्थन गर्नुहोस्</string>
+    <string name="lbl_donate_kofi">मलाई एक कफी किनिदिनुहोस्</string>
     <string name="lbl_donate_paypal">PayPal मार्फत दान गर्नुहोस्</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -339,4 +339,21 @@
     <string name="msg_artist_photo_updated">कलाकारको फोटो अपडेट गरियो</string>
     <string name="msg_artist_photo_reset">कलाकारको फोटो रिसेट गरियो</string>
     <string name="err_artist_photo_save_failed">कलाकारको फोटो सुरक्षित गर्न सकिएन</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">Sounder लाई समर्थन गर्नुहोस्</string>
+    <string name="set_support_project_desc">Sounder लाई निजी, विज्ञापनरहित र सधैं निःशुल्क राख्न मद्दत गर्नुहोस्</string>
+    <string name="support_sheet_title">Sounder लाई समर्थन गर्नुहोस्</string>
+    <string name="support_sheet_body">Sounder प्रयोग गर्नुभएकोमा धन्यवाद! यदि तपाईंलाई निजी रूपमा, विज्ञापन बिना र सधैं निःशुल्क संगीत सुन्न मन पर्छ भने यसको विकासलाई समर्थन गर्नुहोस्।</string>
+    <string name="support_hero_title">Sounder प्रयोग गर्नुभएकोमा धन्यवाद</string>
+    <string name="support_hero_body">यदि तपाईंलाई निजी, निःशुल्क र सधैंका लागि संगीत सुन्न मन पर्छ भने Sounder लाई लामो समयसम्म जीवित र निःशुल्क राख्न समर्थन गर्नुहोस्।</string>
+    <string name="support_kofi_btn">मलाई एक कफी किनिदिनुहोस्</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">अहिले होइन</string>
+    <string name="desc_dismiss_support_banner">समर्थन ब्यानर लुकाउनुहोस्</string>
+    <string name="fmt_support_milestone_hours">तपाईंले यस महिना Sounder मा %1$d घण्टा संगीत सुन्नुभएको छ</string>
+    <string name="fmt_support_milestone_downloads">तपाईंले यस महिना Sounder मा %1$d गीतहरू डाउनलोड गर्नुभएको छ</string>
+    <string name="support_milestone_body">यदि तपाईंलाई यो प्लेटफर्म मन पर्छ भने, यो एपलाई निजी र निःशुल्क राख्न यसको विकासलाई समर्थन गर्नुहोस्।</string>
+    <string name="btn_back_to_top">माथि फर्कनुहोस्</string>
+    <string name="desc_clear_search">खोज प्रश्न मेटाउनुहोस्</string>
 </resources>

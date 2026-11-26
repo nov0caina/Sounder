@@ -465,7 +465,7 @@ FIGYELEM: Légy óvatos a szolgáltatás vezérlésével, mert ha bezárod, majd
     <string name="header_more_by">Még több tőle: %1$s</string>
     <string name="lyrics_offline">Csatlakozz az internethez a dalszövegek betöltéséhez</string>
     <string name="lyrics_autoscroll">Automatikus görgetés</string>
-    <string name="lbl_donate_kofi">Támogatás a Ko-fi-n</string>
+    <string name="lbl_donate_kofi">Hívj meg egy kávéra</string>
     <string name="lbl_donate_paypal">Adományozás PayPal-lel</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -582,4 +582,20 @@ FIGYELEM: Légy óvatos a szolgáltatás vezérlésével, mert ha bezárod, majd
     <string name="msg_artist_photo_updated">Előadó fényképe frissítve</string>
     <string name="msg_artist_photo_reset">Előadó fényképe visszaállítva</string>
     <string name="err_artist_photo_save_failed">Nem sikerült menteni az előadó fényképét</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">A Sounder támogatása</string>
+    <string name="set_support_project_desc">Segíts megőrizni a Soundert privátnak, reklámmentesnek és örökre ingyenesnek</string>
+    <string name="support_sheet_title">A Sounder támogatása</string>
+    <string name="support_sheet_body">Köszönjük, hogy a Soundert használod! Ha szeretsz privát módon, reklámok nélkül és örökre ingyen zenét hallgatni, fontold meg a fejlesztés támogatását.</string>
+    <string name="support_hero_title">Köszönjük, hogy a Soundert használod</string>
+    <string name="support_hero_body">Ha szeretsz privát módon, ingyen és örökre zenét hallgatni, fontold meg a Sounder fejlesztésének támogatását, hogy sokáig élő és ingyenes maradjon.</string>
+    <string name="support_kofi_btn">Hívj meg egy kávéra</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">Most nem</string>
+    <string name="desc_dismiss_support_banner">Támogatói sáv elrejtése</string>
+    <string name="fmt_support_milestone_hours">Ebben a hónapban %1$d óra zenét hallgattál a Sounderen</string>
+    <string name="fmt_support_milestone_downloads">Ebben a hónapban %1$d dalt töltöttél le a Sounderen</string>
+    <string name="support_milestone_body">Ha tetszik a platform, fontold meg a fejlesztés támogatását, hogy az alkalmazás privát és ingyenes maradjon.</string>
+    <string name="btn_back_to_top">Vissza a tetejére</string>
 </resources>

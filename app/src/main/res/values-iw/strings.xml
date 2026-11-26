@@ -461,7 +461,7 @@
     <string name="header_more_by">עוד מאת %1$s</string>
     <string name="lyrics_offline">התחבר לאינטרנט כדי לטעון מילים</string>
     <string name="lyrics_autoscroll">גלילה אוטומטית</string>
-    <string name="lbl_donate_kofi">תמיכה ב-Ko-fi</string>
+    <string name="lbl_donate_kofi">קנה לי קפה</string>
     <string name="lbl_donate_paypal">תרומה באמצעות PayPal</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -578,4 +578,20 @@
     <string name="msg_artist_photo_updated">תמונת האמן עודכנה</string>
     <string name="msg_artist_photo_reset">תמונת האמן אופסה</string>
     <string name="err_artist_photo_save_failed">שמירת תמונת האמן נכשלה</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">תמיכה ב-Sounder</string>
+    <string name="set_support_project_desc">עזרו לשמור על Sounder פרטית, ללא פרסומות וחינמית לנצח</string>
+    <string name="support_sheet_title">תמיכה ב-Sounder</string>
+    <string name="support_sheet_body">תודה שאתם משתמשים ב-Sounder! אם אתם נהנים להאזין למוזיקה בפרטיות, ללא פרסומות ובחינם לנצח, שקלו לתמוך בפיתוח כדי לשמור עליה חיה.</string>
+    <string name="support_hero_title">תודה שאתם משתמשים ב-Sounder</string>
+    <string name="support_hero_body">אם אתם אוהבים להאזין למוזיקה בפרטיות, בחינם ולנצח, שקלו לתמוך בפיתוח של Sounder כדי שתמשיך לפעול בחינם לאורך זמן.</string>
+    <string name="support_kofi_btn">קנה לי קפה</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">לא עכשיו</string>
+    <string name="desc_dismiss_support_banner">הסתר באנר תמיכה</string>
+    <string name="fmt_support_milestone_hours">האזנת ל-%1$d שעות מוזיקה החודש ב-Sounder</string>
+    <string name="fmt_support_milestone_downloads">הורדת %1$d שירים החודש ב-Sounder</string>
+    <string name="support_milestone_body">אם הפלטפורמה מוצאת חן בעיניך, שקול לתמוך בפיתוחה כדי לשמור על האפליקציה פרטית וחינמית.</string>
+    <string name="btn_back_to_top">חזרה למעלה</string>
 </resources>

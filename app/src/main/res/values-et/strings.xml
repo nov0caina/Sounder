@@ -471,7 +471,7 @@ HOIATUS: Ole selle teenuse kasutamisel hoolikas - kui sa ta sulged ja siis proov
     <string name="header_more_by">Veel esitajalt %1$s</string>
     <string name="lyrics_offline">Ühendage internetti laulusõnade laadimiseks</string>
     <string name="lyrics_autoscroll">Automaatne kerimine</string>
-    <string name="lbl_donate_kofi">Toeta Ko-fi platvormil</string>
+    <string name="lbl_donate_kofi">Osta mulle kohv</string>
     <string name="lbl_donate_paypal">Anneta PayPaliga</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -588,4 +588,20 @@ HOIATUS: Ole selle teenuse kasutamisel hoolikas - kui sa ta sulged ja siis proov
     <string name="msg_artist_photo_updated">Esitaja foto uuendatud</string>
     <string name="msg_artist_photo_reset">Esitaja foto lähtestatud</string>
     <string name="err_artist_photo_save_failed">Esitaja foto salvestamine ebaõnnestus</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">Toeta Sounderit</string>
+    <string name="set_support_project_desc">Aita hoida Sounder privaatsena, reklaamivabana ja igavesti tasuta</string>
+    <string name="support_sheet_title">Toeta Sounderit</string>
+    <string name="support_sheet_body">Aitäh, et kasutad Sounderit! Kui sulle meeldib kuulata muusikat privaatselt, reklaamideta ja igavesti tasuta, kaalu arenduse toetamist.</string>
+    <string name="support_hero_title">Aitäh, et kasutad Sounderit</string>
+    <string name="support_hero_body">Kui armastad kuulata muusikat privaatselt, tasuta ja igavesti, toeta Sounderi arendust, et see püsiks kaua elus ja tasuta.</string>
+    <string name="support_kofi_btn">Osta mulle kohv</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">Mitte praegu</string>
+    <string name="desc_dismiss_support_banner">Peida toetusriba</string>
+    <string name="fmt_support_milestone_hours">Oled sel kuul Sounderis kuulanud %1$d tundi muusikat</string>
+    <string name="fmt_support_milestone_downloads">Oled sel kuul Sounderis alla laadinud %1$d lugu</string>
+    <string name="support_milestone_body">Kui see platvorm sulle meeldib, kaalu selle arenduse toetamist, et hoida rakendus privaatsena ja tasuta.</string>
+    <string name="btn_back_to_top">Tagasi üles</string>
 </resources>

@@ -443,7 +443,7 @@
     <string name="header_more_by">%1$s ਦੁਆਰਾ ਹੋਰ</string>
     <string name="lyrics_offline">ਬੋਲ ਲੋਡ ਕਰਨ ਲਈ ਇੰਟਰਨੈੱਟ ਨਾਲ ਜੁੜੋ</string>
     <string name="lyrics_autoscroll">ਆਟੋ-ਸਕ੍ਰੌਲ</string>
-    <string name="lbl_donate_kofi">Ko-fi \'ਤੇ ਸਮਰਥਨ ਕਰੋ</string>
+    <string name="lbl_donate_kofi">ਮੈਨੂੰ ਇੱਕ ਕੌਫੀ ਪਿਲਾਓ</string>
     <string name="lbl_donate_paypal">PayPal ਰਾਹੀਂ ਦਾਨ ਕਰੋ</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -560,4 +560,20 @@
     <string name="msg_artist_photo_updated">ਕਲਾਕਾਰ ਦੀ ਫੋਟੋ ਅੱਪਡੇਟ ਹੋ ਗਈ</string>
     <string name="msg_artist_photo_reset">ਕਲਾਕਾਰ ਦੀ ਫੋਟੋ ਰੀਸੈੱਟ ਹੋ ਗਈ</string>
     <string name="err_artist_photo_save_failed">ਕਲਾਕਾਰ ਦੀ ਫੋਟੋ ਸੁਰੱਖਿਅਤ ਨਹੀਂ ਕੀਤੀ ਜਾ ਸਕੀ</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">Sounder ਦਾ ਸਮਰਥਨ ਕਰੋ</string>
+    <string name="set_support_project_desc">Sounder ਨੂੰ ਨਿੱਜੀ, ਇਸ਼ਤਿਹਾਰ-ਰਹਿਤ ਅਤੇ ਹਮੇਸ਼ਾ ਲਈ ਮੁਫ਼ਤ ਰੱਖਣ ਵਿੱਚ ਮਦਦ ਕਰੋ</string>
+    <string name="support_sheet_title">Sounder ਦਾ ਸਮਰਥਨ ਕਰੋ</string>
+    <string name="support_sheet_body">Sounder ਵਰਤਣ ਲਈ ਧੰਨਵਾਦ! ਜੇਕਰ ਤੁਹਾਨੂੰ ਨਿੱਜੀ ਤੌਰ ਤੇ, ਬਿਨਾਂ ਇਸ਼ਤਿਹਾਰਾਂ ਅਤੇ ਹਮੇਸ਼ਾ ਲਈ ਮੁਫ਼ਤ ਸੰਗੀਤ ਸੁਣਨਾ ਪਸੰਦ ਹੈ, ਤਾਂ ਵਿਕਾਸ ਦਾ ਸਮਰਥਨ ਕਰੋ।</string>
+    <string name="support_hero_title">Sounder ਵਰਤਣ ਲਈ ਧੰਨਵਾਦ</string>
+    <string name="support_hero_body">ਜੇਕਰ ਤੁਸੀਂ ਨਿੱਜੀ, ਮੁਫ਼ਤ ਅਤੇ ਹਮੇਸ਼ਾ ਲਈ ਸੰਗੀਤ ਸੁਣਨਾ ਪਸੰਦ ਕਰਦੇ ਹੋ, ਤਾਂ Sounder ਨੂੰ ਲੰਬੇ ਸਮੇਂ ਤੱਕ ਮੁਫ਼ਤ ਰੱਖਣ ਲਈ ਇਸਦੇ ਵਿਕਾਸ ਦਾ ਸਮਰਥਨ ਕਰੋ।</string>
+    <string name="support_kofi_btn">ਮੈਨੂੰ ਇੱਕ ਕੌਫੀ ਪਿਲਾਓ</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">ਹੁਣ ਨਹੀਂ</string>
+    <string name="desc_dismiss_support_banner">ਸਮਰਥਨ ਬੈਨਰ ਲੁਕਾਓ</string>
+    <string name="fmt_support_milestone_hours">ਤੁਸੀਂ ਇਸ ਮਹੀਨੇ Sounder ਤੇ %1$d ਘੰਟੇ ਸੰਗੀਤ ਸੁਣਿਆ ਹੈ</string>
+    <string name="fmt_support_milestone_downloads">ਤੁਸੀਂ ਇਸ ਮਹੀਨੇ Sounder ਤੇ %1$d ਗਾਣੇ ਡਾਊਨਲੋਡ ਕੀਤੇ ਹਨ</string>
+    <string name="support_milestone_body">ਜੇਕਰ ਤੁਹਾਨੂੰ ਇਹ ਪਲੇਟਫਾਰਮ ਪਸੰਦ ਹੈ, ਤਾਂ ਇਸ ਐਪ ਨੂੰ ਨਿੱਜੀ ਅਤੇ ਮੁਫ਼ਤ ਰੱਖਣ ਲਈ ਇਸਦੇ ਵਿਕਾਸ ਦਾ ਸਮਰਥਨ ਕਰੋ।</string>
+    <string name="btn_back_to_top">ਉੱਪਰ ਜਾਓ</string>
 </resources>

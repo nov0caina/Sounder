@@ -487,7 +487,7 @@
     <string name="header_more_by">المزيد من %1$s</string>
     <string name="lyrics_offline">اتصل بالإنترنت لتحميل كلمات الأغاني</string>
     <string name="lyrics_autoscroll">التمرير التلقائي</string>
-    <string name="lbl_donate_kofi">دعم على Ko-fi</string>
+    <string name="lbl_donate_kofi">اشترِ لي قهوة</string>
     <string name="lbl_donate_paypal">التبرع عبر PayPal</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -604,4 +604,20 @@
     <string name="msg_artist_photo_updated">تم تحديث صورة الفنان</string>
     <string name="msg_artist_photo_reset">تمت إعادة تعيين صورة الفنان</string>
     <string name="err_artist_photo_save_failed">تعذر حفظ صورة الفنان</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">ادعم Sounder</string>
+    <string name="set_support_project_desc">ساعد في إبقاء Sounder خاصاً، بدون إعلانات، ومجانياً للأبد</string>
+    <string name="support_sheet_title">ادعم Sounder</string>
+    <string name="support_sheet_body">شكراً لاستخدامك Sounder! إذا كنت تستمتع بالاستماع إلى الموسيقى بخصوصية وبدون إعلانات ومجاناً للأبد، فكر في دعم التطوير لإبقاء التطبيق حياً.</string>
+    <string name="support_hero_title">شكراً لاستخدامك Sounder</string>
+    <string name="support_hero_body">إذا كنت تحب الاستماع إلى الموسيقى بخصوصية ومجاناً للأبد، فكر في دعم تطوير Sounder لإبقائه حياً ومجانياً لفترة طويلة.</string>
+    <string name="support_kofi_btn">اشترِ لي قهوة</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">ليس الآن</string>
+    <string name="desc_dismiss_support_banner">إخفاء شعار الدعم</string>
+    <string name="fmt_support_milestone_hours">لقد استمعت إلى %1$d ساعة من الموسيقى هذا الشهر على Sounder</string>
+    <string name="fmt_support_milestone_downloads">لقد قمت بتنزيل %1$d أغنية هذا الشهر على Sounder</string>
+    <string name="support_milestone_body">إذا أعجبتك المنصة، فكر في دعم تطويرها لإبقاء هذا التطبيق خاصاً ومجانياً.</string>
+    <string name="btn_back_to_top">العودة للأعلى</string>
 </resources>

@@ -479,7 +479,7 @@
     <string name="header_more_by">Ещё от %1$s</string>
     <string name="lyrics_offline">Подключитесь к интернету для загрузки текста песни</string>
     <string name="lyrics_autoscroll">Автопрокрутка</string>
-    <string name="lbl_donate_kofi">Поддержать на Ko-fi</string>
+    <string name="lbl_donate_kofi">Угостить кофе</string>
     <string name="lbl_donate_paypal">Пожертвовать через PayPal</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -596,4 +596,20 @@
     <string name="msg_artist_photo_updated">Фото исполнителя обновлено</string>
     <string name="msg_artist_photo_reset">Фото исполнителя сброшено</string>
     <string name="err_artist_photo_save_failed">Не удалось сохранить фото исполнителя</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">Поддержать Sounder</string>
+    <string name="set_support_project_desc">Помогите сохранить Sounder приватным, без рекламы и бесплатным навсегда</string>
+    <string name="support_sheet_title">Поддержать Sounder</string>
+    <string name="support_sheet_body">Спасибо, что пользуетесь Sounder! Если вам нравится слушать музыку приватно, без рекламы и бесплатно навсегда, поддержите разработку проекта.</string>
+    <string name="support_hero_title">Спасибо, что пользуетесь Sounder</string>
+    <string name="support_hero_body">Если вам нравится слушать музыку приватно, бесплатно и навсегда, поддержите разработку Sounder, чтобы проект оставался живым и бесплатным надолго.</string>
+    <string name="support_kofi_btn">Угостить кофе</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">Не сейчас</string>
+    <string name="desc_dismiss_support_banner">Скрыть баннер поддержки</string>
+    <string name="fmt_support_milestone_hours">Вы слушали музыку %1$d ч в этом месяце в Sounder</string>
+    <string name="fmt_support_milestone_downloads">Вы скачали %1$d треков в этом месяце в Sounder</string>
+    <string name="support_milestone_body">Если вам нравится платформа, поддержите её разработку, чтобы приложение оставалось приватным и бесплатным.</string>
+    <string name="btn_back_to_top">Наверх</string>
 </resources>

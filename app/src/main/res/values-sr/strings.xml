@@ -173,7 +173,7 @@
     <string name="header_more_by">Још од %1$s</string>
     <string name="lyrics_offline">Povežite se s internetom za učitavanje teksta pesme</string>
     <string name="lyrics_autoscroll">Аутоматско померање</string>
-    <string name="lbl_donate_kofi">Подржите на Ko-fi</string>
+    <string name="lbl_donate_kofi">Купи ми кафу</string>
     <string name="lbl_donate_paypal">Донирајте путем PayPal-а</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -307,4 +307,21 @@
     <string name="msg_artist_photo_updated">Слика извођача је ажурирана</string>
     <string name="msg_artist_photo_reset">Слика извођача је ресетована</string>
     <string name="err_artist_photo_save_failed">Чување слике извођача није успело</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">Подржи Sounder</string>
+    <string name="set_support_project_desc">Помозите да Sounder остане приватан, без огласа и заувек бесплатан</string>
+    <string name="support_sheet_title">Подржи Sounder</string>
+    <string name="support_sheet_body">Хвала што користите Sounder! Ако волите да слушате музику приватно, без огласа и заувек бесплатно, размислите о подршци развоју.</string>
+    <string name="support_hero_title">Хвала што користите Sounder</string>
+    <string name="support_hero_body">Ако волите да слушате музику приватно, бесплатно и заувек, размислите о подршци развоју Sounder-а како би остао жив и бесплатан.</string>
+    <string name="support_kofi_btn">Купи ми кафу</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">Не сада</string>
+    <string name="desc_dismiss_support_banner">Сакриј банер подршке</string>
+    <string name="fmt_support_milestone_hours">Овог месеца сте слушали %1$d сати музике на Sounder-у</string>
+    <string name="fmt_support_milestone_downloads">Овог месеца сте преузели %1$d песама на Sounder-у</string>
+    <string name="support_milestone_body">Ако вам се платформа свиђа, размислите о подршци њеног развоја да би ова апликација остала приватна и бесплатна.</string>
+    <string name="btn_back_to_top">На врх</string>
+    <string name="desc_clear_search">Обриши упит за претрагу</string>
 </resources>

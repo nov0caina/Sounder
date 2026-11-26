@@ -254,7 +254,7 @@
     <string name="header_more_by">Mere af %1$s</string>
     <string name="lyrics_offline">Opret forbindelse til internettet for at indlæse sangtekster</string>
     <string name="lyrics_autoscroll">Autorul</string>
-    <string name="lbl_donate_kofi">Støt på Ko-fi</string>
+    <string name="lbl_donate_kofi">Giv mig en kop kaffe</string>
     <string name="lbl_donate_paypal">Donér med PayPal</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -379,4 +379,21 @@
     <string name="msg_artist_photo_updated">Kunstnerbillede opdateret</string>
     <string name="msg_artist_photo_reset">Kunstnerbillede nulstillet</string>
     <string name="err_artist_photo_save_failed">Kunne ikke gemme kunstnerbillede</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">Støt Sounder</string>
+    <string name="set_support_project_desc">Hjælp med at holde Sounder privat, reklamefri og gratis for altid</string>
+    <string name="support_sheet_title">Støt Sounder</string>
+    <string name="support_sheet_body">Tak fordi du bruger Sounder! Hvis du kan lide at lytte til musik privat, uden reklamer og gratis for altid, så overvej at støtte udviklingen.</string>
+    <string name="support_hero_title">Tak fordi du bruger Sounder</string>
+    <string name="support_hero_body">Hvis du elsker at lytte til musik privat, gratis og for altid, så overvej at støtte udviklingen af Sounder for at holde den i live og gratis længe.</string>
+    <string name="support_kofi_btn">Giv mig en kop kaffe</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">Ikke nu</string>
+    <string name="desc_dismiss_support_banner">Skjul støttebanner</string>
+    <string name="fmt_support_milestone_hours">Du har lyttet til %1$d timers musik denne måned i Sounder</string>
+    <string name="fmt_support_milestone_downloads">Du har downloadet %1$d sange denne måned i Sounder</string>
+    <string name="support_milestone_body">Hvis du kan lide platformen, så overvej at støtte dens udvikling for at holde denne app privat og gratis.</string>
+    <string name="btn_back_to_top">Tilbage til toppen</string>
+    <string name="desc_clear_search">Ryd søgeforespørgsel</string>
 </resources>

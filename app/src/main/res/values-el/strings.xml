@@ -272,7 +272,7 @@
     <string name="header_more_by">Περισσότερα από %1$s</string>
     <string name="lyrics_offline">Συνδεθείτε στο διαδίκτυο για να φορτώσετε τους στίχους</string>
     <string name="lyrics_autoscroll">Αυτόματη κύλιση</string>
-    <string name="lbl_donate_kofi">Υποστήριξη στο Ko-fi</string>
+    <string name="lbl_donate_kofi">Κέρασέ με έναν καφέ</string>
     <string name="lbl_donate_paypal">Δωρεά μέσω PayPal</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -398,4 +398,21 @@
     <string name="msg_artist_photo_updated">Η φωτογραφία καλλιτέχνη ενημερώθηκε</string>
     <string name="msg_artist_photo_reset">Η φωτογραφία καλλιτέχνη επαναφέρθηκε</string>
     <string name="err_artist_photo_save_failed">Αποτυχία αποθήκευσης φωτογραφίας καλλιτέχνη</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">Υποστήριξη του Sounder</string>
+    <string name="set_support_project_desc">Βοηθήστε να παραμείνει το Sounder ιδιωτικό, χωρίς διαφημίσεις και δωρεάν για πάντα</string>
+    <string name="support_sheet_title">Υποστήριξη του Sounder</string>
+    <string name="support_sheet_body">Ευχαριστούμε που χρησιμοποιείτε το Sounder! Αν απολαμβάνετε να ακούτε μουσική ιδιωτικά, χωρίς διαφημίσεις και δωρεάν για πάντα, σκεφτείτε να στηρίξετε την ανάπτυξή του.</string>
+    <string name="support_hero_title">Ευχαριστούμε που χρησιμοποιείτε το Sounder</string>
+    <string name="support_hero_body">Αν αγαπάτε να ακούτε μουσική ιδιωτικά, δωρεάν και για πάντα, σκεφτείτε να υποστηρίξετε την ανάπτυξη του Sounder ώστε να παραμείνει ζωντανό και δωρεάν.</string>
+    <string name="support_kofi_btn">Κέρασέ με έναν καφέ</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">Όχι τώρα</string>
+    <string name="desc_dismiss_support_banner">Απόκρυψη banner υποστήριξης</string>
+    <string name="fmt_support_milestone_hours">Ακούσατε %1$d ώρες μουσικής αυτόν τον μήνα στο Sounder</string>
+    <string name="fmt_support_milestone_downloads">Κατεβάσατε %1$d τραγούδια αυτόν τον μήνα στο Sounder</string>
+    <string name="support_milestone_body">Αν σας αρέσει η πλατφόρμα, σκεφτείτε να στηρίξετε την ανάπτυξή της για να παραμείνει αυτή η εφαρμογή ιδιωτική και δωρεάν.</string>
+    <string name="btn_back_to_top">Επιστροφή στην κορυφή</string>
+    <string name="desc_clear_search">Εκκαθάριση ερωτήματος αναζήτησης</string>
 </resources>

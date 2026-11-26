@@ -155,7 +155,7 @@
     <string name="header_more_by">%1$s ରୁ ଅଧିକ</string>
     <string name="lyrics_offline">Connect to the internet to load lyrics</string>
     <string name="lyrics_autoscroll">ଅଟୋ-ସ୍କ୍ରୋଲ୍</string>
-    <string name="lbl_donate_kofi">Ko-fi ରେ ସମର୍ଥନ କରନ୍ତୁ</string>
+    <string name="lbl_donate_kofi">ମୋ ପାଇଁ କଫି ଟିଏ କିଣନ୍ତୁ</string>
     <string name="lbl_donate_paypal">PayPal ସହିତ ଦାନ କରନ୍ତୁ</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -291,4 +291,21 @@
     <string name="msg_artist_photo_updated">କଳାକାରଙ୍କ ଫଟୋ ଅପଡେଟ୍ ହୋଇଛି</string>
     <string name="msg_artist_photo_reset">କଳାକାରଙ୍କ ଫଟୋ ରିସେଟ୍ ହୋଇଛି</string>
     <string name="err_artist_photo_save_failed">କଳାକାରଙ୍କ ଫଟୋ ସେଭ୍ ହୋଇପାରିଲା ନାହିଁ</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">Sounder କୁ ସମର୍ଥନ କରନ୍ତୁ</string>
+    <string name="set_support_project_desc">Sounder କୁ ବ୍ୟକ୍ତିଗତ, ବିଜ୍ଞାପନ-ମୁକ୍ତ ଏବଂ ସବୁଦିନ ପାଇଁ ମାଗଣା ରଖିବାରେ ସାହାଯ୍ୟ କରନ୍ତୁ</string>
+    <string name="support_sheet_title">Sounder କୁ ସମର୍ଥନ କରନ୍ତୁ</string>
+    <string name="support_sheet_body">Sounder ବ୍ୟବହାର କରିଥିବାରୁ ଧନ୍ୟବାଦ! ଯଦି ଆପଣ ବ୍ୟକ୍ତିଗତ ଭାବେ, ବିନା ବିଜ୍ଞାପନରେ ଏବଂ ସବୁଦିନ ପାଇଁ ମାଗଣା ସଙ୍ଗୀତ ଶୁଣିବାକୁ ଭଲ ପାଆନ୍ତି, ତେବେ ବିକାଶକୁ ସମର୍ଥନ କରନ୍ତୁ।</string>
+    <string name="support_hero_title">Sounder ବ୍ୟବହାର କରିଥିବାରୁ ଧନ୍ୟବାଦ</string>
+    <string name="support_hero_body">ଯଦି ଆପଣ ବ୍ୟକ୍ତିଗତ, ମାଗଣା ଏବଂ ସବୁଦିନ ପାଇଁ ସଙ୍ଗୀତ ଶୁଣିବାକୁ ଭଲ ପାଆନ୍ତି, ତେବେ Sounder କୁ ଦୀର୍ଘ ସମୟ ଯାଏଁ ମାଗଣା ରଖିବାକୁ ସମର୍ଥନ କରନ୍ତୁ।</string>
+    <string name="support_kofi_btn">ମୋ ପାଇଁ କଫି ଟିଏ କିଣନ୍ତୁ</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">ଏବେ ନୁହେଁ</string>
+    <string name="desc_dismiss_support_banner">ସମର୍ଥନ ବ୍ୟାନର ଲୁଚାନ୍ତୁ</string>
+    <string name="fmt_support_milestone_hours">ଆପଣ ଏହି ମାସରେ Sounder ରେ %1$d ଘଣ୍ଟା ସଙ୍ଗୀତ ଶୁଣିଛନ୍ତି</string>
+    <string name="fmt_support_milestone_downloads">ଆପଣ ଏହି ମାସରେ Sounder ରେ %1$d ଟି ଗୀତ ଡାଉନଲୋଡ୍ କରିଛନ୍ତି</string>
+    <string name="support_milestone_body">ଯଦି ଆପଣଙ୍କୁ ଏହି ପ୍ଲାଟଫର୍ମ ପସନ୍ଦ ଆସେ, ତେବେ ଏହି ଆପ୍ କୁ ବ୍ୟକ୍ତିଗତ ଏବଂ ମାଗଣା ରଖିବା ପାଇଁ ଏହାର ବିକାଶକୁ ସମର୍ଥନ କରନ୍ତୁ।</string>
+    <string name="btn_back_to_top">ଉପରକୁ ଫେରନ୍ତୁ</string>
+    <string name="desc_clear_search">ସନ୍ଧାନ ପ୍ରଶ୍ନ ସଫା କରନ୍ତୁ</string>
 </resources>

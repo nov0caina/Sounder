@@ -467,7 +467,7 @@
     <string name="header_more_by">بیشتر از %1$s</string>
     <string name="lyrics_offline">برای بارگیری متن آهنگ به اینترنت متصل شوید</string>
     <string name="lyrics_autoscroll">پیمایش خودکار</string>
-    <string name="lbl_donate_kofi">حمایت در Ko-fi</string>
+    <string name="lbl_donate_kofi">برایم یک قهوه بخر</string>
     <string name="lbl_donate_paypal">کمک مالی از طریق PayPal</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -584,4 +584,20 @@
     <string name="msg_artist_photo_updated">تصویر هنرمند به‌روزرسانی شد</string>
     <string name="msg_artist_photo_reset">تصویر هنرمند بازنشانی شد</string>
     <string name="err_artist_photo_save_failed">ذخیره تصویر هنرمند انجام نشد</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">حمایت از Sounder</string>
+    <string name="set_support_project_desc">به خصوصی، بدون تبلیغ و رایگان ماندن همیشگی Sounder کمک کنید</string>
+    <string name="support_sheet_title">حمایت از Sounder</string>
+    <string name="support_sheet_body">از اینکه از Sounder استفاده می‌کنید سپاسگزاریم! اگر از شنیدن موسیقی به‌صورت خصوصی، بدون تبلیغ و رایگان همیشگی لذت می‌برید، از توسعه آن حمایت کنید.</string>
+    <string name="support_hero_title">از استفاده شما از Sounder سپاسگزاریم</string>
+    <string name="support_hero_body">اگر به شنیدن موسیقی خصوصی، رایگان و همیشگی علاقه دارید، از توسعه Sounder حمایت کنید تا برای مدت طولانی زنده و رایگان بماند.</string>
+    <string name="support_kofi_btn">برایم یک قهوه بخر</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">الان نه</string>
+    <string name="desc_dismiss_support_banner">پنهان کردن بنر حمایت</string>
+    <string name="fmt_support_milestone_hours">این ماه %1$d ساعت موسیقی در Sounder گوش داده‌اید</string>
+    <string name="fmt_support_milestone_downloads">این ماه %1$d آهنگ در Sounder دانلود کرده‌اید</string>
+    <string name="support_milestone_body">اگر از این پلتفرم لذت می‌برید، از توسعه آن حمایت کنید تا این برنامه خصوصی و رایگان بماند.</string>
+    <string name="btn_back_to_top">بازگشت به بالا</string>
 </resources>

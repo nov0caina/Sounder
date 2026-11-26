@@ -477,7 +477,7 @@
     <string name="header_more_by">Більше від %1$s</string>
     <string name="lyrics_offline">Підключіться до інтернету, щоб завантажити текст пісні</string>
     <string name="lyrics_autoscroll">Автопрокручування</string>
-    <string name="lbl_donate_kofi">Підтримати на Ko-fi</string>
+    <string name="lbl_donate_kofi">Пригостити кавою</string>
     <string name="lbl_donate_paypal">Пожертвувати через PayPal</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -594,4 +594,20 @@
     <string name="msg_artist_photo_updated">Фото виконавця оновлено</string>
     <string name="msg_artist_photo_reset">Фото виконавця скинуто</string>
     <string name="err_artist_photo_save_failed">Не вдалося зберегти фото виконавця</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">Підтримати Sounder</string>
+    <string name="set_support_project_desc">Допоможіть зберегти Sounder приватним, без реклами та безкоштовним назавжди</string>
+    <string name="support_sheet_title">Підтримати Sounder</string>
+    <string name="support_sheet_body">Дякуємо за використання Sounder! Якщо вам подобається слухати музику приватно, без реклами та безкоштовно назавжди, підтримайте розробку проєкту.</string>
+    <string name="support_hero_title">Дякуємо за використання Sounder</string>
+    <string name="support_hero_body">Якщо вам подобається слухати музику приватно, безкоштовно та назавжди, підтримайте розробку Sounder, щоб він залишався живим і безкоштовним надовго.</string>
+    <string name="support_kofi_btn">Пригостити кавою</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">Не зараз</string>
+    <string name="desc_dismiss_support_banner">Приховати банер підтримки</string>
+    <string name="fmt_support_milestone_hours">Ви слухали музику %1$d год цього місяця в Sounder</string>
+    <string name="fmt_support_milestone_downloads">Ви завантажили %1$d пісень цього місяця в Sounder</string>
+    <string name="support_milestone_body">Якщо вам подобається платформа, підтримайте її розробку, щоб додаток залишався приватним і безкоштовним.</string>
+    <string name="btn_back_to_top">Нагору</string>
 </resources>

@@ -445,7 +445,7 @@
     <string name="header_more_by">Več od %1$s</string>
     <string name="lyrics_offline">Povežite se z internetom za nalaganje besedila</string>
     <string name="lyrics_autoscroll">Samodejno drsenje</string>
-    <string name="lbl_donate_kofi">Podprite na Ko-fi</string>
+    <string name="lbl_donate_kofi">Kupi mi kavo</string>
     <string name="lbl_donate_paypal">Donirajte prek PayPal</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -562,4 +562,20 @@
     <string name="msg_artist_photo_updated">Slika izvajalca posodobljena</string>
     <string name="msg_artist_photo_reset">Slika izvajalca ponastavljena</string>
     <string name="err_artist_photo_save_failed">Slike izvajalca ni bilo mogoče shraniti</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">Podpri Sounder</string>
+    <string name="set_support_project_desc">Pomagaj ohraniti Sounder zaseben, brez oglasov in za vedno brezplačen</string>
+    <string name="support_sheet_title">Podpri Sounder</string>
+    <string name="support_sheet_body">Hvala, ker uporabljaš Sounder! Če rad poslušaš glasbo zasebno, brez oglasov in za vedno brezplačno, razmisli o podpori razvoju.</string>
+    <string name="support_hero_title">Hvala, ker uporabljaš Sounder</string>
+    <string name="support_hero_body">Če rad poslušaš glasbo zasebno, brezplačno in za vedno, podpri razvoj aplikacije Sounder, da ostane živa in brezplačna še dolgo.</string>
+    <string name="support_kofi_btn">Kupi mi kavo</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">Ne zdaj</string>
+    <string name="desc_dismiss_support_banner">Skrij pasico za podporo</string>
+    <string name="fmt_support_milestone_hours">Ta mesec si na Sounderju poslušal %1$d ur glasbe</string>
+    <string name="fmt_support_milestone_downloads">Ta mesec si na Sounderju prenesel %1$d skladb</string>
+    <string name="support_milestone_body">Če ti je platforma všeč, razmisli o podpori njenemu razvoju, da ostane aplikacija zasebna in brezplačna.</string>
+    <string name="btn_back_to_top">Na vrh</string>
 </resources>

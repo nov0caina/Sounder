@@ -150,7 +150,7 @@
     <string name="header_more_by">Thêm từ %1$s</string>
     <string name="lyrics_offline">Kết nối internet để tải lời bài hát</string>
     <string name="lyrics_autoscroll">Tự động cuộn</string>
-    <string name="lbl_donate_kofi">Ủng hộ trên Ko-fi</string>
+    <string name="lbl_donate_kofi">Mua cho tôi một ly cà phê</string>
     <string name="lbl_donate_paypal">Quyên góp qua PayPal</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -286,4 +286,21 @@
     <string name="msg_artist_photo_updated">Đã cập nhật ảnh nghệ sĩ</string>
     <string name="msg_artist_photo_reset">Đã đặt lại ảnh nghệ sĩ</string>
     <string name="err_artist_photo_save_failed">Không thể lưu ảnh nghệ sĩ</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">Ủng hộ Sounder</string>
+    <string name="set_support_project_desc">Giúp giữ cho Sounder riêng tư, không quảng cáo và miễn phí mãi mãi</string>
+    <string name="support_sheet_title">Ủng hộ Sounder</string>
+    <string name="support_sheet_body">Cảm ơn bạn đã sử dụng Sounder! Nếu bạn thích nghe nhạc riêng tư, không quảng cáo và miễn phí mãi mãi, hãy cân nhắc ủng hộ quá trình phát triển ứng dụng.</string>
+    <string name="support_hero_title">Cảm ơn bạn đã sử dụng Sounder</string>
+    <string name="support_hero_body">Nếu bạn thích nghe nhạc riêng tư, miễn phí và mãi mãi, hãy cân nhắc ủng hộ phát triển Sounder để duy trì ứng dụng miễn phí dài lâu.</string>
+    <string name="support_kofi_btn">Mua cho tôi một ly cà phê</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">Để sau</string>
+    <string name="desc_dismiss_support_banner">Ẩn biểu ngữ ủng hộ</string>
+    <string name="fmt_support_milestone_hours">Bạn đã nghe %1$d giờ nhạc trong tháng này trên Sounder</string>
+    <string name="fmt_support_milestone_downloads">Bạn đã tải xuống %1$d bài hát trong tháng này trên Sounder</string>
+    <string name="support_milestone_body">Nếu bạn yêu thích nền tảng này, hãy cân nhắc ủng hộ phát triển để giữ ứng dụng này riêng tư và miễn phí.</string>
+    <string name="btn_back_to_top">Lên đầu trang</string>
+    <string name="desc_clear_search">Xóa truy vấn tìm kiếm</string>
 </resources>

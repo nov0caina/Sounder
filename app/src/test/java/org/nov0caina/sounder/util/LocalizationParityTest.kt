@@ -242,6 +242,22 @@ class LocalizationParityTest {
             "msg_artist_photo_updated",
             "msg_artist_photo_reset",
             "err_artist_photo_save_failed",
+            "lbl_donate_kofi",
+            "set_support_project",
+            "set_support_project_desc",
+            "support_sheet_title",
+            "support_sheet_body",
+            "support_hero_title",
+            "support_hero_body",
+            "support_kofi_btn",
+            "support_paypal_btn",
+            "support_not_now",
+            "desc_dismiss_support_banner",
+            "fmt_support_milestone_hours",
+            "fmt_support_milestone_downloads",
+            "support_milestone_body",
+            "btn_back_to_top",
+            "desc_clear_search",
         )
 
         val removedLegacyKeys = listOf(

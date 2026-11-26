@@ -479,7 +479,7 @@ VAROVÁNÍ: při ovládání této služby buďte opatrní, pokud ji zavřete a 
     <string name="header_more_by">Další od %1$s</string>
     <string name="lyrics_offline">Pro načtení textu skladby se připojte k internetu</string>
     <string name="lyrics_autoscroll">Automatické posouvání</string>
-    <string name="lbl_donate_kofi">Podpořit na Ko-fi</string>
+    <string name="lbl_donate_kofi">Kup mi kávu</string>
     <string name="lbl_donate_paypal">Přispět přes PayPal</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -596,4 +596,20 @@ VAROVÁNÍ: při ovládání této služby buďte opatrní, pokud ji zavřete a 
     <string name="msg_artist_photo_updated">Fotka interpreta aktualizována</string>
     <string name="msg_artist_photo_reset">Fotka interpreta obnovena</string>
     <string name="err_artist_photo_save_failed">Nepodařilo se uložit fotku interpreta</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">Podpořit Sounder</string>
+    <string name="set_support_project_desc">Pomozte udržet Sounder soukromý, bez reklam a navždy zdarma</string>
+    <string name="support_sheet_title">Podpořit Sounder</string>
+    <string name="support_sheet_body">Děkujeme, že používáte Sounder! Pokud rádi posloucháte hudbu v soukromí, bez reklam a navždy zdarma, zvažte podporu jeho vývoje.</string>
+    <string name="support_hero_title">Děkujeme, že používáte Sounder</string>
+    <string name="support_hero_body">Pokud rádi posloucháte hudbu v soukromí, zdarma a navždy, zvažte podporu vývoje Sounderu, aby zůstal dlouho živý a bezplatný.</string>
+    <string name="support_kofi_btn">Kup mi kávu</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">Teď ne</string>
+    <string name="desc_dismiss_support_banner">Skrýt banner podpory</string>
+    <string name="fmt_support_milestone_hours">Tento měsíc jste na Sounderu poslouchali hudbu %1$d hodin</string>
+    <string name="fmt_support_milestone_downloads">Tento měsíc jste na Sounderu stáhli %1$d skladeb</string>
+    <string name="support_milestone_body">Pokud se vám platforma líbí, zvažte podporu jejího vývoje, aby aplikace zůstala soukromá a zdarma.</string>
+    <string name="btn_back_to_top">Nahoru</string>
 </resources>

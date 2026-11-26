@@ -467,7 +467,7 @@
     <string name="header_more_by">ເພີ່ມເຕີມຈາກ %1$s</string>
     <string name="lyrics_offline">Connect to the internet to load lyrics</string>
     <string name="lyrics_autoscroll">ເລື່ອນອັດຕະໂນມັດ</string>
-    <string name="lbl_donate_kofi">ສະໜັບສະໜູນໃນ Ko-fi</string>
+    <string name="lbl_donate_kofi">ຊື້ກາເຟໃຫ້ຂ້ອຍຈອກໜຶ່ງ</string>
     <string name="lbl_donate_paypal">ບໍລິຈາກດ້ວຍ PayPal</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -584,4 +584,20 @@
     <string name="msg_artist_photo_updated">ອັບເດດຮູບສິລະປິນແລ້ວ</string>
     <string name="msg_artist_photo_reset">ຣີເຊັດຮູບສິລະປິນແລ້ວ</string>
     <string name="err_artist_photo_save_failed">ບໍ່ສາມາດບັນທຶກຮູບສິລະປິນໄດ້</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">ສະໜັບສະໜູນ Sounder</string>
+    <string name="set_support_project_desc">ຊ່ວຍຮັກສາ Sounder ໃຫ້ເປັນສ່ວນຕົວ, ບໍ່ມີໂຄສະນາ ແລະ ຟຣີຕະຫຼອດໄປ</string>
+    <string name="support_sheet_title">ສະໜັບສະໜູນ Sounder</string>
+    <string name="support_sheet_body">ຂອບໃຈທີ່ໃຊ້ Sounder! ຖ້າທ່ານມັກຟັງເພງແບບສ່ວນຕົວ, ບໍ່ມີໂຄສະນາ ແລະ ຟຣີຕະຫຼອດໄປ, ກະລຸນາພິຈາລະນາສະໜັບສະໜູນການພັດທະນາ.</string>
+    <string name="support_hero_title">ຂອບໃຈທີ່ໃຊ້ Sounder</string>
+    <string name="support_hero_body">ຖ້າທ່ານມັກຟັງເພງແບບສ່ວນຕົວ, ຟຣີ ແລະ ຕະຫຼອດໄປ, ກະລຸນາສະໜັບສະໜູນການພັດທະນາ Sounder ເພື່ອໃຫ້ມັນຢູ່ລອດ ແລະ ຟຣີຕໍ່ໄປ.</string>
+    <string name="support_kofi_btn">ຊື້ກາເຟໃຫ້ຂ້ອຍຈອກໜຶ່ງ</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">ບໍ່ແມ່ນຕອນນີ້</string>
+    <string name="desc_dismiss_support_banner">ເຊື່ອງປ້າຍສະໜັບສະໜູນ</string>
+    <string name="fmt_support_milestone_hours">ທ່ານໄດ້ຟັງເພງ %1$d ຊົ່ວໂມງໃນເດືອນນີ້ໃນ Sounder</string>
+    <string name="fmt_support_milestone_downloads">ທ່ານໄດ້ດາວໂຫຼດ %1$d ເພງໃນເດືອນນີ້ໃນ Sounder</string>
+    <string name="support_milestone_body">ຖ້າທ່ານມັກແພລດຟອມນີ້, ກະລຸນາສະໜັບສະໜູນການພັດທະນາເພື່ອຮັກສາແອັບນີ້ໃຫ້ເປັນສ່ວນຕົວ ແລະ ຟຣີ.</string>
+    <string name="btn_back_to_top">ກັບຄືນໄປເທິງສຸດ</string>
 </resources>

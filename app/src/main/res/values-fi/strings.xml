@@ -471,7 +471,7 @@ Varoitus: Ole varovainen tämän palvelun hallinnassa. Jos suljet sen ja yrität
     <string name="header_more_by">Lisää artistilta %1$s</string>
     <string name="lyrics_offline">Yhdistä internetiin ladataksesi sanoitukset</string>
     <string name="lyrics_autoscroll">Automaattinen vieritys</string>
-    <string name="lbl_donate_kofi">Tue Ko-fissa</string>
+    <string name="lbl_donate_kofi">Tarjoa minulle kahvi</string>
     <string name="lbl_donate_paypal">Lahjoita PayPalilla</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -588,4 +588,20 @@ Varoitus: Ole varovainen tämän palvelun hallinnassa. Jos suljet sen ja yrität
     <string name="msg_artist_photo_updated">Artistin kuva päivitetty</string>
     <string name="msg_artist_photo_reset">Artistin kuva palautettu</string>
     <string name="err_artist_photo_save_failed">Artistin kuvan tallennus epäonnistui</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">Tue Sounderia</string>
+    <string name="set_support_project_desc">Auta pitämään Sounder yksityisenä, mainoksettomana ja aina ilmaisena</string>
+    <string name="support_sheet_title">Tue Sounderia</string>
+    <string name="support_sheet_body">Kiitos, että käytät Sounderia! Jos nautit musiikin kuuntelusta yksityisesti, ilman mainoksia ja ikuisesti ilmaiseksi, harkitse kehityksen tukemista.</string>
+    <string name="support_hero_title">Kiitos, että käytät Sounderia</string>
+    <string name="support_hero_body">Jos rakastat musiikin kuuntelua yksityisesti, ilmaiseksi ja aina, harkitse Sounderin kehityksen tukemista pitääksesi sen elossa ja ilmaisena pitkään.</string>
+    <string name="support_kofi_btn">Tarjoa minulle kahvi</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">Ei nyt</string>
+    <string name="desc_dismiss_support_banner">Piilota tukibanneri</string>
+    <string name="fmt_support_milestone_hours">Olet kuunnellut %1$d tuntia musiikkia tässä kuussa Sounderilla</string>
+    <string name="fmt_support_milestone_downloads">Olet ladannut %1$d kappaletta tässä kuussa Sounderilla</string>
+    <string name="support_milestone_body">Jos pidät alustasta, harkitse sen kehityksen tukemista pitääksesi tämän sovelluksen yksityisenä ja ilmaisena.</string>
+    <string name="btn_back_to_top">Takaisin ylös</string>
 </resources>

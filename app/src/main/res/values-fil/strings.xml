@@ -243,7 +243,7 @@
     <string name="header_more_by">Higit pa mula sa %1$s</string>
     <string name="lyrics_offline">Kumonekta sa internet para mag-load ng lyrics</string>
     <string name="lyrics_autoscroll">Auto-scroll</string>
-    <string name="lbl_donate_kofi">Suportahan sa Ko-fi</string>
+    <string name="lbl_donate_kofi">Bilhan mo ako ng kape</string>
     <string name="lbl_donate_paypal">Mag-donate gamit ang PayPal</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -370,4 +370,21 @@
     <string name="msg_artist_photo_updated">Na-update ang larawan ng artist</string>
     <string name="msg_artist_photo_reset">Na-reset ang larawan ng artist</string>
     <string name="err_artist_photo_save_failed">Hindi ma-save ang larawan ng artist</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">Suportahan ang Sounder</string>
+    <string name="set_support_project_desc">Tumulong na panatilihing pribado, walang ad, at libre habambuhay ang Sounder</string>
+    <string name="support_sheet_title">Suportahan ang Sounder</string>
+    <string name="support_sheet_body">Maraming salamat sa paggamit ng Sounder! Kung gusto mong makinig ng musika nang pribado, walang ad, at libre habambuhay, suportahan ang pag-develop nito.</string>
+    <string name="support_hero_title">Salamat sa paggamit ng Sounder</string>
+    <string name="support_hero_body">Kung gusto mong makinig ng musika nang pribado, libre, at habambuhay, suportahan ang pag-develop ng Sounder upang manatili itong buhay at libre.</string>
+    <string name="support_kofi_btn">Bilhan mo ako ng kape</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">Hindi muna</string>
+    <string name="desc_dismiss_support_banner">Itago ang banner ng suporta</string>
+    <string name="fmt_support_milestone_hours">Nakinig ka ng %1$d oras ng musika ngayong buwan sa Sounder</string>
+    <string name="fmt_support_milestone_downloads">Nag-download ka ng %1$d kanta ngayong buwan sa Sounder</string>
+    <string name="support_milestone_body">Kung gusto mo ang platform na ito, suportahan ang pag-develop nito upang manatiling pribado at libre ang app.</string>
+    <string name="btn_back_to_top">Bumalik sa itaas</string>
+    <string name="desc_clear_search">I-clear ang query sa paghahanap</string>
 </resources>

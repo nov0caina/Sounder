@@ -467,7 +467,7 @@ AMARAN: Berhati-hati mengawal perkhidmatan ini, jika anda menutupnya dan cuba me
     <string name="header_more_by">Lagi daripada %1$s</string>
     <string name="lyrics_offline">Sambung ke internet untuk memuatkan lirik</string>
     <string name="lyrics_autoscroll">Tatal automatik</string>
-    <string name="lbl_donate_kofi">Sokong di Ko-fi</string>
+    <string name="lbl_donate_kofi">Belanja saya kopi</string>
     <string name="lbl_donate_paypal">Dermakan dengan PayPal</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -584,4 +584,20 @@ AMARAN: Berhati-hati mengawal perkhidmatan ini, jika anda menutupnya dan cuba me
     <string name="msg_artist_photo_updated">Foto artis dikemas kini</string>
     <string name="msg_artist_photo_reset">Foto artis ditetapkan semula</string>
     <string name="err_artist_photo_save_failed">Tidak dapat menyimpan foto artis</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">Sokong Sounder</string>
+    <string name="set_support_project_desc">Bantu kekalkan Sounder peribadi, bebas iklan dan percuma selamanya</string>
+    <string name="support_sheet_title">Sokong Sounder</string>
+    <string name="support_sheet_body">Terima kasih kerana menggunakan Sounder! Jika anda suka mendengar muzik secara peribadi, tanpa iklan dan percuma selamanya, pertimbangkan untuk menyokong pembangunannya.</string>
+    <string name="support_hero_title">Terima kasih kerana menggunakan Sounder</string>
+    <string name="support_hero_body">Jika anda suka mendengar muzik secara peribadi, percuma dan selamanya, pertimbangkan untuk menyokong pembangunan Sounder agar ia kekal hidup dan percuma.</string>
+    <string name="support_kofi_btn">Belanja saya kopi</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">Bukan sekarang</string>
+    <string name="desc_dismiss_support_banner">Sembunyikan sepanduk sokongan</string>
+    <string name="fmt_support_milestone_hours">Anda telah mendengar %1$d jam muzik bulan ini di Sounder</string>
+    <string name="fmt_support_milestone_downloads">Anda telah memuat turun %1$d lagu bulan ini di Sounder</string>
+    <string name="support_milestone_body">Jika anda menyukai platform ini, pertimbangkan untuk menyokong pembangunannya bagi mengekalkan aplikasi ini peribadi dan percuma.</string>
+    <string name="btn_back_to_top">Kembali ke atas</string>
 </resources>

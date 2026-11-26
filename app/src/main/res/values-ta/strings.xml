@@ -469,7 +469,7 @@
     <string name="header_more_by">%1$s இன் கூடுதல் பாடல்கள்</string>
     <string name="lyrics_offline">பாடல் வரிகளை ஏற்ற இணையத்துடன் இணைக்கவும்</string>
     <string name="lyrics_autoscroll">தானியங்கி உருளல்</string>
-    <string name="lbl_donate_kofi">Ko-fi இல் ஆதரிக்கவும்</string>
+    <string name="lbl_donate_kofi">எனக்கு ஒரு காபி வாங்கித் தாருங்கள்</string>
     <string name="lbl_donate_paypal">PayPal மூலம் நன்கொடை அளிக்கவும்</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -586,4 +586,20 @@
     <string name="msg_artist_photo_updated">கலைஞர் படம் புதுப்பிக்கப்பட்டது</string>
     <string name="msg_artist_photo_reset">கலைஞர் படம் மீட்டமைக்கப்பட்டது</string>
     <string name="err_artist_photo_save_failed">கலைஞர் படத்தைச் சேமிக்க முடியவில்லை</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">Sounder-ஐ ஆதரிக்கவும்</string>
+    <string name="set_support_project_desc">Sounder-ஐ தனிப்பட்டதாகவும் விளம்பரமில்லாததாகவும் எப்போதும் இலவசமாகவும் வைத்திருக்க உதவுங்கள்</string>
+    <string name="support_sheet_title">Sounder-ஐ ஆதரிக்கவும்</string>
+    <string name="support_sheet_body">Sounder-ஐப் பயன்படுத்துவதற்கு நன்றி! விளம்பரமின்றி, தனிப்பட்ட முறையில், எப்போதும் இலவசமாக இசையைக் கேட்க விரும்பினால் அதன் வளர்ச்சிக்கு ஆதரவளிக்கவும்.</string>
+    <string name="support_hero_title">Sounder-ஐப் பயன்படுத்துவதற்கு நன்றி</string>
+    <string name="support_hero_body">தனிப்பட்ட முறையில் எப்போதும் இலவசமாக இசையைக் கேட்க விரும்பினால், Sounder-ஐ நீண்ட காலம் இலவசமாக வைத்திருக்க அதன் வளர்ச்சிக்கு உதவுங்கள்.</string>
+    <string name="support_kofi_btn">எனக்கு ஒரு காபி வாங்கித் தாருங்கள்</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">இப்போது வேண்டாம்</string>
+    <string name="desc_dismiss_support_banner">ஆதரவு பேனரை மறை</string>
+    <string name="fmt_support_milestone_hours">இந்த மாதம் Sounder-இல் %1$d மணிநேரம் இசை கேட்டுள்ளீர்கள்</string>
+    <string name="fmt_support_milestone_downloads">இந்த மாதம் Sounder-இல் %1$d பாடல்களைப் பதிவிறக்கியுள்ளீர்கள்</string>
+    <string name="support_milestone_body">இந்த தளம் உங்களுக்குப் பிடித்திருந்தால், இந்த செயலியை தனிப்பட்டதாகவும் இலவசமாகவும் வைத்திருக்க அதன் வளர்ச்சியை ஆதரிக்கவும்.</string>
+    <string name="btn_back_to_top">மேலே செல்</string>
 </resources>

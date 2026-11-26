@@ -479,7 +479,7 @@
     <string name="header_more_by">Daugiau iš %1$s</string>
     <string name="lyrics_offline">Prisijunkite prie interneto, kad įkeltumėte žodžius</string>
     <string name="lyrics_autoscroll">Automatinis slinkimas</string>
-    <string name="lbl_donate_kofi">Paremti per Ko-fi</string>
+    <string name="lbl_donate_kofi">Nupirk man kavos</string>
     <string name="lbl_donate_paypal">Paaukoti per PayPal</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -596,4 +596,20 @@
     <string name="msg_artist_photo_updated">Atlikėjo nuotrauka atnaujinta</string>
     <string name="msg_artist_photo_reset">Atlikėjo nuotrauka atstatyta</string>
     <string name="err_artist_photo_save_failed">Nepavyko išsaugoti atlikėjo nuotraukos</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">Paremti Sounder</string>
+    <string name="set_support_project_desc">Padėkite išlaikyti Sounder privatų, be reklamų ir nemokamą visiems laikams</string>
+    <string name="support_sheet_title">Paremti Sounder</string>
+    <string name="support_sheet_body">Ačiū, kad naudojatės Sounder! Jei mėgstate klausytis muzikos privačiai, be reklamų ir nemokamai visada, apsvarstykite galimybę paremti kūrimą.</string>
+    <string name="support_hero_title">Ačiū, kad naudojatės Sounder</string>
+    <string name="support_hero_body">Jei mėgstate klausytis muzikos privačiai, nemokamai ir visada, paremkite Sounder kūrimą, kad jis išliktų gyvas ir nemokamas dar ilgai.</string>
+    <string name="support_kofi_btn">Nupirk man kavos</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">Ne dabar</string>
+    <string name="desc_dismiss_support_banner">Slėpti paramos juostą</string>
+    <string name="fmt_support_milestone_hours">Šį mėnesį Sounder klausėtės %1$d val. muzikos</string>
+    <string name="fmt_support_milestone_downloads">Šį mėnesį Sounder atsisiuntėte %1$d dainų</string>
+    <string name="support_milestone_body">Jei jums patinka ši platforma, paremkite jos kūrimą, kad programa išliktų privati ir nemokama.</string>
+    <string name="btn_back_to_top">Į viršų</string>
 </resources>

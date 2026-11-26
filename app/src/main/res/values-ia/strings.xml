@@ -354,7 +354,7 @@
     <string name="header_more_by">Plus de %1$s</string>
     <string name="lyrics_offline">Connette te a internet pro cargar le parolas</string>
     <string name="lyrics_autoscroll">Disrolamento automatic</string>
-    <string name="lbl_donate_kofi">Supportar sur Ko-fi</string>
+    <string name="lbl_donate_kofi">Compra me un caffe</string>
     <string name="lbl_donate_paypal">Donar con PayPal</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -475,4 +475,20 @@
     <string name="msg_artist_photo_updated">Photo del artista actualisate</string>
     <string name="msg_artist_photo_reset">Photo del artista reinitialisate</string>
     <string name="err_artist_photo_save_failed">Impossibile salvar le photo del artista</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">Supportar Sounder</string>
+    <string name="set_support_project_desc">Adjuta a mantener Sounder private, sin publicitate e gratuite pro sempre</string>
+    <string name="support_sheet_title">Supportar Sounder</string>
+    <string name="support_sheet_body">Multe gratias pro usar Sounder! Si tu ama ascoltar musica privatemente, sin publicitate e gratis pro sempre, considera supportar su disveloppamento.</string>
+    <string name="support_hero_title">Gratias pro usar Sounder</string>
+    <string name="support_hero_body">Si tu ama ascoltar musica privatemente, gratis e pro sempre, considera supportar le disveloppamento de Sounder pro mantener lo vive e gratuite.</string>
+    <string name="support_kofi_btn">Compra me un caffe</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">Non ora</string>
+    <string name="desc_dismiss_support_banner">Celar le banner de supporto</string>
+    <string name="fmt_support_milestone_hours">Tu ha ascoltate %1$d horas de musica iste mense in Sounder</string>
+    <string name="fmt_support_milestone_downloads">Tu ha discargate %1$d cantos iste mense in Sounder</string>
+    <string name="support_milestone_body">Si tu apprecia le platteforma, considera supportar su disveloppamento pro mantener iste app private e gratuite.</string>
+    <string name="btn_back_to_top">Retornar al culmine</string>
 </resources>

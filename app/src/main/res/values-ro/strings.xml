@@ -404,7 +404,7 @@
     <string name="header_more_by">Mai multe de la %1$s</string>
     <string name="lyrics_offline">Conectați-vă la internet pentru a încărca versurile</string>
     <string name="lyrics_autoscroll">Derulare automată</string>
-    <string name="lbl_donate_kofi">Susține pe Ko-fi</string>
+    <string name="lbl_donate_kofi">Cumpără-mi o cafea</string>
     <string name="lbl_donate_paypal">Donează prin PayPal</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -522,4 +522,21 @@
     <string name="msg_artist_photo_updated">Fotografia artistului a fost actualizată</string>
     <string name="msg_artist_photo_reset">Fotografia artistului a fost resetată</string>
     <string name="err_artist_photo_save_failed">Nu s-a putut salva fotografia artistului</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">Susține Sounder</string>
+    <string name="set_support_project_desc">Ajută la păstrarea Sounder privat, fără reclame și gratuit pentru totdeauna</string>
+    <string name="support_sheet_title">Susține Sounder</string>
+    <string name="support_sheet_body">Îți mulțumim că folosești Sounder! Dacă îți place să asculți muzică privat, fără reclame și gratuit pentru totdeauna, ia în considerare susținerea dezvoltării.</string>
+    <string name="support_hero_title">Îți mulțumim că folosești Sounder</string>
+    <string name="support_hero_body">Dacă îți place să asculți muzică privat, gratuit și pentru totdeauna, ia în considerare susținerea dezvoltării Sounder pentru a-l menține activ și gratuit mult timp.</string>
+    <string name="support_kofi_btn">Cumpără-mi o cafea</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">Nu acum</string>
+    <string name="desc_dismiss_support_banner">Ascunde bannerul de susținere</string>
+    <string name="fmt_support_milestone_hours">Ai ascultat %1$d ore de muzică luna aceasta pe Sounder</string>
+    <string name="fmt_support_milestone_downloads">Ai descărcat %1$d melodii luna aceasta pe Sounder</string>
+    <string name="support_milestone_body">Dacă îți place platforma, ia în considerare susținerea dezvoltării ei pentru a păstra această aplicație privată și gratuită.</string>
+    <string name="btn_back_to_top">Înapoi sus</string>
+    <string name="desc_clear_search">Șterge interogarea de căutare</string>
 </resources>

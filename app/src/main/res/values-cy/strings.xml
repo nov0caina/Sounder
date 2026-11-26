@@ -474,7 +474,7 @@ RHYBUDD: Byddwch yn ofalus wrth reoli\'r gwasanaeth hwn. Os ydych yn ei gau ac y
     <string name="header_more_by">Mwy gan %1$s</string>
     <string name="lyrics_offline">Cysylltwch â\'r rhyngrwyd i lwytho geiriau</string>
     <string name="lyrics_autoscroll">Sgrolio awtomatig</string>
-    <string name="lbl_donate_kofi">Cefnogi ar Ko-fi</string>
+    <string name="lbl_donate_kofi">Pryna goffi i mi</string>
     <string name="lbl_donate_paypal">Cyfrannu trwy PayPal</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -591,4 +591,20 @@ RHYBUDD: Byddwch yn ofalus wrth reoli\'r gwasanaeth hwn. Os ydych yn ei gau ac y
     <string name="msg_artist_photo_updated">Diweddarwyd llun yr artist</string>
     <string name="msg_artist_photo_reset">Ailosodwyd llun yr artist</string>
     <string name="err_artist_photo_save_failed">Methu cadw llun yr artist</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">Cefnogi Sounder</string>
+    <string name="set_support_project_desc">Helpa i gadw Sounder yn breifat, heb hysbysebion ac am ddim am byth</string>
+    <string name="support_sheet_title">Cefnogi Sounder</string>
+    <string name="support_sheet_body">Diolch am ddefnyddio Sounder! Os wyt ti\'n mwynhau gwrando ar gerddoriaeth yn breifat, heb hysbysebion ac am ddim am byth, ystyria gefnogi\'r datblygiad.</string>
+    <string name="support_hero_title">Diolch am ddefnyddio Sounder</string>
+    <string name="support_hero_body">Os wyt ti wrth dy fodd yn gwrando ar gerddoriaeth yn breifat, am ddim ac am byth, cefnoga ddatblygiad Sounder i\'w gadw\'n fyw ac am ddim.</string>
+    <string name="support_kofi_btn">Pryna goffi i mi</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">Ddim nawr</string>
+    <string name="desc_dismiss_support_banner">Cuddio\'r faner gefnogi</string>
+    <string name="fmt_support_milestone_hours">Rydych wedi gwrando ar %1$d awr o gerddoriaeth y mis hwn ar Sounder</string>
+    <string name="fmt_support_milestone_downloads">Rydych wedi lawrlwytho %1$d o ganeuon y mis hwn ar Sounder</string>
+    <string name="support_milestone_body">Os wyt ti\'n mwynhau\'r platfform, ystyria gefnogi ei ddatblygiad i gadw\'r ap hwn yn breifat ac am ddim.</string>
+    <string name="btn_back_to_top">Nôl i\'r brig</string>
 </resources>

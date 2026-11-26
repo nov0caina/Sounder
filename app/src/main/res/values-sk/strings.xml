@@ -266,7 +266,7 @@
     <string name="header_more_by">Viac od %1$s</string>
     <string name="lyrics_offline">Pre načítanie textu skladby sa pripojte k internetu</string>
     <string name="lyrics_autoscroll">Automatické posúvanie</string>
-    <string name="lbl_donate_kofi">Podporiť na Ko-fi</string>
+    <string name="lbl_donate_kofi">Kúp mi kávu</string>
     <string name="lbl_donate_paypal">Prispieť cez PayPal</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -390,4 +390,21 @@
     <string name="msg_artist_photo_updated">Fotka interpreta aktualizovaná</string>
     <string name="msg_artist_photo_reset">Fotka interpreta obnovená</string>
     <string name="err_artist_photo_save_failed">Nepodarilo sa uložiť fotku interpreta</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">Podporiť Sounder</string>
+    <string name="set_support_project_desc">Pomôžte udržať Sounder súkromný, bez reklám a navždy zadarmo</string>
+    <string name="support_sheet_title">Podporiť Sounder</string>
+    <string name="support_sheet_body">Ďakujeme, že používate Sounder! Ak radi počúvate hudbu v súkromí, bez reklám a navždy zadarmo, zvážte podporu jeho vývoja.</string>
+    <string name="support_hero_title">Ďakujeme, že používate Sounder</string>
+    <string name="support_hero_body">Ak radi počúvate hudbu v súkromí, zadarmo a navždy, zvážte podporu vývoja Sounderu, aby zostal dlho živý a bezplatný.</string>
+    <string name="support_kofi_btn">Kúp mi kávu</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">Teraz nie</string>
+    <string name="desc_dismiss_support_banner">Skryť banner podpory</string>
+    <string name="fmt_support_milestone_hours">Tento mesiac ste na Sounderi počúvali hudbu %1$d hodín</string>
+    <string name="fmt_support_milestone_downloads">Tento mesiac ste na Sounderi stiahli %1$d skladieb</string>
+    <string name="support_milestone_body">Ak sa vám platforma páči, zvážte podporu jej vývoja, aby aplikácia zostala súkromná a zadarmo.</string>
+    <string name="btn_back_to_top">Hore</string>
+    <string name="desc_clear_search">Vymazať vyhľadávací dopyt</string>
 </resources>

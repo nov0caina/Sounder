@@ -285,7 +285,7 @@
     <string name="header_more_by">เพิ่มเติมจาก %1$s</string>
     <string name="lyrics_offline">เชื่อมต่ออินเทอร์เน็ตเพื่อโหลดเนื้อเพลง</string>
     <string name="lyrics_autoscroll">เลื่อนอัตโนมัติ</string>
-    <string name="lbl_donate_kofi">สนับสนุนบน Ko-fi</string>
+    <string name="lbl_donate_kofi">เลี้ยงกาแฟฉันสักแก้ว</string>
     <string name="lbl_donate_paypal">บริจาคผ่าน PayPal</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -408,4 +408,21 @@
     <string name="msg_artist_photo_updated">อัปเดตรูปศิลปินแล้ว</string>
     <string name="msg_artist_photo_reset">รีเซ็ตรูปศิลปินแล้ว</string>
     <string name="err_artist_photo_save_failed">ไม่สามารถบันทึกรูปศิลปินได้</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">สนับสนุน Sounder</string>
+    <string name="set_support_project_desc">ช่วยรักษา Sounder ให้เป็นส่วนตัว ไม่มีโฆษณา และใช้งานฟรีตลอดไป</string>
+    <string name="support_sheet_title">สนับสนุน Sounder</string>
+    <string name="support_sheet_body">ขอบคุณที่ใช้ Sounder! หากคุณชอบฟังเพลงอย่างเป็นส่วนตัว ไม่มีโฆษณา และฟรีตลอดไป โปรดพิจารณาสสนับสนุนการพัฒนาเพื่อให้แอปคงอยู่ต่อไป</string>
+    <string name="support_hero_title">ขอบคุณที่ใช้ Sounder</string>
+    <string name="support_hero_body">หากคุณชอบฟังเพลงอย่างเป็นส่วนตัว ฟรี และตลอดไป โปรดพิจารณาสนับสนุนการพัฒนา Sounder เพื่อให้ใช้งานได้ฟรีไปอีกนาน</string>
+    <string name="support_kofi_btn">เลี้ยงกาแฟฉันสักแก้ว</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">ไม่ใช่ตอนนี้</string>
+    <string name="desc_dismiss_support_banner">ซ่อนแบนเนอร์สนับสนุน</string>
+    <string name="fmt_support_milestone_hours">คุณฟังเพลงไป %1$d ชั่วโมงในเดือนนี้บน Sounder</string>
+    <string name="fmt_support_milestone_downloads">คุณดาวน์โหลดเพลงไป %1$d เพลงในเดือนนี้บน Sounder</string>
+    <string name="support_milestone_body">หากคุณชอบแพลตฟอร์มนี้ โปรดพิจารณาสนับสนุนการพัฒนาเพื่อรักษาแอปนี้ให้เป็นส่วนตัวและฟรี</string>
+    <string name="btn_back_to_top">กลับไปด้านบน</string>
+    <string name="desc_clear_search">ล้างคำค้นหา</string>
 </resources>

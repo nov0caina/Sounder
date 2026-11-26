@@ -194,7 +194,7 @@
     <string name="lbl_github">Make an issue on GitHub</string>
     <string name="lbl_email">Send an email</string>
     <string name="lbl_donate">Donate</string>
-    <string name="lbl_donate_kofi">Support on Ko-fi</string>
+    <string name="lbl_donate_kofi">Buy me a coffee</string>
     <string name="lbl_donate_paypal">Donate with PayPal</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_supporters">Supporters</string>
@@ -747,4 +747,20 @@
     <string name="msg_artist_photo_updated">Artist photo updated</string>
     <string name="msg_artist_photo_reset">Artist photo reset</string>
     <string name="err_artist_photo_save_failed">Could not save artist photo</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">Support Sounder</string>
+    <string name="set_support_project_desc">Help keep Sounder private, ad-free, and free forever</string>
+    <string name="support_sheet_title">Support Sounder</string>
+    <string name="support_sheet_body">Thank you for using Sounder! If you enjoy listening to music privately, ad-free, and free forever, consider supporting development to keep Sounder alive.</string>
+    <string name="support_hero_title">Thank you for using Sounder</string>
+    <string name="support_hero_body">If you love listening to music privately, free, and forever, consider supporting Sounder\'s development to keep it alive and free for a long time.</string>
+    <string name="support_kofi_btn">Buy me a coffee</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">Not now</string>
+    <string name="desc_dismiss_support_banner">Hide support banner</string>
+    <string name="fmt_support_milestone_hours">You\'ve listened to %1$d hours of music this month on Sounder</string>
+    <string name="fmt_support_milestone_downloads">You\'ve downloaded %1$d songs this month on Sounder</string>
+    <string name="support_milestone_body">If you enjoy the platform, consider supporting its development to keep this app private and free forever.</string>
+    <string name="btn_back_to_top">Back to top</string>
 </resources>

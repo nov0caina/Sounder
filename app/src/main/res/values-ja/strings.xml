@@ -456,7 +456,7 @@
     <string name="header_more_by">%1$s のその他の作品</string>
     <string name="lyrics_offline">歌詞を読み込むにはインターネットに接続してください</string>
     <string name="lyrics_autoscroll">自動スクロール</string>
-    <string name="lbl_donate_kofi">Ko-fi で支援する</string>
+    <string name="lbl_donate_kofi">コーヒーをおごる</string>
     <string name="lbl_donate_paypal">PayPal で寄付する</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -573,4 +573,20 @@
     <string name="msg_artist_photo_updated">アーティスト写真を更新しました</string>
     <string name="msg_artist_photo_reset">アーティスト写真をリセットしました</string>
     <string name="err_artist_photo_save_failed">アーティスト写真を保存できませんでした</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">Sounder を支援する</string>
+    <string name="set_support_project_desc">Sounder をプライベートで広告なし・永久無料に保つための支援</string>
+    <string name="support_sheet_title">Sounder を支援する</string>
+    <string name="support_sheet_body">Sounder をご利用いただきありがとうございます！プライベートで広告なし・永久無料で音楽を楽しむ体験を維持するため、開発へのご支援をご検討ください。</string>
+    <string name="support_hero_title">Sounder をご利用いただきありがとうございます</string>
+    <string name="support_hero_body">プライベートで無料の音楽体験をこれからも長く続けていくために、Sounder の開発支援をご検討ください。</string>
+    <string name="support_kofi_btn">コーヒーをおごる</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">今はしない</string>
+    <string name="desc_dismiss_support_banner">支援バナーを非表示</string>
+    <string name="fmt_support_milestone_hours">今月は Sounder で %1$d 時間音楽を聴きました</string>
+    <string name="fmt_support_milestone_downloads">今月は Sounder で %1$d 曲をダウンロードしました</string>
+    <string name="support_milestone_body">このアプリを気に入っていただけたら、プライベートで無料のまま維持するための開発支援をご検討ください。</string>
+    <string name="btn_back_to_top">先頭へ</string>
 </resources>

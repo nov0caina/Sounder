@@ -475,7 +475,7 @@ UPOZORENJE: Oprez pri upravljanju ovom uslugom. Ako je zatvoriš i zatim je poku
     <string name="header_more_by">Više od %1$s</string>
     <string name="lyrics_offline">Povežite se s internetom za učitavanje stihova</string>
     <string name="lyrics_autoscroll">Automatsko pomicanje</string>
-    <string name="lbl_donate_kofi">Podržite na Ko-fi</string>
+    <string name="lbl_donate_kofi">Kupi mi kavu</string>
     <string name="lbl_donate_paypal">Donirajte putem PayPal-a</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -592,4 +592,20 @@ UPOZORENJE: Oprez pri upravljanju ovom uslugom. Ako je zatvoriš i zatim je poku
     <string name="msg_artist_photo_updated">Slika izvođača ažurirana</string>
     <string name="msg_artist_photo_reset">Slika izvođača vraćena na zadano</string>
     <string name="err_artist_photo_save_failed">Spremanje slike izvođača nije uspjelo</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">Podrži Sounder</string>
+    <string name="set_support_project_desc">Pomozi održati Sounder privatnim, bez oglasa i zauvijek besplatnim</string>
+    <string name="support_sheet_title">Podrži Sounder</string>
+    <string name="support_sheet_body">Hvala što koristite Sounder! Ako volite slušati glazbu privatno, bez oglasa i zauvijek besplatno, razmislite o podršci razvoju.</string>
+    <string name="support_hero_title">Hvala što koristite Sounder</string>
+    <string name="support_hero_body">Ako volite slušati glazbu privatno, besplatno i zauvijek, razmislite o podršci razvoju Soundera kako bi ostao živ i besplatan.</string>
+    <string name="support_kofi_btn">Kupi mi kavu</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">Ne sada</string>
+    <string name="desc_dismiss_support_banner">Sakrij natpis podrške</string>
+    <string name="fmt_support_milestone_hours">Ovaj mjesec slušali ste %1$d sati glazbe na Sounderu</string>
+    <string name="fmt_support_milestone_downloads">Ovaj mjesec preuzeli ste %1$d pjesama na Sounderu</string>
+    <string name="support_milestone_body">Ako vam se platforma sviđa, razmislite o podršci njezinu razvoju kako bi ova aplikacija ostala privatna i besplatna.</string>
+    <string name="btn_back_to_top">Povratak na vrh</string>
 </resources>

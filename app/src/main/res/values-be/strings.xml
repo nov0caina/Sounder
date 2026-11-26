@@ -463,7 +463,7 @@
     <string name="header_more_by">Яшчэ ад %1$s</string>
     <string name="lyrics_offline">Падключыцеся да інтэрнэту, каб загрузіць тэкст песні</string>
     <string name="lyrics_autoscroll">Аўтапракрутка</string>
-    <string name="lbl_donate_kofi">Падтрымаць на Ko-fi</string>
+    <string name="lbl_donate_kofi">Пачастуй мяне кавай</string>
     <string name="lbl_donate_paypal">Ахвяраваць праз PayPal</string>
     <string name="lbl_donate_github">GitHub Sponsors</string>
     <string name="lbl_instagram">Instagram (@nov0caina)</string>
@@ -580,4 +580,20 @@
     <string name="msg_artist_photo_updated">Фота выканаўцы абноўлена</string>
     <string name="msg_artist_photo_reset">Фота выканаўцы скінута</string>
     <string name="err_artist_photo_save_failed">Не ўдалося захаваць фота выканаўцы</string>
+
+    <!-- Project Support Visibility -->
+    <string name="set_support_project">Падтрымаць Sounder</string>
+    <string name="set_support_project_desc">Дапамажыце захаваць Sounder прыватным, без рэкламы і бясплатным назаўжды</string>
+    <string name="support_sheet_title">Падтрымаць Sounder</string>
+    <string name="support_sheet_body">Дзякуй за выкарыстанне Sounder! Калі вам падабаецца слухаць музыку прыватна, без рэкламы і бясплатна назаўжды, падтрымайце распрацоўку.</string>
+    <string name="support_hero_title">Дзякуй за выкарыстанне Sounder</string>
+    <string name="support_hero_body">Калі вы любіце слухаць музыку прыватна, бясплатна і назаўжды, падтрымайце распрацоўку Sounder, каб ён заставаўся жывым і бясплатным надоўга.</string>
+    <string name="support_kofi_btn">Пачастуй мяне кавай</string>
+    <string name="support_paypal_btn">PayPal</string>
+    <string name="support_not_now">Не зараз</string>
+    <string name="desc_dismiss_support_banner">Схаваць банер падтрымкі</string>
+    <string name="fmt_support_milestone_hours">Вы слухалі музыку %1$d гадз. у гэтым месяцы ў Sounder</string>
+    <string name="fmt_support_milestone_downloads">Вы спампавалі %1$d песень у гэтым месяцы ў Sounder</string>
+    <string name="support_milestone_body">Калі вам падабаецца платформа, падтрымайце яе распрацоўку, каб праграма заставалася прыватнай і бясплатнай.</string>
+    <string name="btn_back_to_top">Уверх</string>
 </resources>
