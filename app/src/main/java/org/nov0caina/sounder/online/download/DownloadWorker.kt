@@ -35,6 +35,7 @@ import org.nov0caina.sounder.online.innertube.InnerTubeClient
 import org.nov0caina.sounder.online.innertube.InnerTubeParser
 import org.nov0caina.sounder.online.lyrics.LrcLibClient
 import org.nov0caina.sounder.online.lyrics.LyricsSanitizer
+import org.nov0caina.sounder.support.SupportMilestoneManager
 import org.oxycblt.musikr.metadata.TagLibJNI
 import timber.log.Timber as L
 
@@ -48,6 +49,7 @@ interface DownloadWorkerEntryPoint {
     fun streamingCacheManager(): StreamingCacheManager
     fun downloadManager(): DownloadManager
     fun artistCoverResolver(): ArtistCoverResolver
+    fun supportMilestoneManager(): SupportMilestoneManager
 }
 
 class DownloadWorker(
@@ -417,6 +419,7 @@ class DownloadWorker(
 
             // 8. Opportunistically cache artist profile photo when online & not locked
             if (savedSuccessfully) {
+                entryPoint.supportMilestoneManager().recordCompletedDownload()
                 try {
                     withTimeoutOrNull(4000L) {
                         entryPoint.artistCoverResolver().cacheFromKnownArtist(

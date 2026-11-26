@@ -32,6 +32,12 @@
         app:summary="@string/set_online_downloads_desc"
         app:title="@string/set_online_downloads" />
 
+    <Preference
+        app:icon="@drawable/ic_kofi_24"
+        app:key="@string/set_key_support_project"
+        app:summary="@string/set_support_project_desc"
+        app:title="@string/set_support_project" />
+
     <PreferenceCategory app:title="@string/set_library">
 
         <org.nov0caina.sounder.settings.ui.WrappedDialogPreference

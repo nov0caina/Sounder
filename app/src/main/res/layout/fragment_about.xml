@@ -244,7 +244,7 @@
                         style="@style/Widget.Auxio.TextView.Header"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="@string/lbl_supporters"
+                        android:text="@string/set_support_project"
                         app:layout_constraintEnd_toEndOf="parent"
                         app:layout_constraintStart_toStartOf="parent" />
 
@@ -255,7 +255,7 @@
                         android:layout_height="wrap_content"
                         android:paddingHorizontal="@dimen/spacing_medium"
                         android:paddingVertical="@dimen/spacing_small"
-                        android:text="@string/lng_supporters_promo"
+                        android:text="@string/support_hero_body"
                         android:textAppearance="?attr/textAppearanceBodyMedium"
                         app:layout_constraintEnd_toEndOf="parent"
                         app:layout_constraintStart_toStartOf="parent" />
@@ -266,7 +266,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="@string/lbl_donate_kofi"
-                        app:drawableStartCompat="@drawable/ic_favorite_24"
+                        app:drawableStartCompat="@drawable/ic_kofi_24"
                         app:drawableTint="?attr/colorControlNormal"
                         app:layout_constraintEnd_toEndOf="parent"
                         app:layout_constraintStart_toStartOf="parent" />
@@ -277,18 +277,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="@string/lbl_donate_paypal"
-                        app:drawableStartCompat="@drawable/ic_donate_24"
-                        app:drawableTint="?attr/colorControlNormal"
-                        app:layout_constraintEnd_toEndOf="parent"
-                        app:layout_constraintStart_toStartOf="parent" />
-
-                    <TextView
-                        android:id="@+id/about_donate_github"
-                        style="@style/Widget.Auxio.TextView.Icon.Clickable"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/lbl_donate_github"
-                        app:drawableStartCompat="@drawable/ic_code_24"
+                        app:drawableStartCompat="@drawable/ic_paypal_24"
                         app:drawableTint="?attr/colorControlNormal"
                         app:layout_constraintEnd_toEndOf="parent"
                         app:layout_constraintStart_toStartOf="parent" />

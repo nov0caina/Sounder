@@ -34,6 +34,7 @@ import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.FragmentAboutBinding
 import org.nov0caina.sounder.music.MusicViewModel
 import org.nov0caina.sounder.playback.formatDurationMs
+import org.nov0caina.sounder.support.SupportLinks
 import org.nov0caina.sounder.ui.ViewBindingFragment
 import org.nov0caina.sounder.update.UpdateDialogHelper
 import org.nov0caina.sounder.update.UpdateManager
@@ -81,13 +82,10 @@ class AboutFragment : ViewBindingFragment<FragmentAboutBinding>() {
         }
 
         binding.aboutDonateKofi.setOnClickListener {
-            requireContext().openInBrowser(LINK_KOFI)
+            SupportLinks.openKofi(requireContext())
         }
         binding.aboutDonatePaypal.setOnClickListener {
-            requireContext().openInBrowser(LINK_PAYPAL)
-        }
-        binding.aboutDonateGithub.setOnClickListener {
-            requireContext().openInBrowser(LINK_GITHUB_SPONSORS)
+            SupportLinks.openPayPal(requireContext())
         }
 
         // VIEWMODEL SETUP
@@ -150,8 +148,5 @@ class AboutFragment : ViewBindingFragment<FragmentAboutBinding>() {
         const val LINK_NEW_ISSUE = "$LINK_SOURCE/issues/new"
         const val LINK_PROFILE = "https://github.com/nov0caina"
         const val LINK_INSTAGRAM = "https://instagram.com/nov0caina"
-        const val LINK_KOFI = "https://ko-fi.com/nov0caina"
-        const val LINK_PAYPAL = "https://www.paypal.com/paypalme/nov0caina"
-        const val LINK_GITHUB_SPONSORS = "https://github.com/sponsors/nov0caina"
     }
 }

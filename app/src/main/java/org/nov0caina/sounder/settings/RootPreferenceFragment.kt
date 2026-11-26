@@ -31,6 +31,7 @@ import org.nov0caina.sounder.R
 import org.nov0caina.sounder.music.MusicViewModel
 import org.nov0caina.sounder.music.locations.DeviceMusicScanLauncher
 import org.nov0caina.sounder.settings.ui.WrappedDialogPreference
+import org.nov0caina.sounder.support.SupportBottomSheetDialogFragment
 import org.nov0caina.sounder.util.StoragePermissionHelper
 import org.nov0caina.sounder.util.navigateSafe
 import org.nov0caina.sounder.util.showToast
@@ -116,6 +117,13 @@ class RootPreferenceFragment : BasePreferenceFragment(R.xml.preferences_root) {
                 L.d("Navigating to online & downloads preferences")
                 findNavController()
                     .navigateSafe(RootPreferenceFragmentDirections.onlinePreferences())
+            }
+            getString(R.string.set_key_support_project) -> {
+                L.d("Opening project support bottom sheet")
+                if (childFragmentManager.findFragmentByTag(SupportBottomSheetDialogFragment.TAG) == null) {
+                    SupportBottomSheetDialogFragment.newInstance()
+                        .show(childFragmentManager, SupportBottomSheetDialogFragment.TAG)
+                }
             }
             getString(R.string.set_key_direct_deletion) -> {
                 val context = requireContext()

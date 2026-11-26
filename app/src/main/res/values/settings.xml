@@ -6,6 +6,7 @@
     <string name="set_key_music" translatable="false">sounder_music</string>
     <string name="set_key_audio" translatable="false">sounder_audio</string>
     <string name="set_key_online_downloads" translatable="false">sounder_online_downloads</string>
+    <string name="set_key_support_project" translatable="false">sounder_support_project</string>
 
     <string name="set_key_theme" translatable="false">KEY_THEME2</string>
     <string name="set_key_black_theme" translatable="false">KEY_BLACK_THEME</string>
