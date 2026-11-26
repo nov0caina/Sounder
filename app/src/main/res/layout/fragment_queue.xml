@@ -17,4 +17,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content" />
 
+    <include
+        android:id="@+id/queue_jump_pill"
+        layout="@layout/view_scroll_to_top_pill" />
+
 </FrameLayout>

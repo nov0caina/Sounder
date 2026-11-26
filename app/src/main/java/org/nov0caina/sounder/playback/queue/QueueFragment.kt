@@ -19,8 +19,10 @@
 package org.nov0caina.sounder.playback.queue
 
 import android.os.Bundle
+import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import androidx.core.view.isInvisible
+import androidx.dynamicanimation.animation.SpringAnimation
 import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
 import androidx.recyclerview.widget.ItemTouchHelper
@@ -28,10 +30,18 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import dagger.hilt.android.AndroidEntryPoint
 import kotlin.math.min
+import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.FragmentQueueBinding
 import org.nov0caina.sounder.list.EditClickListListener
 import org.nov0caina.sounder.playback.PlaybackViewModel
+import org.nov0caina.sounder.ui.Effect
+import org.nov0caina.sounder.ui.MotionPhysics
+import org.nov0caina.sounder.ui.ScrollToTopPillStyle
+import org.nov0caina.sounder.ui.SmartScrollToTop
+import org.nov0caina.sounder.ui.Spatial
 import org.nov0caina.sounder.ui.ViewBindingFragment
+import org.nov0caina.sounder.ui.attachSpringTouchFeedback
+import org.nov0caina.sounder.ui.cancelScaleSpring
 import org.nov0caina.sounder.util.collectImmediately
 import org.oxycblt.musikr.Song
 import timber.log.Timber as L
@@ -47,6 +57,10 @@ class QueueFragment : ViewBindingFragment<FragmentQueueBinding>(), EditClickList
     private val playbackModel: PlaybackViewModel by activityViewModels()
     private val queueAdapter = QueueAdapter(this)
     private var touchHelper: ItemTouchHelper? = null
+    private var currentPillDirection = QueueJumpPillPolicy.Direction.HIDDEN
+    private var pillScaleAnim: SpringAnimation? = null
+    private var pillTranslateAnim: SpringAnimation? = null
+    private var pillAlphaAnim: SpringAnimation? = null
 
     override fun onCreateBinding(inflater: LayoutInflater) = FragmentQueueBinding.inflate(inflater)
 
@@ -65,14 +79,37 @@ class QueueFragment : ViewBindingFragment<FragmentQueueBinding>(), EditClickList
         // Sometimes the scroll can change without the listener being updated, so we also
         // check for relayout events.
         binding.queueRecycler.apply {
-            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateDivider() }
+            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                updateDivider()
+                updateJumpPill()
+            }
             addOnScrollListener(
                 object : RecyclerView.OnScrollListener() {
                     override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                         updateDivider()
+                        updateJumpPill()
                     }
                 }
             )
+        }
+
+        val hiddenTranslationY = -20f * binding.root.resources.displayMetrics.density
+        binding.queueJumpPill.root.apply {
+            ScrollToTopPillStyle.applyFrostedGlass(this)
+            setText(R.string.lbl_playback)
+            alpha = 0f
+            scaleX = PILL_HIDDEN_SCALE
+            scaleY = PILL_HIDDEN_SCALE
+            translationY = hiddenTranslationY
+            isInvisible = true
+            isClickable = false
+            attachSpringTouchFeedback(MotionPhysics.DEFAULT_SQUISH_SCALE)
+            setOnClickListener { view ->
+                view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                val targetIndex = queueModel.index.value
+                applyJumpPillDirection(binding, QueueJumpPillPolicy.Direction.HIDDEN, animate = true)
+                SmartScrollToTop.scrollRecyclerToIndex(binding.queueRecycler, targetIndex)
+            }
         }
 
         // --- VIEWMODEL SETUP ----
@@ -86,6 +123,13 @@ class QueueFragment : ViewBindingFragment<FragmentQueueBinding>(), EditClickList
 
     override fun onDestroyBinding(binding: FragmentQueueBinding) {
         super.onDestroyBinding(binding)
+        cancelPillAnimations()
+        binding.queueJumpPill.root.apply {
+            setOnClickListener(null)
+            setOnTouchListener(null)
+            cancelScaleSpring(resetScale = true)
+        }
+        currentPillDirection = QueueJumpPillPolicy.Direction.HIDDEN
         touchHelper = null
         binding.queueRecycler.adapter = null
         // Avoid possible race conditions that could cause a bad instruction to be consumed
@@ -106,6 +150,75 @@ class QueueFragment : ViewBindingFragment<FragmentQueueBinding>(), EditClickList
         binding.queueDivider.isInvisible =
             (binding.queueRecycler.layoutManager as LinearLayoutManager)
                 .findFirstCompletelyVisibleItemPosition() < 1
+    }
+
+    private fun updateJumpPill() {
+        val binding = binding ?: return
+        val lmm = binding.queueRecycler.layoutManager as? LinearLayoutManager ?: return
+        val direction =
+            QueueJumpPillPolicy.resolveDirection(
+                activeIndex = queueModel.index.value,
+                firstVisible = lmm.findFirstVisibleItemPosition(),
+                lastVisible = lmm.findLastVisibleItemPosition(),
+                itemCount = queueAdapter.itemCount,
+            )
+        applyJumpPillDirection(binding, direction, animate = true)
+    }
+
+    private fun applyJumpPillDirection(
+        binding: FragmentQueueBinding,
+        direction: QueueJumpPillPolicy.Direction,
+        animate: Boolean,
+    ) {
+        val pill = binding.queueJumpPill.root
+        if (direction == QueueJumpPillPolicy.Direction.UP) {
+            pill.setIconResource(R.drawable.ic_arrow_up_24)
+        } else if (direction == QueueJumpPillPolicy.Direction.DOWN) {
+            pill.setIconResource(R.drawable.ic_arrow_down_24)
+        }
+
+        val show = direction != QueueJumpPillPolicy.Direction.HIDDEN
+        val wasShown = currentPillDirection != QueueJumpPillPolicy.Direction.HIDDEN
+        currentPillDirection = direction
+        pill.isClickable = show
+
+        if (show == wasShown && (show || pill.isInvisible)) {
+            return
+        }
+
+        cancelPillAnimations()
+        val hiddenTranslationY = -20f * pill.resources.displayMetrics.density
+        if (!animate) {
+            pill.alpha = if (show) 1f else 0f
+            pill.scaleX = if (show) 1f else PILL_HIDDEN_SCALE
+            pill.scaleY = if (show) 1f else PILL_HIDDEN_SCALE
+            pill.translationY = if (show) 0f else hiddenTranslationY
+            pill.isInvisible = !show
+            return
+        }
+
+        if (show && pill.isInvisible) {
+            pill.isInvisible = false
+        }
+        pillScaleAnim =
+            Spatial.DEFAULT.scale(pill, if (show) 1f else PILL_HIDDEN_SCALE, jumpOnCancellation = false)
+        pillTranslateAnim =
+            Spatial.DEFAULT.translateY(
+                pill,
+                if (show) 0f else hiddenTranslationY,
+                jumpOnCancellation = false,
+            )
+        pillAlphaAnim =
+            Effect.FAST.alpha(pill, if (show) 1f else 0f, jumpOnCancellation = false)
+    }
+
+    private fun cancelPillAnimations() {
+        pillScaleAnim?.cancel()
+        pillScaleAnim = null
+        pillTranslateAnim?.cancel()
+        pillTranslateAnim = null
+        pillAlphaAnim?.cancel()
+        pillAlphaAnim = null
     }
 
     private fun updateQueue(queue: List<Song>, index: Int, isPlaying: Boolean) {
@@ -138,5 +251,14 @@ class QueueFragment : ViewBindingFragment<FragmentQueueBinding>(), EditClickList
                 binding.queueRecycler.scrollToPosition(min(queue.lastIndex, offset))
             }
         }
+        binding.queueRecycler.post {
+            if (this.binding != null) {
+                updateJumpPill()
+            }
+        }
+    }
+
+    private companion object {
+        const val PILL_HIDDEN_SCALE = 0.90f
     }
 }

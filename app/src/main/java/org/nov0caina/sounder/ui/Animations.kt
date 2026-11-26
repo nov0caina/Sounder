@@ -84,6 +84,21 @@ class Spatial private constructor(@AttrRes val attr: Int, val defaultStyle: Int)
         }
     }
 
+    fun translateY(view: View, to: Float, jumpOnCancellation: Boolean = false): SpringAnimation {
+        val from = view.translationY
+        val springForce = resolve(view.context)
+        return SpringAnimation(FloatValueHolder(from)).apply {
+            spring = springForce
+            setStartValue(from)
+            setMinimumVisibleChange(DynamicAnimation.MIN_VISIBLE_CHANGE_PIXELS)
+            addUpdateListener { _, value, _ -> view.translationY = value }
+            addEndListener { _, canceled, value, _ ->
+                view.translationY = if (!canceled || jumpOnCancellation) to else value
+            }
+            animateToFinalPosition(to)
+        }
+    }
+
     fun translateZ(view: View, to: Float, jumpOnCancellation: Boolean = false): SpringAnimation {
         val from = view.translationZ
         val springForce = resolve(view.context)
