@@ -30,6 +30,7 @@ import org.nov0caina.sounder.ui.ViewBindingBottomSheetDialogFragment
 import org.nov0caina.sounder.util.NetworkUtil
 import org.nov0caina.sounder.util.StorageVolumeHelper
 import org.nov0caina.sounder.util.collect
+import org.oxycblt.musikr.tag.Name
 import timber.log.Timber as L
 
 @AndroidEntryPoint
@@ -109,6 +110,17 @@ class LyricsBottomSheetDialogFragment : ViewBindingBottomSheetDialogFragment<Dia
             val cleanTitle = LyricsSanitizer.cleanTitle(rawTitle, rawArtist)
             val cleanArtist = LyricsSanitizer.cleanArtist(rawArtist)
 
+            val knownTitle = song.name.raw.takeIf { it.isNotBlank() }
+            val knownArtists = song.artists.mapNotNull { artist ->
+                (artist.name as? Name.Known)?.raw?.takeIf { it.isNotBlank() }
+            }
+            val remoteArtistRaw = knownArtists.joinToString(", ")
+            val remoteTitle = knownTitle?.let { LyricsSanitizer.cleanTitle(it, remoteArtistRaw) }.orEmpty()
+            val remoteArtist = remoteArtistRaw.takeIf { it.isNotBlank() }
+                ?.let { LyricsSanitizer.cleanArtist(it) }
+                .orEmpty()
+            val remoteAlbum = (song.album.name as? Name.Known)?.raw?.takeIf { it.isNotBlank() }
+
             binding.lyricsSongTitle.text = rawTitle
             binding.lyricsSongArtist.text = rawArtist
 
@@ -118,6 +130,9 @@ class LyricsBottomSheetDialogFragment : ViewBindingBottomSheetDialogFragment<Dia
                 cleanTitle,
                 cleanArtist,
                 rawAlbum,
+                remoteTitle,
+                remoteArtist,
+                remoteAlbum,
                 durationSec,
                 song.uri.path,
                 onlineTrackId,
@@ -208,6 +223,9 @@ class LyricsBottomSheetDialogFragment : ViewBindingBottomSheetDialogFragment<Dia
         cleanTitle: String,
         cleanArtist: String,
         album: String?,
+        remoteTitle: String,
+        remoteArtist: String,
+        remoteAlbum: String?,
         durationSec: Int,
         path: String?,
         onlineTrackId: String? = null,
@@ -224,8 +242,12 @@ class LyricsBottomSheetDialogFragment : ViewBindingBottomSheetDialogFragment<Dia
                 checkOfflineLrcFile(appContext, cleanArtist, cleanTitle, album, path)
                     // 2. Check rotating streaming cache lyrics (zero-network offline parity)
                     ?: onlineTrackId?.let { streamingCacheManager.getCachedLyrics(it) }
-                    // 3. Fetch from progressive LrcLib network client
-                    ?: lrcLibClient.getLyrics(cleanTitle, cleanArtist, album, durationSec)
+                    // 3. Fetch from progressive LrcLib network client only when metadata is known
+                    ?: if (remoteTitle.isNotBlank() && remoteArtist.isNotBlank()) {
+                        lrcLibClient.getLyrics(remoteTitle, remoteArtist, remoteAlbum, durationSec)
+                    } else {
+                        LyricsResult()
+                    }
             }
 
             currentLyricsResult = result
