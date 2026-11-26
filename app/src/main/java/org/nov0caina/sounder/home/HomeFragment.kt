@@ -75,6 +75,8 @@ import org.nov0caina.sounder.music.PlaylistDecision
 import org.nov0caina.sounder.music.PlaylistMessage
 import org.nov0caina.sounder.playback.PlaybackDecision
 import org.nov0caina.sounder.playback.PlaybackViewModel
+import org.nov0caina.sounder.ui.ScrollToTopPillController
+import org.nov0caina.sounder.ui.ScrollableToTop
 import org.nov0caina.sounder.util.collect
 import org.nov0caina.sounder.util.collectImmediately
 import org.nov0caina.sounder.util.dampen
@@ -93,7 +95,7 @@ import timber.log.Timber as L
  * @author Alexander Capehart (OxygenCobalt)
  */
 @AndroidEntryPoint
-class HomeFragment : SelectionFragment<FragmentHomeBinding>() {
+class HomeFragment : SelectionFragment<FragmentHomeBinding>(), ScrollableToTop {
     override val listModel: ListViewModel by activityViewModels()
     override val musicModel: MusicViewModel by activityViewModels()
     override val playbackModel: PlaybackViewModel by activityViewModels()
@@ -105,6 +107,8 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>() {
     private var getContentLauncher: ActivityResultLauncher<String>? = null
     private var pendingImportTarget: Playlist? = null
     private var homePagerAdapter: HomePagerAdapter? = null
+    private var scrollToTopController: ScrollToTopPillController? = null
+    private var attachedTabScrollTarget: View? = null
     private var isSettingUpPager: Boolean = false
     private var isDraggingTab: Boolean = false
     private var pendingDeviceScanAfterPermission: Boolean = false
@@ -122,7 +126,9 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>() {
 
             override fun onTabUnselected(tab: TabLayout.Tab) {}
 
-            override fun onTabReselected(tab: TabLayout.Tab) {}
+            override fun onTabReselected(tab: TabLayout.Tab) {
+                scrollToTop()
+            }
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -204,6 +210,7 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>() {
                             if (tab != null && !tab.isSelected) {
                                 binding.homeTabs.selectTab(tab)
                             }
+                            attachPillToActiveTab(binding)
                         }
                     }
                 }
@@ -223,6 +230,9 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>() {
             dampen()
         }
 
+        scrollToTopController =
+            ScrollToTopPillController(binding.scrollToTopPill.root) { scrollToTop() }
+
         // Further initialization must be done in the function that also handles
         // re-creating the ViewPager.
         setupTabDragReordering(binding)
@@ -233,6 +243,9 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>() {
         collect(homeModel.chooseMusicLocations.flow, ::handleChooseFolders)
         collect(homeModel.scanDeviceMusic.flow, ::handleScanDevice)
         collectImmediately(homeModel.currentTabType, ::updateCurrentTab)
+        collectImmediately(homeModel.isFastScrolling) { isFastScrolling ->
+            scrollToTopController?.setSuppressed(isFastScrolling)
+        }
         collect(listModel.menu.flow, ::handleMenu)
         collectImmediately(listModel.selected, ::updateSelection)
         collectImmediately(musicModel.indexingState, ::updateIndexerState)
@@ -279,6 +292,9 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>() {
 
     override fun onDestroyBinding(binding: FragmentHomeBinding) {
         super.onDestroyBinding(binding)
+        scrollToTopController?.detach()
+        scrollToTopController = null
+        attachedTabScrollTarget = null
         binding.homeTabs.removeOnTabSelectedListener(tabSelectedListener)
         homePagerAdapter = null
         binding.homeLayout.setOnDragListener(null)
@@ -380,6 +396,49 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>() {
         }
 
         attachTabLongClickListeners(binding, homeModel.currentTabTypes)
+        binding.homePager.post {
+            this.binding?.let(::attachPillToActiveTab)
+        }
+    }
+
+    internal fun onChildScrollViewReady(child: Fragment) {
+        val b = binding ?: return
+        if (child === findActiveTabFragment()) {
+            attachPillToActiveTab(b)
+        }
+    }
+
+    private fun findActiveTabFragment(): Fragment? {
+        val activeTabType = homeModel.currentTabType.value
+        val byTag = childFragmentManager.findFragmentByTag("f${activeTabType.intCode.toLong()}")
+        if (byTag != null) return byTag
+        val targetClass: Class<out Fragment> =
+            when (activeTabType) {
+                MusicType.SONGS -> SongListFragment::class.java
+                MusicType.ALBUMS -> AlbumListFragment::class.java
+                MusicType.ARTISTS -> ArtistListFragment::class.java
+                MusicType.GENRES -> GenreListFragment::class.java
+                MusicType.PLAYLISTS -> PlaylistListFragment::class.java
+                MusicType.DOWNLOADS -> RecentDownloadsListFragment::class.java
+                MusicType.OFFLINE_BACKUP -> OfflineBackupListFragment::class.java
+            }
+        return childFragmentManager.fragments.firstOrNull { targetClass.isInstance(it) }
+    }
+
+    private fun attachPillToActiveTab(binding: FragmentHomeBinding) {
+        val target = (findActiveTabFragment() as? ScrollableToTop)?.getScrollTargetView()
+        if (target !== attachedTabScrollTarget) {
+            attachedTabScrollTarget = target
+            scrollToTopController?.attachScrollTarget(target)
+            scrollToTopController?.setSuppressed(homeModel.isFastScrolling.value)
+        }
+    }
+
+    override fun scrollToTop() {
+        val b = binding ?: return
+        scrollToTopController?.reset()
+        (findActiveTabFragment() as? ScrollableToTop)?.scrollToTop()
+        b.homeAppbar.setExpanded(true, true)
     }
 
     private fun attachTabLongClickListeners(
@@ -614,6 +673,7 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>() {
                 MusicType.DOWNLOADS -> R.id.home_downloads_recycler
                 MusicType.OFFLINE_BACKUP -> R.id.home_offline_backup_recycler
             }
+        attachPillToActiveTab(binding)
     }
 
     private fun handleRecreate(recreate: Unit?) {

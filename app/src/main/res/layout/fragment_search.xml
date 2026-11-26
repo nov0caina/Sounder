@@ -25,17 +25,37 @@
                 android:layout_height="wrap_content"
                 app:navigationIcon="@drawable/ic_back_24">
 
-                <com.google.android.material.textfield.TextInputEditText
-                    android:id="@+id/search_edit_text"
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:background="@android:color/transparent"
-                    android:hint="@string/lng_search_library"
-                    android:imeOptions="actionSearch|flagNoExtractUi"
-                    android:inputType="textFilter"
-                    android:textAppearance="?attr/textAppearanceBodyLarge"
-                    android:paddingStart="@dimen/spacing_tiny"
-                    android:paddingEnd="0dp" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.textfield.TextInputEditText
+                        android:id="@+id/search_edit_text"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@android:color/transparent"
+                        android:hint="@string/lng_search_library"
+                        android:imeOptions="actionSearch|flagNoExtractUi"
+                        android:inputType="textFilter"
+                        android:textAppearance="?attr/textAppearanceBodyLarge"
+                        android:paddingStart="@dimen/spacing_tiny"
+                        android:paddingEnd="0dp" />
+
+                    <org.nov0caina.sounder.ui.RippleFixMaterialButton
+                        android:id="@+id/search_clear_btn"
+                        style="@style/Widget.Auxio.Button.Icon.Small"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="@dimen/spacing_tiny"
+                        android:contentDescription="@string/desc_clear_search"
+                        android:visibility="gone"
+                        app:icon="@drawable/ic_close_24"
+                        app:iconTint="?attr/colorOnSurfaceVariant" />
+
+                </LinearLayout>
 
             </org.nov0caina.sounder.ui.AuxioToolbar>
 
@@ -133,8 +153,11 @@
         style="@style/Widget.Auxio.RecyclerView.Grid"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        app:layout_behavior="com.google.android.material.appbar.AppBarLayout$ScrollingViewBehavior"
         tools:listitem="@layout/item_song" />
+
+    <include
+        android:id="@+id/scroll_to_top_pill"
+        layout="@layout/view_scroll_to_top_pill" />
 
     </FrameLayout>
 

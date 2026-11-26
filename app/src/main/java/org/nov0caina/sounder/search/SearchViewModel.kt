@@ -18,6 +18,7 @@
  
 package org.nov0caina.sounder.search
 
+import android.os.Parcelable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -26,6 +27,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 import org.nov0caina.sounder.R
@@ -41,6 +43,41 @@ import org.oxycblt.musikr.Library
 import org.oxycblt.musikr.Song
 import timber.log.Timber as L
 
+/** Tracks distinct search query/filter generations for scroll-to-top decisions. */
+internal class SearchQueryTracker {
+    private val _queryGeneration = MutableStateFlow(0L)
+    val queryGeneration: StateFlow<Long> = _queryGeneration.asStateFlow()
+
+    var lastQuery: String? = null
+        private set
+
+    var lastFilters: Set<MusicType>? = null
+        private set
+
+    var hasLaunchedKeyboard: Boolean = false
+
+    fun onSearch(query: String?, filters: Set<MusicType>): Boolean {
+        val queryChanged = query != lastQuery
+        val filtersChanged = lastFilters != null && filters != lastFilters
+        lastQuery = query
+        lastFilters = filters.toSet()
+        if (queryChanged || filtersChanged) {
+            _queryGeneration.value += 1
+            return true
+        }
+        return false
+    }
+
+    fun onFiltersUpdated(filters: Set<MusicType>): Boolean {
+        val changed = filters != lastFilters
+        lastFilters = filters.toSet()
+        if (changed) {
+            _queryGeneration.value += 1
+        }
+        return changed
+    }
+}
+
 /**
  * An [ViewModel] that keeps performs search operations and tracks their results.
  *
@@ -55,8 +92,18 @@ constructor(
     private val searchSettings: SearchSettings,
     private val playbackSettings: PlaybackSettings,
 ) : ViewModel(), MusicRepository.UpdateListener {
-    private var lastQuery: String? = null
+    private val queryTracker = SearchQueryTracker()
     private var currentSearchJob: Job? = null
+
+    val queryGeneration: StateFlow<Long> = queryTracker.queryGeneration
+
+    var savedLayoutManagerState: Parcelable? = null
+
+    var hasLaunchedKeyboard: Boolean
+        get() = queryTracker.hasLaunchedKeyboard
+        set(value) {
+            queryTracker.hasLaunchedKeyboard = value
+        }
 
     /** The results of the last [search] call, if any. */
     val searchResults: StateFlow<List<Item>>
@@ -77,7 +124,7 @@ constructor(
     override fun onMusicChanges(changes: MusicRepository.Changes) {
         if (changes.deviceLibrary || changes.userLibrary) {
             L.d("Music changed, re-searching library")
-            search(lastQuery)
+            search(queryTracker.lastQuery)
         }
     }
 
@@ -90,7 +137,9 @@ constructor(
     fun search(query: String?) {
         // Cancel the previous background search.
         currentSearchJob?.cancel()
-        lastQuery = query
+        if (queryTracker.onSearch(query, searchSettings.filters)) {
+            savedLayoutManagerState = null
+        }
 
         val library = musicRepository.library
         if (query.isNullOrEmpty() || library == null) {
@@ -191,7 +240,10 @@ constructor(
      */
     fun updateFilters(filters: Set<MusicType>) {
         searchSettings.filters = filters
-        search(lastQuery)
+        if (queryTracker.onFiltersUpdated(filters)) {
+            savedLayoutManagerState = null
+        }
+        search(queryTracker.lastQuery)
     }
 
     private companion object {

@@ -40,9 +40,13 @@ import org.nov0caina.sounder.databinding.FragmentDetailBinding
 import org.nov0caina.sounder.detail.list.DetailListAdapter
 import org.nov0caina.sounder.list.ListFragment
 import org.nov0caina.sounder.list.ListViewModel
+import org.nov0caina.sounder.list.recycler.FastScrollRecyclerView
 import org.nov0caina.sounder.list.recycler.SwipeToQueueHelper
 import org.nov0caina.sounder.music.MusicViewModel
 import org.nov0caina.sounder.playback.PlaybackViewModel
+import org.nov0caina.sounder.ui.ScrollToTopPillController
+import org.nov0caina.sounder.ui.ScrollableToTop
+import org.nov0caina.sounder.ui.SmartScrollToTop
 import org.nov0caina.sounder.util.getDimenPixels
 import org.nov0caina.sounder.util.showToast
 import org.nov0caina.sounder.util.systemBarInsetsCompat
@@ -53,7 +57,9 @@ import org.oxycblt.musikr.Song
 abstract class DetailFragment<P : MusicParent, C : Music> :
     ListFragment<C, FragmentDetailBinding>(),
     DetailListAdapter.Listener<C>,
-    AppBarLayout.OnOffsetChangedListener {
+    AppBarLayout.OnOffsetChangedListener,
+    FastScrollRecyclerView.Listener,
+    ScrollableToTop {
     protected val detailModel: DetailViewModel by activityViewModels()
     override val listModel: ListViewModel by activityViewModels()
     override val musicModel: MusicViewModel by activityViewModels()
@@ -61,6 +67,7 @@ abstract class DetailFragment<P : MusicParent, C : Music> :
     @Inject lateinit var imageLoader: ImageLoader
 
     protected var touchHelper: ItemTouchHelper? = null
+    private var scrollToTopController: ScrollToTopPillController? = null
     private var spacingSmall = 0
     private var lastHadDualPane = false
     private var lastWasScrolled = false
@@ -127,9 +134,21 @@ abstract class DetailFragment<P : MusicParent, C : Music> :
             setNavigationOnClickListener { findNavController().navigateUp() }
             setOnMenuItemClickListener(this@DetailFragment)
             setOnOverflowMenuClick { onOpenParentMenu() }
+            titleContainer.setOnClickListener {
+                if (titleContainer.alpha > 0.5f || binding.detailAppbar == null) {
+                    scrollToTop()
+                }
+            }
         }
 
-        binding.detailRecycler.apply { adapter = getDetailListAdapter() }
+        binding.detailRecycler.apply {
+            adapter = getDetailListAdapter()
+            listener = this@DetailFragment
+        }
+        scrollToTopController =
+            ScrollToTopPillController(binding.scrollToTopPill.root) { scrollToTop() }.apply {
+                attachRecyclerView(binding.detailRecycler)
+            }
         setupItemTouchHelper(binding)
 
         spacingSmall = requireContext().getDimenPixels(R.dimen.spacing_small)
@@ -164,14 +183,28 @@ abstract class DetailFragment<P : MusicParent, C : Music> :
         return getDetailListAdapter().currentList.getOrNull(pos) is Song
     }
 
+    override fun onFastScrollingChanged(isFastScrolling: Boolean) {
+        scrollToTopController?.setSuppressed(isFastScrolling)
+    }
+
+    override fun scrollToTop() {
+        val b = binding ?: return
+        scrollToTopController?.reset()
+        SmartScrollToTop.scrollRecyclerToTop(b.detailRecycler, b.detailAppbar)
+    }
+
     override fun onDestroyBinding(binding: FragmentDetailBinding) {
         // see onBindingCreated
         saveStateInMemory(binding)
         super.onDestroyBinding(binding)
+        scrollToTopController?.detach()
+        scrollToTopController = null
         touchHelper?.attachToRecyclerView(null)
         touchHelper = null
         binding.detailAppbar?.removeOnOffsetChangedListener(this)
         binding.detailNormalToolbar.setOnMenuItemClickListener(null)
+        binding.detailNormalToolbar.titleContainer.setOnClickListener(null)
+        binding.detailRecycler.listener = null
         binding.detailRecycler.adapter = null
     }
 

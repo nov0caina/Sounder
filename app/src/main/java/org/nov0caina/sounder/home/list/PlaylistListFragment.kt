@@ -20,6 +20,7 @@ package org.nov0caina.sounder.home.list
 
 import android.os.Bundle
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
@@ -27,6 +28,7 @@ import androidx.fragment.app.activityViewModels
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.FragmentHomeListBinding
 import org.nov0caina.sounder.detail.DetailViewModel
+import org.nov0caina.sounder.home.HomeFragment
 import org.nov0caina.sounder.home.HomeViewModel
 import org.nov0caina.sounder.list.ListFragment
 import org.nov0caina.sounder.list.ListViewModel
@@ -40,6 +42,8 @@ import org.nov0caina.sounder.music.MusicViewModel
 import org.nov0caina.sounder.music.resolveName
 import org.nov0caina.sounder.playback.PlaybackViewModel
 import org.nov0caina.sounder.playback.formatDurationMsPopup
+import org.nov0caina.sounder.ui.ScrollableToTop
+import org.nov0caina.sounder.ui.SmartScrollToTop
 import org.nov0caina.sounder.util.collect
 import org.nov0caina.sounder.util.collectImmediately
 import org.oxycblt.musikr.Music
@@ -55,7 +59,8 @@ import org.oxycblt.musikr.Song
 class PlaylistListFragment :
     ListFragment<Playlist, FragmentHomeListBinding>(),
     FastScrollRecyclerView.PopupProvider,
-    FastScrollRecyclerView.Listener {
+    FastScrollRecyclerView.Listener,
+    ScrollableToTop {
     private val homeModel: HomeViewModel by activityViewModels()
     private val detailModel: DetailViewModel by activityViewModels()
     override val listModel: ListViewModel by activityViewModels()
@@ -101,6 +106,13 @@ class PlaylistListFragment :
                 playlistAdapter.notifyItemRangeChanged(0, playlistAdapter.itemCount)
             }
         }
+        (parentFragment as? HomeFragment)?.onChildScrollViewReady(this)
+    }
+
+    override fun getScrollTargetView(): View? = binding?.homeRecycler
+
+    override fun scrollToTop() {
+        binding?.homeRecycler?.let { SmartScrollToTop.scrollRecyclerToTop(it) }
     }
 
     override fun onDestroyBinding(binding: FragmentHomeListBinding) {

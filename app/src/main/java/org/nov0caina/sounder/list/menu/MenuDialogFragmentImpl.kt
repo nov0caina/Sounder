@@ -27,6 +27,7 @@ import androidx.core.os.bundleOf
 import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.ViewModelProvider
+import androidx.navigation.findNavController
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -51,6 +52,7 @@ import org.nov0caina.sounder.online.download.DownloadManager
 import org.nov0caina.sounder.online.model.OnlineSong
 import org.nov0caina.sounder.playback.PlaybackViewModel
 import org.nov0caina.sounder.playback.formatDurationMs
+import org.nov0caina.sounder.ui.BottomNavTabPolicy
 import org.nov0caina.sounder.util.MediaDeletionUtil
 import org.nov0caina.sounder.util.NetworkUtil
 import org.nov0caina.sounder.util.StoragePermissionHelper
@@ -311,8 +313,10 @@ class SongMenuDialogFragment : MenuDialogFragment<Menu.ForSong>() {
                     val artistName = menu.song.artists.firstOrNull()?.name?.resolve(context)?.ifBlank { null } ?: onlineTrack.artist
                     val artistId = onlineTrack.artistId ?: ""
                     if (artistName.isNotBlank()) {
+                        val navController = requireActivity().findNavController(R.id.explore_nav_host)
+                        BottomNavTabPolicy.ensureOnlineTabForCrossTabNav(navController)
                         val args = bundleOf("artistId" to artistId, "artistName" to artistName)
-                        findNavController().navigate(R.id.action_global_online_artist, args)
+                        navController.navigate(R.id.action_global_online_artist, args)
                     } else {
                         detailModel.showArtist(menu.song)
                     }
@@ -336,8 +340,10 @@ class SongMenuDialogFragment : MenuDialogFragment<Menu.ForSong>() {
                     val artistName = menu.song.artists.firstOrNull()?.name?.resolve(context)?.ifBlank { null } ?: onlineTrack.artist
                     val albumId = onlineTrack.albumId ?: ""
                     if (albumTitle.isNotBlank()) {
+                        val navController = requireActivity().findNavController(R.id.explore_nav_host)
+                        BottomNavTabPolicy.ensureOnlineTabForCrossTabNav(navController)
                         val args = bundleOf("albumId" to albumId, "albumTitle" to albumTitle, "artistName" to artistName)
-                        findNavController().navigate(R.id.action_global_online_album, args)
+                        navController.navigate(R.id.action_global_online_album, args)
                     } else {
                         detailModel.showAlbum(menu.song.album)
                     }
@@ -409,8 +415,10 @@ class AlbumMenuDialogFragment : MenuDialogFragment<Menu.ForAlbum>() {
                 val isOnline = NetworkUtil.isConnected(context)
                 val isOnlineAlbum = menu.album.songs.isNotEmpty() && menu.album.songs.all { it is OnlineSong }
                 if (isOnlineAlbum && isOnline && artistName.isNotBlank()) {
+                    val navController = requireActivity().findNavController(R.id.explore_nav_host)
+                    BottomNavTabPolicy.ensureOnlineTabForCrossTabNav(navController)
                     val args = bundleOf("artistId" to "", "artistName" to artistName)
-                    findNavController().navigate(R.id.action_global_online_artist, args)
+                    navController.navigate(R.id.action_global_online_artist, args)
                 } else {
                     detailModel.showArtist(menu.album)
                 }
@@ -429,12 +437,14 @@ class AlbumMenuDialogFragment : MenuDialogFragment<Menu.ForAlbum>() {
                     ?.resolve(context)
                     ?: ""
                 if (albumTitle.isNotBlank()) {
+                    val navController = requireActivity().findNavController(R.id.explore_nav_host)
+                    BottomNavTabPolicy.ensureOnlineTabForCrossTabNav(navController)
                     val args = bundleOf(
                         "albumId" to "",
                         "albumTitle" to albumTitle,
                         "artistName" to artistName,
                     )
-                    findNavController().navigate(R.id.action_global_online_album, args)
+                    navController.navigate(R.id.action_global_online_album, args)
                 }
             }
             R.id.action_delete_download_album -> {
@@ -611,8 +621,10 @@ class ArtistMenuDialogFragment : MenuDialogFragment<Menu.ForArtist>() {
                 }
                 val artistName = menu.artist.name.resolve(context)
                 if (artistName.isNotBlank()) {
+                    val navController = requireActivity().findNavController(R.id.explore_nav_host)
+                    BottomNavTabPolicy.ensureOnlineTabForCrossTabNav(navController)
                     val args = bundleOf("artistId" to "", "artistName" to artistName)
-                    findNavController().navigate(R.id.action_global_online_artist, args)
+                    navController.navigate(R.id.action_global_online_artist, args)
                 }
             }
             R.id.action_change_artist_photo -> {

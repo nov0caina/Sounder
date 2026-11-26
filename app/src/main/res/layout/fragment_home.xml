@@ -153,6 +153,10 @@
 
         </com.google.android.material.card.MaterialCardView>
 
+        <include
+            android:id="@+id/scroll_to_top_pill"
+            layout="@layout/view_scroll_to_top_pill" />
+
     </FrameLayout>
 
 

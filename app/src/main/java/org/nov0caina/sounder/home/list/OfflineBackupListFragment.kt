@@ -3,6 +3,7 @@ package org.nov0caina.sounder.home.list
 import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
+import android.view.View
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.fragment.app.activityViewModels
@@ -14,15 +15,19 @@ import com.google.android.material.snackbar.Snackbar
 import dagger.hilt.android.AndroidEntryPoint
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.FragmentOfflineBackupListBinding
+import org.nov0caina.sounder.home.HomeFragment
 import org.nov0caina.sounder.list.ListViewModel
 import org.nov0caina.sounder.list.recycler.SwipeToQueueHelper
 import org.nov0caina.sounder.music.MusicViewModel
+import org.nov0caina.sounder.online.download.DownloadStatus
 import org.nov0caina.sounder.online.model.OnlineSong
 import org.nov0caina.sounder.online.model.OnlineTrack
 import org.nov0caina.sounder.online.ui.OfflineBackupUiBinder
 import org.nov0caina.sounder.online.ui.OnlineTrackAdapter
 import org.nov0caina.sounder.playback.PlaySong
 import org.nov0caina.sounder.playback.PlaybackViewModel
+import org.nov0caina.sounder.ui.ScrollableToTop
+import org.nov0caina.sounder.ui.SmartScrollToTop
 import org.nov0caina.sounder.ui.ViewBindingFragment
 import org.nov0caina.sounder.util.collect
 import org.nov0caina.sounder.util.collectImmediately
@@ -33,7 +38,8 @@ import org.nov0caina.sounder.util.showToast
  * rotating cached streaming tracks, storage footprint in MB, and quick filter chips.
  */
 @AndroidEntryPoint
-class OfflineBackupListFragment : ViewBindingFragment<FragmentOfflineBackupListBinding>() {
+class OfflineBackupListFragment :
+    ViewBindingFragment<FragmentOfflineBackupListBinding>(), ScrollableToTop {
 
     private val backupModel: OfflineBackupViewModel by viewModels()
     private val playbackModel: PlaybackViewModel by activityViewModels()
@@ -42,6 +48,7 @@ class OfflineBackupListFragment : ViewBindingFragment<FragmentOfflineBackupListB
 
     private var trackAdapter: OnlineTrackAdapter? = null
     private var touchHelper: ItemTouchHelper? = null
+    private var lastDownloadStatuses: Map<String, DownloadStatus>? = null
 
     override fun onCreateBinding(inflater: LayoutInflater) =
         FragmentOfflineBackupListBinding.inflate(inflater)
@@ -144,20 +151,33 @@ class OfflineBackupListFragment : ViewBindingFragment<FragmentOfflineBackupListB
             trackAdapter?.submitList(filtered)
         }
 
-        collect(backupModel.downloads) {
-            trackAdapter?.notifyDataSetChanged()
+        collect(backupModel.downloads) { items ->
+            val statusMap = items.associate { it.trackId to it.status }
+            if (statusMap != lastDownloadStatuses) {
+                lastDownloadStatuses = statusMap
+                trackAdapter?.refreshTrackStates()
+            }
         }
 
         collect(musicModel.indexingState) {
-            trackAdapter?.notifyDataSetChanged()
+            trackAdapter?.refreshTrackStates()
         }
 
         collect(playbackModel.song) {
-            trackAdapter?.notifyDataSetChanged()
+            trackAdapter?.refreshTrackStates()
         }
 
         collect(playbackModel.isPlaying) {
-            trackAdapter?.notifyDataSetChanged()
+            trackAdapter?.refreshTrackStates()
+        }
+        (parentFragment as? HomeFragment)?.onChildScrollViewReady(this)
+    }
+
+    override fun getScrollTargetView(): View? = binding?.offlineBackupContent?.offlineBackupRoot
+
+    override fun scrollToTop() {
+        binding?.offlineBackupContent?.offlineBackupRoot?.let {
+            SmartScrollToTop.scrollNestedToTop(it)
         }
     }
 
@@ -168,6 +188,7 @@ class OfflineBackupListFragment : ViewBindingFragment<FragmentOfflineBackupListB
 
     override fun onDestroyBinding(binding: FragmentOfflineBackupListBinding) {
         super.onDestroyBinding(binding)
+        lastDownloadStatuses = null
         touchHelper?.attachToRecyclerView(null)
         touchHelper = null
         binding.offlineBackupContent.offlineBackupRecycler.adapter = null

@@ -2,6 +2,7 @@ package org.nov0caina.sounder.home.list
 
 import android.os.Bundle
 import android.view.LayoutInflater
+import android.view.View
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.fragment.app.activityViewModels
@@ -13,6 +14,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import java.util.Calendar
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.FragmentHomeListBinding
+import org.nov0caina.sounder.home.HomeFragment
 import org.nov0caina.sounder.home.HomeViewModel
 import org.nov0caina.sounder.list.ListFragment
 import org.nov0caina.sounder.list.ListViewModel
@@ -23,6 +25,8 @@ import org.nov0caina.sounder.music.MusicViewModel
 import org.nov0caina.sounder.online.download.DownloadItem
 import org.nov0caina.sounder.online.download.DownloadStatus
 import org.nov0caina.sounder.playback.PlaybackViewModel
+import org.nov0caina.sounder.ui.ScrollableToTop
+import org.nov0caina.sounder.ui.SmartScrollToTop
 import org.nov0caina.sounder.util.collectImmediately
 import org.nov0caina.sounder.util.showToast
 import org.oxycblt.musikr.Music
@@ -37,7 +41,8 @@ import org.oxycblt.musikr.Song
 class RecentDownloadsListFragment :
     ListFragment<Song, FragmentHomeListBinding>(),
     FastScrollRecyclerView.PopupProvider,
-    FastScrollRecyclerView.Listener {
+    FastScrollRecyclerView.Listener,
+    ScrollableToTop {
 
     private val homeModel: HomeViewModel by activityViewModels()
     private val recentDownloadsModel: RecentDownloadsViewModel by viewModels()
@@ -108,6 +113,13 @@ class RecentDownloadsListFragment :
             playbackModel.isPlaying,
             ::updatePlayback,
         )
+        (parentFragment as? HomeFragment)?.onChildScrollViewReady(this)
+    }
+
+    override fun getScrollTargetView(): View? = binding?.homeRecycler
+
+    override fun scrollToTop() {
+        binding?.homeRecycler?.let { SmartScrollToTop.scrollRecyclerToTop(it) }
     }
 
     override fun onResume() {

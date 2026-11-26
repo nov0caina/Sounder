@@ -68,6 +68,7 @@ import org.nov0caina.sounder.playback.state.RepeatMode
 import org.nov0caina.sounder.playback.ui.StyledSeekBar
 import org.nov0caina.sounder.playback.ui.stepper.Direction
 import org.nov0caina.sounder.playback.ui.stepper.StepperOverlay
+import org.nov0caina.sounder.ui.BottomNavTabPolicy
 import org.nov0caina.sounder.playback.ui.swiper.CarouselTransformer
 import org.nov0caina.sounder.playback.ui.swiper.CoverPagerAdapter
 import org.nov0caina.sounder.playback.ui.swiper.UserAwarePagerCallback
@@ -648,12 +649,16 @@ class PlaybackPanelFragment :
             val albumId = track.albumId.orEmpty()
             val albumTitle = track.album?.takeIf { it.isNotBlank() } ?: track.title
             val artistName = track.artist
+            val navController = requireActivity().findNavController(R.id.explore_nav_host)
+            BottomNavTabPolicy.ensureOnlineTabForCrossTabNav(navController)
             if (albumId.isNotEmpty()) {
-                requireActivity().findNavController(R.id.explore_nav_host)
-                    .navigateSafe(InnerDirections.actionGlobalOnlineAlbum(albumId, albumTitle, artistName))
+                navController.navigateSafe(
+                    InnerDirections.actionGlobalOnlineAlbum(albumId, albumTitle, artistName)
+                )
             } else {
-                requireActivity().findNavController(R.id.explore_nav_host)
-                    .navigateSafe(InnerDirections.actionGlobalOnlineArtist(track.artistId.orEmpty(), artistName))
+                navController.navigateSafe(
+                    InnerDirections.actionGlobalOnlineArtist(track.artistId.orEmpty(), artistName)
+                )
             }
         } else {
             detailModel.showAlbum(song)
@@ -667,8 +672,11 @@ class PlaybackPanelFragment :
             val track = song.onlineTrack
             val artistId = track.artistId.orEmpty()
             val artistName = song.artists.firstOrNull()?.name?.resolve(requireContext()) ?: track.artist
-            requireActivity().findNavController(R.id.explore_nav_host)
-                .navigateSafe(InnerDirections.actionGlobalOnlineArtist(artistId, artistName))
+            val navController = requireActivity().findNavController(R.id.explore_nav_host)
+            BottomNavTabPolicy.ensureOnlineTabForCrossTabNav(navController)
+            navController.navigateSafe(
+                InnerDirections.actionGlobalOnlineArtist(artistId, artistName)
+            )
         } else {
             detailModel.showArtist(song)
         }
@@ -682,12 +690,16 @@ class PlaybackPanelFragment :
             val albumId = track.albumId.orEmpty()
             val albumTitle = track.album?.takeIf { it.isNotBlank() } ?: track.title
             val artistName = track.artist
+            val navController = requireActivity().findNavController(R.id.explore_nav_host)
+            BottomNavTabPolicy.ensureOnlineTabForCrossTabNav(navController)
             if (albumId.isNotEmpty()) {
-                requireActivity().findNavController(R.id.explore_nav_host)
-                    .navigateSafe(InnerDirections.actionGlobalOnlineAlbum(albumId, albumTitle, artistName))
+                navController.navigateSafe(
+                    InnerDirections.actionGlobalOnlineAlbum(albumId, albumTitle, artistName)
+                )
             } else {
-                requireActivity().findNavController(R.id.explore_nav_host)
-                    .navigateSafe(InnerDirections.actionGlobalOnlineArtist(track.artistId.orEmpty(), artistName))
+                navController.navigateSafe(
+                    InnerDirections.actionGlobalOnlineArtist(track.artistId.orEmpty(), artistName)
+                )
             }
         } else {
             detailModel.showAlbum(song.album)

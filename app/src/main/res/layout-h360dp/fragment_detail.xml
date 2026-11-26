@@ -194,13 +194,25 @@
 
     </org.nov0caina.sounder.ui.CoordinatorAppBarLayout>
 
+    <FrameLayout
+        android:id="@+id/detail_recycler_container"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:clipToPadding="false"
+        app:layout_behavior="com.google.android.material.appbar.AppBarLayout$ScrollingViewBehavior">
+
     <org.nov0caina.sounder.list.recycler.FastScrollRecyclerView
         android:id="@+id/detail_recycler"
         style="@style/Widget.Auxio.RecyclerView.Linear"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        app:layout_behavior="com.google.android.material.appbar.AppBarLayout$ScrollingViewBehavior"
         tools:listitem="@layout/item_song" />
+
+    <include
+        android:id="@+id/scroll_to_top_pill"
+        layout="@layout/view_scroll_to_top_pill" />
+
+    </FrameLayout>
 
 </androidx.coordinatorlayout.widget.CoordinatorLayout>
 </FrameLayout>

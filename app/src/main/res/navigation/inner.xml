@@ -3,21 +3,25 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/inner"
-    app:startDestination="@id/home_feed_fragment">
+    app:startDestination="@id/tab_home_graph">
 
     <action
         android:id="@+id/action_global_home_feed"
-        app:destination="@id/home_feed_fragment"
+        app:destination="@id/tab_home_graph"
         app:launchSingleTop="true"
-        app:popUpTo="@id/home_feed_fragment"
-        app:popUpToInclusive="false" />
+        app:popUpTo="@id/tab_home_graph"
+        app:popUpToInclusive="true"
+        app:popUpToSaveState="true"
+        app:restoreState="true" />
 
     <action
         android:id="@+id/action_global_discover"
-        app:destination="@id/discover_fragment"
+        app:destination="@id/tab_discover_graph"
         app:launchSingleTop="true"
-        app:popUpTo="@id/home_feed_fragment"
-        app:popUpToInclusive="false" />
+        app:popUpTo="@id/tab_home_graph"
+        app:popUpToInclusive="true"
+        app:popUpToSaveState="true"
+        app:restoreState="true" />
 
     <action
         android:id="@+id/action_global_search"
@@ -26,10 +30,12 @@
 
     <action
         android:id="@+id/action_global_library"
-        app:destination="@id/home_fragment"
+        app:destination="@id/tab_library_graph"
         app:launchSingleTop="true"
-        app:popUpTo="@id/home_feed_fragment"
-        app:popUpToInclusive="false" />
+        app:popUpTo="@id/tab_home_graph"
+        app:popUpToInclusive="true"
+        app:popUpToSaveState="true"
+        app:restoreState="true" />
 
     <action
         android:id="@+id/action_global_artist_detail"
@@ -95,128 +101,146 @@
         android:id="@+id/action_global_selection_menu"
         app:destination="@id/selection_menu_dialog" />
 
-    <fragment
-        android:id="@+id/home_feed_fragment"
-        android:name="org.nov0caina.sounder.online.ui.HomeFeedFragment"
-        android:label="home_feed_fragment"
-        tools:layout="@layout/fragment_home_feed">
-        <action
-            android:id="@+id/show_online_artist"
-            app:destination="@id/online_artist_fragment" />
-        <action
-            android:id="@+id/show_online_album"
-            app:destination="@id/online_album_fragment" />
-        <action
-            android:id="@+id/show_playlist"
-            app:destination="@id/playlist_detail_fragment" />
-    </fragment>
+    <navigation
+        android:id="@+id/tab_home_graph"
+        app:startDestination="@id/home_feed_fragment">
 
-    <fragment
-        android:id="@+id/home_fragment"
-        android:name="org.nov0caina.sounder.home.HomeFragment"
-        android:label="home_fragment"
-        tools:layout="@layout/fragment_home">
-        <action
-            android:id="@+id/search"
-            app:destination="@id/search_fragment" />
-        <action
-            android:id="@+id/sort_songs"
-            app:destination="@+id/song_sort_dialog" />
-        <action
-            android:id="@+id/sort_albums"
-            app:destination="@+id/album_sort_dialog" />
-        <action
-            android:id="@+id/sort_artists"
-            app:destination="@+id/artist_sort_dialog" />
-        <action
-            android:id="@+id/sort_genres"
-            app:destination="@+id/genre_sort_dialog" />
-        <action
-            android:id="@+id/sort_playlists"
-            app:destination="@+id/playlist_sort_dialog" />
-        <action
-            android:id="@+id/show_song"
-            app:destination="@id/song_detail_dialog" />
-        <action
-            android:id="@+id/show_album"
-            app:destination="@id/album_detail_fragment" />
-        <action
-            android:id="@+id/show_artist"
-            app:destination="@id/artist_detail_fragment" />
-        <action
-            android:id="@+id/show_genre"
-            app:destination="@id/genre_detail_fragment" />
-        <action
-            android:id="@+id/show_playlist"
-            app:destination="@id/playlist_detail_fragment" />
-        <action
-            android:id="@+id/open_song_menu"
-            app:destination="@id/song_menu_dialog" />
-        <action
-            android:id="@+id/open_album_menu"
-            app:destination="@id/album_menu_dialog" />
-        <action
-            android:id="@+id/open_artist_menu"
-            app:destination="@id/artist_menu_dialog" />
-        <action
-            android:id="@+id/open_genre_menu"
-            app:destination="@id/genre_menu_dialog" />
-        <action
-            android:id="@+id/open_playlist_menu"
-            app:destination="@id/playlist_menu_dialog" />
-        <action
-            android:id="@+id/open_selection_menu"
-            app:destination="@id/selection_menu_dialog" />
-        <action
-            android:id="@+id/new_playlist"
-            app:destination="@id/new_playlist_dialog" />
-        <action
-            android:id="@+id/rename_playlist"
-            app:destination="@id/rename_playlist_dialog" />
-        <action
-            android:id="@+id/export_playlist"
-            app:destination="@id/export_playlist_dialog" />
-        <action
-            android:id="@+id/delete_playlist"
-            app:destination="@id/delete_playlist_dialog" />
-        <action
-            android:id="@+id/add_to_playlist"
-            app:destination="@id/add_to_playlist_dialog" />
-        <action
-            android:id="@+id/show_artist_choices"
-            app:destination="@id/show_artist_choices_dialog" />
-        <action
-            android:id="@+id/play_from_artist"
-            app:destination="@id/play_from_artist_dialog" />
-        <action
-            android:id="@+id/play_from_genre"
-            app:destination="@id/play_from_genre_dialog" />
-        <action
-            android:id="@+id/report_error"
-            app:destination="@id/error_details_dialog" />
-        <action
-            android:id="@+id/choose_locations"
-            app:destination="@id/music_locations_dialog" />
-        <action
-            android:id="@+id/discover"
-            app:destination="@id/discover_fragment" />
-    </fragment>
+        <fragment
+            android:id="@+id/home_feed_fragment"
+            android:name="org.nov0caina.sounder.online.ui.HomeFeedFragment"
+            android:label="home_feed_fragment"
+            tools:layout="@layout/fragment_home_feed">
+            <action
+                android:id="@+id/show_online_artist"
+                app:destination="@id/online_artist_fragment" />
+            <action
+                android:id="@+id/show_online_album"
+                app:destination="@id/online_album_fragment" />
+            <action
+                android:id="@+id/show_playlist"
+                app:destination="@id/playlist_detail_fragment" />
+        </fragment>
 
-    <fragment
-        android:id="@+id/discover_fragment"
-        android:name="org.nov0caina.sounder.online.ui.DiscoverFragment"
-        android:label="discover_fragment"
-        tools:layout="@layout/fragment_discover">
-        <action
-            android:id="@+id/show_online_artist"
-            app:destination="@id/online_artist_fragment" />
-        <action
-            android:id="@+id/show_online_album"
-            app:destination="@id/online_album_fragment" />
-        <action
-            android:id="@+id/show_playlist"
-            app:destination="@id/playlist_detail_fragment" />
-    </fragment>
+    </navigation>
+
+    <navigation
+        android:id="@+id/tab_library_graph"
+        app:startDestination="@id/home_fragment">
+
+        <fragment
+            android:id="@+id/home_fragment"
+            android:name="org.nov0caina.sounder.home.HomeFragment"
+            android:label="home_fragment"
+            tools:layout="@layout/fragment_home">
+            <action
+                android:id="@+id/search"
+                app:destination="@id/search_fragment" />
+            <action
+                android:id="@+id/sort_songs"
+                app:destination="@+id/song_sort_dialog" />
+            <action
+                android:id="@+id/sort_albums"
+                app:destination="@+id/album_sort_dialog" />
+            <action
+                android:id="@+id/sort_artists"
+                app:destination="@+id/artist_sort_dialog" />
+            <action
+                android:id="@+id/sort_genres"
+                app:destination="@+id/genre_sort_dialog" />
+            <action
+                android:id="@+id/sort_playlists"
+                app:destination="@+id/playlist_sort_dialog" />
+            <action
+                android:id="@+id/show_song"
+                app:destination="@id/song_detail_dialog" />
+            <action
+                android:id="@+id/show_album"
+                app:destination="@id/album_detail_fragment" />
+            <action
+                android:id="@+id/show_artist"
+                app:destination="@id/artist_detail_fragment" />
+            <action
+                android:id="@+id/show_genre"
+                app:destination="@id/genre_detail_fragment" />
+            <action
+                android:id="@+id/show_playlist"
+                app:destination="@id/playlist_detail_fragment" />
+            <action
+                android:id="@+id/open_song_menu"
+                app:destination="@id/song_menu_dialog" />
+            <action
+                android:id="@+id/open_album_menu"
+                app:destination="@id/album_menu_dialog" />
+            <action
+                android:id="@+id/open_artist_menu"
+                app:destination="@id/artist_menu_dialog" />
+            <action
+                android:id="@+id/open_genre_menu"
+                app:destination="@id/genre_menu_dialog" />
+            <action
+                android:id="@+id/open_playlist_menu"
+                app:destination="@id/playlist_menu_dialog" />
+            <action
+                android:id="@+id/open_selection_menu"
+                app:destination="@id/selection_menu_dialog" />
+            <action
+                android:id="@+id/new_playlist"
+                app:destination="@id/new_playlist_dialog" />
+            <action
+                android:id="@+id/rename_playlist"
+                app:destination="@id/rename_playlist_dialog" />
+            <action
+                android:id="@+id/export_playlist"
+                app:destination="@id/export_playlist_dialog" />
+            <action
+                android:id="@+id/delete_playlist"
+                app:destination="@id/delete_playlist_dialog" />
+            <action
+                android:id="@+id/add_to_playlist"
+                app:destination="@id/add_to_playlist_dialog" />
+            <action
+                android:id="@+id/show_artist_choices"
+                app:destination="@id/show_artist_choices_dialog" />
+            <action
+                android:id="@+id/play_from_artist"
+                app:destination="@id/play_from_artist_dialog" />
+            <action
+                android:id="@+id/play_from_genre"
+                app:destination="@id/play_from_genre_dialog" />
+            <action
+                android:id="@+id/report_error"
+                app:destination="@id/error_details_dialog" />
+            <action
+                android:id="@+id/choose_locations"
+                app:destination="@id/music_locations_dialog" />
+            <action
+                android:id="@+id/discover"
+                app:destination="@id/discover_fragment" />
+        </fragment>
+
+    </navigation>
+
+    <navigation
+        android:id="@+id/tab_discover_graph"
+        app:startDestination="@id/discover_fragment">
+
+        <fragment
+            android:id="@+id/discover_fragment"
+            android:name="org.nov0caina.sounder.online.ui.DiscoverFragment"
+            android:label="discover_fragment"
+            tools:layout="@layout/fragment_discover">
+            <action
+                android:id="@+id/show_online_artist"
+                app:destination="@id/online_artist_fragment" />
+            <action
+                android:id="@+id/show_online_album"
+                app:destination="@id/online_album_fragment" />
+            <action
+                android:id="@+id/show_playlist"
+                app:destination="@id/playlist_detail_fragment" />
+        </fragment>
+
+    </navigation>
 
     <fragment
         android:id="@+id/online_artist_fragment"
@@ -251,6 +275,10 @@
         <argument
             android:name="artistName"
             app:argType="string" />
+        <argument
+            android:name="artistId"
+            app:argType="string"
+            android:defaultValue="" />
         <action
             android:id="@+id/show_online_artist"
             app:destination="@id/online_artist_fragment" />

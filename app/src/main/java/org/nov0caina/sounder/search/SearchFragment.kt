@@ -25,6 +25,7 @@ import android.view.inputmethod.InputMethodManager
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.isInvisible
+import androidx.core.view.isVisible
 import androidx.core.view.postDelayed
 import androidx.core.widget.addTextChangedListener
 import androidx.fragment.app.activityViewModels
@@ -56,6 +57,9 @@ import org.nov0caina.sounder.online.artist.ArtistCoverResolver
 import org.nov0caina.sounder.playback.PlaybackDecision
 import org.nov0caina.sounder.playback.PlaybackViewModel
 import org.nov0caina.sounder.ui.FadingToolbarOffsetListener
+import org.nov0caina.sounder.ui.ScrollToTopPillController
+import org.nov0caina.sounder.ui.ScrollableToTop
+import org.nov0caina.sounder.ui.SmartScrollToTop
 import org.nov0caina.sounder.util.collect
 import org.nov0caina.sounder.util.collectImmediately
 import org.nov0caina.sounder.util.context
@@ -81,7 +85,7 @@ import timber.log.Timber as L
  * TODO: Better keyboard management
  */
 @AndroidEntryPoint
-class SearchFragment : ListFragment<Music, FragmentSearchBinding>() {
+class SearchFragment : ListFragment<Music, FragmentSearchBinding>(), ScrollableToTop {
     private val searchModel: SearchViewModel by viewModels()
     private val detailModel: DetailViewModel by activityViewModels()
     override val listModel: ListViewModel by activityViewModels()
@@ -94,7 +98,8 @@ class SearchFragment : ListFragment<Music, FragmentSearchBinding>() {
     private var getContentLauncher: ActivityResultLauncher<String>? = null
     private var pendingImportTarget: Playlist? = null
     private var imm: InputMethodManager? = null
-    private var launchedKeyboard = false
+    private var scrollToTopController: ScrollToTopPillController? = null
+    private var lastScrolledGeneration: Long = -1L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -144,17 +149,30 @@ class SearchFragment : ListFragment<Music, FragmentSearchBinding>() {
 
         binding.searchEditText.apply {
             addTextChangedListener { text ->
+                binding.searchClearBtn.isVisible = !text.isNullOrEmpty()
                 // Run the search with the updated text as the query
                 searchModel.search(text?.toString()?.trim())
             }
 
-            if (!launchedKeyboard) {
-                // Auto-open the keyboard when this view is shown
+            if (!searchModel.hasLaunchedKeyboard && text.isNullOrEmpty()) {
+                // Auto-open the keyboard when this view is first shown
                 L.d("Keyboard is not shown yet")
                 showKeyboard(this)
-                launchedKeyboard = true
+                searchModel.hasLaunchedKeyboard = true
             }
         }
+        binding.searchClearBtn.isVisible = !binding.searchEditText.text.isNullOrEmpty()
+        binding.searchClearBtn.setOnClickListener {
+            binding.searchEditText.text?.clear()
+            showKeyboard(binding.searchEditText)
+        }
+
+        lastScrolledGeneration =
+            if (searchModel.savedLayoutManagerState != null) {
+                searchModel.queryGeneration.value
+            } else {
+                -1L
+            }
 
         val filters = searchModel.filters
         binding.searchFilterSongs.isChecked = MusicType.SONGS in filters
@@ -189,6 +207,10 @@ class SearchFragment : ListFragment<Music, FragmentSearchBinding>() {
                 item is PlainDivider || item is PlainHeader
             }
         }
+        scrollToTopController =
+            ScrollToTopPillController(binding.scrollToTopPill.root) { scrollToTop() }.apply {
+                attachRecyclerView(binding.searchRecycler)
+            }
 
         touchHelper =
             ItemTouchHelper(
@@ -239,8 +261,18 @@ class SearchFragment : ListFragment<Music, FragmentSearchBinding>() {
         }
     }
 
+    override fun scrollToTop() {
+        val b = binding ?: return
+        scrollToTopController?.reset()
+        SmartScrollToTop.scrollRecyclerToTop(b.searchRecycler, b.searchAppbar)
+    }
+
     override fun onDestroyBinding(binding: FragmentSearchBinding) {
+        searchModel.savedLayoutManagerState =
+            binding.searchRecycler.layoutManager?.onSaveInstanceState()
         super.onDestroyBinding(binding)
+        scrollToTopController?.detach()
+        scrollToTopController = null
         touchHelper?.attachToRecyclerView(null)
         touchHelper = null
         binding.searchNormalToolbar.setOnMenuItemClickListener(null)
@@ -273,17 +305,26 @@ class SearchFragment : ListFragment<Music, FragmentSearchBinding>() {
         // Don't show the RecyclerView (and it's stray overscroll effects) when there
         // are no results.
         binding.searchRecycler.isInvisible = results.isEmpty()
+        scrollToTopController?.setSuppressed(results.isEmpty())
         searchAdapter.update(results.toMutableList(), null) {
-            // I would make it so that the position is only scrolled back to the top when
-            // the query actually changes instead of once every re-creation event, but sadly
-            // that doesn't seem possible.
-            L.d("Update finished, scrolling to top")
-            binding.searchRecycler.scrollToPosition(0)
+            val b = this@SearchFragment.binding ?: return@update
+            val currentGen = searchModel.queryGeneration.value
+            val savedState = searchModel.savedLayoutManagerState
+            if (currentGen != lastScrolledGeneration) {
+                lastScrolledGeneration = currentGen
+                L.d("Query/filter changed, scrolling to top")
+                scrollToTopController?.reset()
+                b.searchRecycler.scrollToPosition(0)
+            } else if (savedState != null) {
+                L.d("Restoring saved SearchRecycler scroll state")
+                b.searchRecycler.layoutManager?.onRestoreInstanceState(savedState)
+                searchModel.savedLayoutManagerState = null
+            }
             if (results.isEmpty()) {
                 // Expand the appbar when we no longer have results.
                 // This way the user can't softlock themselves by scrolling then
                 // switching to an empty-result query.
-                binding.searchAppbar.expandWithScrollingRecycler()
+                b.searchAppbar.expandWithScrollingRecycler()
             }
         }
     }

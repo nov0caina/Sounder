@@ -32,7 +32,9 @@ import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
+import androidx.navigation.NavController
 import androidx.navigation.findNavController
+import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.fragment.findNavController
 import com.google.android.material.R as MR
 import com.google.android.material.bottomsheet.BackportBottomSheetBehavior
@@ -69,7 +71,10 @@ import org.nov0caina.sounder.playback.PlaybackBottomSheetBehavior
 import org.nov0caina.sounder.playback.PlaybackViewModel
 import org.nov0caina.sounder.playback.queue.QueueBottomSheetBehavior
 import org.nov0caina.sounder.playback.ui.PlaybackBarGlassPolicy
+import org.nov0caina.sounder.ui.BottomNavTabPolicy
 import org.nov0caina.sounder.ui.DialogAwareNavigationListener
+import org.nov0caina.sounder.ui.ScrollableToTop
+import org.nov0caina.sounder.online.ui.DiscoverFragment
 import org.nov0caina.sounder.ui.UISettings
 import org.nov0caina.sounder.ui.ViewBindingFragment
 import org.nov0caina.sounder.util.NetworkUtil
@@ -105,6 +110,7 @@ class MainFragment :
     private var detailBackCallback: DetailBackPressedCallback? = null
     private var selectionBackCallback: SelectionBackPressedCallback? = null
     private var speedDialBackCallback: SpeedDialBackPressedCallback? = null
+    private var tabRootBackCallback: TabRootBackPressedCallback? = null
     private var navigationListener: DialogAwareNavigationListener? = null
     private var isUpdatingBottomNav = false
     private var lastInsets: WindowInsets? = null
@@ -152,6 +158,9 @@ class MainFragment :
         val selectionBackCallback =
             SelectionBackPressedCallback(listModel).also { selectionBackCallback = it }
         speedDialBackCallback = SpeedDialBackPressedCallback()
+        tabRootBackCallback = TabRootBackPressedCallback().also {
+            requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, it)
+        }
 
         navigationListener = DialogAwareNavigationListener(::onExploreNavigate)
 
@@ -243,58 +252,30 @@ class MainFragment :
         binding.mainBottomNav?.setOnItemSelectedListener { item ->
             if (isUpdatingBottomNav) return@setOnItemSelectedListener true
             val navController = binding.exploreNavHost.findNavController()
-            when (item.itemId) {
-                R.id.nav_home -> {
-                    if (navController.currentDestination?.id != R.id.home_feed_fragment) {
-                        navController.navigateSafe(InnerDirections.actionGlobalHomeFeed())
-                    }
-                    true
-                }
-                R.id.nav_search -> {
-                    if (navController.currentDestination?.id != R.id.discover_fragment) {
-                        navController.navigateSafe(InnerDirections.actionGlobalDiscover())
-                    }
-                    true
-                }
-                R.id.nav_library -> {
-                    if (navController.currentDestination?.id != R.id.home_fragment) {
-                        navController.navigateSafe(InnerDirections.actionGlobalLibrary())
-                    }
-                    true
-                }
-                else -> false
-            }
+            val targetGraphId = BottomNavTabPolicy.graphIdForNavItem(item.itemId)
+                ?: return@setOnItemSelectedListener false
+            BottomNavTabPolicy.switchPrimaryTab(navController, targetGraphId)
+            true
         }
 
         binding.mainBottomNav?.setOnItemReselectedListener { item ->
             val navController = binding.exploreNavHost.findNavController()
-            when (item.itemId) {
-                R.id.nav_home -> {
-                    if (navController.currentDestination?.id != R.id.home_feed_fragment) {
-                        if (!navController.popBackStack(R.id.home_feed_fragment, false)) {
-                            navController.navigateSafe(InnerDirections.actionGlobalHomeFeed())
-                        }
-                    }
-                }
-                R.id.nav_search -> {
-                    if (navController.currentDestination?.id != R.id.discover_fragment) {
-                        if (!navController.popBackStack(R.id.discover_fragment, false)) {
-                            navController.navigateSafe(InnerDirections.actionGlobalDiscover())
-                        }
-                    }
-                }
-                R.id.nav_library -> {
-                    if (navController.currentDestination?.id != R.id.home_fragment) {
-                        if (!navController.popBackStack(R.id.home_fragment, false)) {
-                            navController.navigateSafe(InnerDirections.actionGlobalLibrary())
-                        }
-                    }
-                }
+            val targetGraphId = BottomNavTabPolicy.graphIdForNavItem(item.itemId)
+                ?: return@setOnItemReselectedListener
+            val rootDestId = BottomNavTabPolicy.rootDestinationIdForGraph(targetGraphId)
+                ?: return@setOnItemReselectedListener
+            if (navController.currentDestination?.id != rootDestId) {
+                navController.popBackStack(rootDestId, false)
+            } else {
+                val navHost =
+                    childFragmentManager.findFragmentById(R.id.explore_nav_host) as? NavHostFragment
+                (navHost?.childFragmentManager?.primaryNavigationFragment as? ScrollableToTop)
+                    ?.scrollToTop()
             }
         }
 
-        binding.exploreNavHost.findNavController().addOnDestinationChangedListener { _, destination, _ ->
-            updateBottomNavSelection(destination.id)
+        binding.exploreNavHost.findNavController().addOnDestinationChangedListener { controller, destination, _ ->
+            updateBottomNavSelection(controller, destination.id)
         }
 
         forceHideAllFabs()
@@ -377,6 +358,7 @@ class MainFragment :
         super.onDestroyBinding(binding)
         binding.mainContentContainer.onContentChangedListener = null
         binding.mainBackdropBlur.backdropSource = null
+        tabRootBackCallback = null
         speedDialBackCallback = null
         sheetBackCallback = null
         detailBackCallback = null
@@ -618,24 +600,15 @@ class MainFragment :
             homeModel.isFastScrolling.value,
             homeModel.currentTabType.value,
         )
-        val currentDestId = binding.exploreNavHost.findNavController().currentDestination?.id
-        updateBottomNavSelection(currentDestId)
+        val exploreNav = binding.exploreNavHost.findNavController()
+        updateBottomNavSelection(exploreNav, exploreNav.currentDestination?.id)
     }
 
-    private fun updateBottomNavSelection(destinationId: Int?) {
-        val targetTabId = when (destinationId) {
-            R.id.home_feed_fragment -> R.id.nav_home
-            R.id.discover_fragment,
-            R.id.online_artist_fragment,
-            R.id.online_album_fragment -> R.id.nav_search
-            R.id.home_fragment,
-            R.id.search_fragment,
-            R.id.album_detail_fragment,
-            R.id.artist_detail_fragment,
-            R.id.genre_detail_fragment,
-            R.id.playlist_detail_fragment -> R.id.nav_library
-            else -> null
-        } ?: return
+    private fun updateBottomNavSelection(navController: NavController, destinationId: Int?) {
+        tabRootBackCallback?.invalidateEnabled(destinationId)
+        val backStackIds = navController.currentBackStack.value.map { it.destination.id }
+        val targetTabId =
+            BottomNavTabPolicy.resolveBottomNavTabId(backStackIds, destinationId) ?: return
 
         val nav = binding?.mainBottomNav ?: return
         if (nav.selectedItemId != targetTabId) {
@@ -785,6 +758,15 @@ class MainFragment :
         binding.sheetScrim.isInvisible = !open
     }
 
+    private fun ensureLibraryTabIfCrossTab(exploreNav: NavController) {
+        val backStackIds = exploreNav.currentBackStack.value.map { it.destination.id }
+        val activeGraphId = BottomNavTabPolicy.resolveActiveTabGraphId(backStackIds)
+        val targetGraph = BottomNavTabPolicy.targetGraphForCrossTabLocalNavigation(activeGraphId)
+        if (targetGraph != null) {
+            BottomNavTabPolicy.switchPrimaryTab(exploreNav, targetGraph)
+        }
+    }
+
     private fun handleShow(show: Show?) {
         if (show == null) return
         playbackModel.openMain()
@@ -792,18 +774,23 @@ class MainFragment :
         val exploreNav = binding?.exploreNavHost?.findNavController() ?: return
         when (show) {
             is Show.SongAlbumDetails -> {
+                ensureLibraryTabIfCrossTab(exploreNav)
                 exploreNav.navigateSafe(InnerDirections.actionGlobalAlbumDetail(show.song.album.uid))
             }
             is Show.AlbumDetails -> {
+                ensureLibraryTabIfCrossTab(exploreNav)
                 exploreNav.navigateSafe(InnerDirections.actionGlobalAlbumDetail(show.album.uid))
             }
             is Show.ArtistDetails -> {
+                ensureLibraryTabIfCrossTab(exploreNav)
                 exploreNav.navigateSafe(InnerDirections.actionGlobalArtistDetail(show.artist.uid))
             }
             is Show.GenreDetails -> {
+                ensureLibraryTabIfCrossTab(exploreNav)
                 exploreNav.navigateSafe(InnerDirections.actionGlobalGenreDetail(show.genre.uid))
             }
             is Show.PlaylistDetails -> {
+                ensureLibraryTabIfCrossTab(exploreNav)
                 exploreNav.navigateSafe(InnerDirections.actionGlobalPlaylistDetail(show.playlist.uid))
             }
             is Show.SongDetails -> {
@@ -925,13 +912,13 @@ class MainFragment :
         }
         snackbar.setAction(R.string.btn_listen) {
             tryClosePlaybackPanel()
-            if (binding.mainBottomNav.selectedItemId != R.id.nav_home) {
-                binding.mainBottomNav.selectedItemId = R.id.nav_home
-            } else {
-                val navController = binding.exploreNavHost.findNavController()
-                if (navController.currentDestination?.id != R.id.home_feed_fragment) {
-                    navController.navigateSafe(InnerDirections.actionGlobalHomeFeed())
-                }
+            val navController = binding.exploreNavHost.findNavController()
+            val backStackIds = navController.currentBackStack.value.map { it.destination.id }
+            if (BottomNavTabPolicy.resolveActiveTabGraphId(backStackIds) != R.id.tab_home_graph) {
+                BottomNavTabPolicy.switchPrimaryTab(navController, R.id.tab_home_graph)
+            }
+            if (navController.currentDestination?.id != R.id.home_feed_fragment) {
+                navController.popBackStack(R.id.home_feed_fragment, false)
             }
         }
         snackbar.show()
@@ -1133,6 +1120,24 @@ class MainFragment :
 
         fun invalidateEnabled(open: Boolean) {
             isEnabled = open
+        }
+    }
+
+    private inner class TabRootBackPressedCallback : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            val binding = this@MainFragment.binding ?: return
+            val navHost =
+                childFragmentManager.findFragmentById(R.id.explore_nav_host) as? NavHostFragment
+            val activeFragment = navHost?.childFragmentManager?.primaryNavigationFragment
+            if (activeFragment is DiscoverFragment && activeFragment.clearSearchIfActive()) {
+                return
+            }
+            val navController = binding.exploreNavHost.findNavController()
+            BottomNavTabPolicy.switchPrimaryTab(navController, R.id.tab_home_graph)
+        }
+
+        fun invalidateEnabled(destinationId: Int?) {
+            isEnabled = BottomNavTabPolicy.shouldHandleRootTabBack(destinationId)
         }
     }
 
