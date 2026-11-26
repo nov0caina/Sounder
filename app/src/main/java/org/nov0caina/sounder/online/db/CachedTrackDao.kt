@@ -26,6 +26,9 @@ interface CachedTrackDao {
     @Query("UPDATE cached_tracks SET localLyricsPath = :lyricsPath WHERE videoId = :videoId")
     suspend fun updateLocalLyricsPath(videoId: String, lyricsPath: String)
 
+    @Query("UPDATE cached_tracks SET localLyricsPath = NULL")
+    suspend fun clearAllLocalLyricsPaths()
+
     @Query("UPDATE cached_tracks SET audioExtension = :extension WHERE videoId = :videoId")
     suspend fun updateAudioExtension(videoId: String, extension: String)
 

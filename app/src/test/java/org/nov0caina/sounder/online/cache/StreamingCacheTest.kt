@@ -232,6 +232,56 @@ class StreamingCacheTest {
         assertEquals("opus", StreamingCacheManager.detectAudioExtension(webmFile))
     }
 
+    @Test
+    fun `migrateLyricsCacheIfNeeded purges stale temp lrc files once and preserves audio and downloads`() = runBlocking {
+        val tempRoot = tempFolder.newFolder("lyrics_migration")
+        val lyricsDir = File(tempRoot, StreamingCacheManager.LYRICS_DIR_NAME).apply { mkdirs() }
+        val audioDir = File(tempRoot, StreamingCacheManager.CACHE_DIR_NAME).apply { mkdirs() }
+        val permanentDownloadDir = File(tempRoot, "Music/Sounder/TOOL/10,000 Days").apply { mkdirs() }
+
+        val staleTempLrc = File(lyricsDir, "rosetta.lrc").apply { writeText("stale wrong lyrics") }
+        val cachedAudio = File(audioDir, "span_0.v3.exo").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val permanentLrc = File(permanentDownloadDir, "TOOL - Rosetta Stoned.lrc").apply {
+            writeText("[00:09.33] User or downloaded permanent lyrics")
+        }
+
+        var dbClearedCount = 0
+        val migratedFirst = StreamingCacheManager.migrateLyricsCacheIfNeeded(lyricsDir) {
+            dbClearedCount++
+        }
+
+        assertTrue(migratedFirst)
+        assertEquals(1, dbClearedCount)
+        assertFalse(staleTempLrc.exists())
+        assertTrue(cachedAudio.exists())
+        assertTrue(permanentLrc.exists())
+        assertEquals(
+            StreamingCacheManager.LYRICS_CACHE_VERSION.toString(),
+            File(lyricsDir, StreamingCacheManager.LYRICS_CACHE_VERSION_FILE).readText()
+        )
+
+        // Write a fresh validated .lrc and re-run migration -> must be a no-op
+        val freshLrc = File(lyricsDir, "rosetta_new.lrc").apply { writeText("[00:09.33] Alrighty then") }
+        val migratedSecond = StreamingCacheManager.migrateLyricsCacheIfNeeded(lyricsDir) {
+            dbClearedCount++
+        }
+
+        assertFalse(migratedSecond)
+        assertEquals(1, dbClearedCount)
+        assertTrue(freshLrc.exists())
+
+        // Older version marker ("0") triggers purge and upgrades to target version
+        File(lyricsDir, StreamingCacheManager.LYRICS_CACHE_VERSION_FILE).writeText("0")
+        val migratedFromZero = StreamingCacheManager.migrateLyricsCacheIfNeeded(lyricsDir) {
+            dbClearedCount++
+        }
+
+        assertTrue(migratedFromZero)
+        assertEquals(2, dbClearedCount)
+        assertFalse(freshLrc.exists())
+        assertEquals("1", File(lyricsDir, StreamingCacheManager.LYRICS_CACHE_VERSION_FILE).readText())
+    }
+
     private fun stubUri(raw: String): Uri = TestUri.parse(raw)
 
     private fun readAll(dataSource: DataSource, spec: DataSpec): ByteArray {

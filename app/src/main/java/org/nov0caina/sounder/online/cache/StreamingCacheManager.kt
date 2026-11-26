@@ -79,6 +79,9 @@ class StreamingCacheManager @Inject constructor(
         }
         onlineSettings.registerListener(this)
         scope.launch {
+            migrateLyricsCacheIfNeeded(lyricsDir) {
+                cachedTrackDao.clearAllLocalLyricsPaths()
+            }
             preloadArtistIndex()
             refreshCacheMetrics()
         }
@@ -515,7 +518,40 @@ class StreamingCacheManager @Inject constructor(
         const val CACHE_DIR_NAME = "streaming_cache"
         const val COVERS_DIR_NAME = "streaming_cache_covers"
         const val LYRICS_DIR_NAME = "streaming_cache_lyrics"
+        const val LYRICS_CACHE_VERSION = 1
+        const val LYRICS_CACHE_VERSION_FILE = ".lyrics_cache_version"
         private const val KEY_PREFIX = "stream_"
+
+        /**
+         * Performs a one-time versioned purge of temporary streaming `.lrc` files and database
+         * lyrics paths without touching cached audio streams or permanent `Music/Sounder/` files.
+         */
+        internal suspend fun migrateLyricsCacheIfNeeded(
+            lyricsDir: File,
+            targetVersion: Int = LYRICS_CACHE_VERSION,
+            onClearDbPaths: suspend () -> Unit
+        ): Boolean {
+            if (!lyricsDir.exists()) {
+                lyricsDir.mkdirs()
+            }
+            val markerFile = File(lyricsDir, LYRICS_CACHE_VERSION_FILE)
+            val currentVersion = runCatching {
+                markerFile.takeIf { it.exists() }?.readText()?.trim()?.toIntOrNull()
+            }.getOrNull() ?: 0
+
+            if (currentVersion >= targetVersion) {
+                return false
+            }
+
+            lyricsDir.listFiles()?.forEach { file ->
+                if (file.isFile && file.name != LYRICS_CACHE_VERSION_FILE) {
+                    file.delete()
+                }
+            }
+            onClearDbPaths()
+            markerFile.writeText(targetVersion.toString())
+            return true
+        }
 
         @Volatile
         private var staticCoversDir: File? = null
