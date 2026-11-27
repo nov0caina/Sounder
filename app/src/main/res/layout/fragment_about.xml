@@ -233,56 +233,72 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/spacing_medium">
 
-                <LinearLayout
+                <FrameLayout
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:orientation="vertical"
-                    android:paddingBottom="@dimen/spacing_tiny">
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_support_surface_gradient"
+                    android:clipChildren="false"
+                    android:clipToPadding="false">
 
-                    <TextView
-                        android:id="@+id/about_supporters"
-                        style="@style/Widget.Auxio.TextView.Header"
+                    <org.nov0caina.sounder.playback.ui.AmbientGlowView
+                        android:id="@+id/about_support_ambient_glow"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        app:glowBlurRadius="56"
+                        app:glowSpread="64dp" />
+
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="@string/set_support_project"
-                        app:layout_constraintEnd_toEndOf="parent"
-                        app:layout_constraintStart_toStartOf="parent" />
+                        android:orientation="vertical"
+                        android:paddingBottom="@dimen/spacing_tiny">
 
-                    <TextView
-                        android:id="@+id/about_supporters_promo"
-                        style="@style/Widget.Auxio.TextView.Secondary.Base"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:paddingHorizontal="@dimen/spacing_medium"
-                        android:paddingVertical="@dimen/spacing_small"
-                        android:text="@string/support_hero_body"
-                        android:textAppearance="?attr/textAppearanceBodyMedium"
-                        app:layout_constraintEnd_toEndOf="parent"
-                        app:layout_constraintStart_toStartOf="parent" />
+                        <TextView
+                            android:id="@+id/about_supporters"
+                            style="@style/Widget.Auxio.TextView.Header"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/set_support_project"
+                            app:layout_constraintEnd_toEndOf="parent"
+                            app:layout_constraintStart_toStartOf="parent" />
 
-                    <TextView
-                        android:id="@+id/about_donate_kofi"
-                        style="@style/Widget.Auxio.TextView.Icon.Clickable"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/lbl_donate_kofi"
-                        app:drawableStartCompat="@drawable/ic_kofi_24"
-                        app:drawableTint="?attr/colorControlNormal"
-                        app:layout_constraintEnd_toEndOf="parent"
-                        app:layout_constraintStart_toStartOf="parent" />
+                        <TextView
+                            android:id="@+id/about_supporters_promo"
+                            style="@style/Widget.Auxio.TextView.Secondary.Base"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:paddingHorizontal="@dimen/spacing_medium"
+                            android:paddingVertical="@dimen/spacing_small"
+                            android:text="@string/support_hero_body"
+                            android:textAppearance="?attr/textAppearanceBodyMedium"
+                            app:layout_constraintEnd_toEndOf="parent"
+                            app:layout_constraintStart_toStartOf="parent" />
 
-                    <TextView
-                        android:id="@+id/about_donate_paypal"
-                        style="@style/Widget.Auxio.TextView.Icon.Clickable"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="@string/lbl_donate_paypal"
-                        app:drawableStartCompat="@drawable/ic_paypal_24"
-                        app:drawableTint="?attr/colorControlNormal"
-                        app:layout_constraintEnd_toEndOf="parent"
-                        app:layout_constraintStart_toStartOf="parent" />
+                        <TextView
+                            android:id="@+id/about_donate_kofi"
+                            style="@style/Widget.Auxio.TextView.Icon.Clickable"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/lbl_donate_kofi"
+                            app:drawableStartCompat="@drawable/ic_kofi_24"
+                            app:drawableTint="?attr/colorControlNormal"
+                            app:layout_constraintEnd_toEndOf="parent"
+                            app:layout_constraintStart_toStartOf="parent" />
 
-                </LinearLayout>
+                        <TextView
+                            android:id="@+id/about_donate_paypal"
+                            style="@style/Widget.Auxio.TextView.Icon.Clickable"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:text="@string/lbl_donate_paypal"
+                            app:drawableStartCompat="@drawable/ic_paypal_24"
+                            app:drawableTint="?attr/colorControlNormal"
+                            app:layout_constraintEnd_toEndOf="parent"
+                            app:layout_constraintStart_toStartOf="parent" />
+
+                    </LinearLayout>
+
+                </FrameLayout>
 
             </com.google.android.material.card.MaterialCardView>
             <com.google.android.material.card.MaterialCardView

@@ -87,9 +87,18 @@ class AboutFragment : ViewBindingFragment<FragmentAboutBinding>() {
         binding.aboutDonatePaypal.setOnClickListener {
             SupportLinks.openPayPal(requireContext())
         }
+        binding.aboutSupportAmbientGlow.bindData(
+            R.drawable.ic_sounder_logo,
+            "sounder_about_support_glow",
+        )
 
         // VIEWMODEL SETUP
         collectImmediately(musicModel.statistics, ::updateStatistics)
+    }
+
+    override fun onDestroyBinding(binding: FragmentAboutBinding) {
+        super.onDestroyBinding(binding)
+        binding.aboutSupportAmbientGlow.clearGlow()
     }
 
     private fun updateStatistics(statistics: MusicViewModel.Statistics?) {

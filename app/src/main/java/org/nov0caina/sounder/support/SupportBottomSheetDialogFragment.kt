@@ -29,11 +29,16 @@ class SupportBottomSheetDialogFragment :
     ) {
         super.onBindingCreated(binding, savedInstanceState)
 
-        val initialBottomPadding = binding.root.paddingBottom
-        binding.root.setOnApplyWindowInsetsListener { view, insets ->
+        val initialBottomPadding = binding.supportSheetContent.paddingBottom
+        binding.supportSheetContent.setOnApplyWindowInsetsListener { view, insets ->
             view.updatePadding(bottom = initialBottomPadding + insets.systemBarInsetsCompat.bottom)
             insets
         }
+
+        binding.supportSheetAmbientGlow.bindData(
+            R.drawable.ic_sounder_logo,
+            "sounder_sheet_support_glow",
+        )
 
         val milestoneTypeName = arguments?.getString(ARG_MILESTONE_TYPE)
         val milestoneValue = arguments?.getInt(ARG_MILESTONE_VALUE, 0) ?: 0
@@ -68,6 +73,11 @@ class SupportBottomSheetDialogFragment :
             dismiss()
         }
         binding.supportSheetDismissBtn.setOnClickListener { dismiss() }
+    }
+
+    override fun onDestroyBinding(binding: DialogSupportProjectBinding) {
+        super.onDestroyBinding(binding)
+        binding.supportSheetAmbientGlow.clearGlow()
     }
 
     companion object {
