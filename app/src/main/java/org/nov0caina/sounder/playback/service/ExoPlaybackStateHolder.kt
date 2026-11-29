@@ -58,6 +58,7 @@ import org.nov0caina.sounder.playback.persist.PersistenceRepository
 import org.nov0caina.sounder.playback.replaygain.ReplayGainAudioProcessor
 import org.nov0caina.sounder.playback.state.DeferredPlayback
 import org.nov0caina.sounder.playback.state.PlaybackCommand
+import org.nov0caina.sounder.playback.state.PlaybackError
 import org.nov0caina.sounder.playback.state.PlaybackStateHolder
 import org.nov0caina.sounder.playback.state.PlaybackStateManager
 import org.nov0caina.sounder.playback.state.Progression
@@ -65,6 +66,7 @@ import org.nov0caina.sounder.playback.state.RawQueue
 import org.nov0caina.sounder.playback.state.RepeatMode
 import org.nov0caina.sounder.playback.state.ShuffleMode
 import org.nov0caina.sounder.playback.state.StateAck
+import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.MusicParent
 import org.oxycblt.musikr.Song
 import timber.log.Timber as L
@@ -92,6 +94,8 @@ class ExoPlaybackStateHolder(
     private val restoreScope = CoroutineScope(Dispatchers.IO + saveJob)
     private var currentSaveJob: Job? = null
     private var openAudioEffectSession = false
+    private var consecutiveErrorCount = 0
+    private var missingFileRefreshRequested = false
 
     var sessionOngoing = false
         private set
@@ -261,6 +265,8 @@ class ExoPlaybackStateHolder(
     }
 
     override fun newPlayback(command: PlaybackCommand) {
+        consecutiveErrorCount = 0
+        missingFileRefreshRequested = false
         parent = command.parent
         player.shuffleModeEnabled = command.shuffled
         player.setMediaItems(command.queue.map { it.buildMediaItem() })
@@ -295,6 +301,8 @@ class ExoPlaybackStateHolder(
     }
 
     override fun next() {
+        consecutiveErrorCount = 0
+        missingFileRefreshRequested = false
         // Replicate the old pseudo-circular queue behavior when no repeat option is implemented.
         // Basically, you can't skip back and wrap around the queue, but you can skip forward and
         // wrap around the queue, albeit playback will be paused.
@@ -319,6 +327,8 @@ class ExoPlaybackStateHolder(
     }
 
     override fun prev() {
+        consecutiveErrorCount = 0
+        missingFileRefreshRequested = false
         if (playbackSettings.rewindWithPrev) {
             player.seekToPrevious()
         } else if (player.hasPreviousMediaItem()) {
@@ -334,6 +344,8 @@ class ExoPlaybackStateHolder(
     }
 
     override fun goto(index: Int) {
+        consecutiveErrorCount = 0
+        missingFileRefreshRequested = false
         val indices = player.unscrambleQueueIndices()
         if (indices.isEmpty()) {
             return
@@ -416,6 +428,37 @@ class ExoPlaybackStateHolder(
         deferSave()
     }
 
+    override fun removeSongs(songUids: Set<Music.UID>) {
+        if (songUids.isEmpty() || player.mediaItemCount == 0) return
+        val indicesToRemove =
+            (0 until player.mediaItemCount).filter { idx ->
+                player.getMediaItemAt(idx).song?.uid in songUids
+            }
+        if (indicesToRemove.isEmpty()) return
+
+        val currentRemoved = player.currentMediaItemIndex in indicesToRemove
+        if (indicesToRemove.size >= player.mediaItemCount) {
+            consecutiveErrorCount = 0
+            missingFileRefreshRequested = false
+            parent = null
+            player.stop()
+            player.playWhenReady = false
+            player.setMediaItems(emptyList())
+            playbackManager.ack(this, StateAck.NewPlayback)
+            endSession()
+            return
+        }
+
+        for (idx in indicesToRemove.asReversed()) {
+            player.removeMediaItem(idx)
+        }
+        if (currentRemoved) {
+            player.pause()
+        }
+        playbackManager.ack(this, StateAck.NewPlayback)
+        deferSave()
+    }
+
     override fun applySavedState(
         parent: MusicParent?,
         rawQueue: RawQueue,
@@ -423,6 +466,8 @@ class ExoPlaybackStateHolder(
         repeatMode: RepeatMode,
         ack: StateAck.NewPlayback?,
     ) {
+        consecutiveErrorCount = 0
+        missingFileRefreshRequested = false
         var sendNewPlaybackEvent = false
         var shouldSeek = false
         if (this.parent != parent) {
@@ -475,6 +520,8 @@ class ExoPlaybackStateHolder(
     }
 
     override fun reset(ack: StateAck.NewPlayback) {
+        consecutiveErrorCount = 0
+        missingFileRefreshRequested = false
         player.setMediaItems(listOf())
         playbackManager.ack(this, ack)
         deferSave()
@@ -508,6 +555,8 @@ class ExoPlaybackStateHolder(
         super.onPlaybackStateChanged(playbackState)
 
         if (playbackState == Player.STATE_READY) {
+            consecutiveErrorCount = 0
+            missingFileRefreshRequested = false
             val mediaItem = player.currentMediaItem
             val song = mediaItem?.song
             if (song is OnlineSong && mediaItem.localConfiguration?.uri?.scheme != "file") {
@@ -567,12 +616,47 @@ class ExoPlaybackStateHolder(
     }
 
     override fun onPlayerError(error: PlaybackException) {
-        // TODO: Replace with no skipping and a notification instead
-        // If there's any issue, just go to the next song.
-        L.e("Player error occurred")
-        L.e(error.stackTraceToString())
-        player.prepare()
-        playbackManager.next()
+        L.e(error, "Player error occurred")
+        consecutiveErrorCount++
+        val action =
+            PlaybackErrorPolicy.evaluate(
+                consecutiveErrors = consecutiveErrorCount,
+                queueSize = player.mediaItemCount,
+                hasNextMediaItem = player.hasNextMediaItem(),
+                repeatModeAll = player.repeatMode == Player.REPEAT_MODE_ALL,
+            )
+        when (action) {
+            PlaybackErrorAction.SKIP_NEXT -> {
+                player.seekToNextMediaItem()
+                player.prepare()
+                if (!playbackSettings.rememberPause) {
+                    player.play()
+                }
+                playbackManager.ack(this, StateAck.IndexMoved)
+                deferSave()
+            }
+            PlaybackErrorAction.HALT -> {
+                val isMissingLocalFile = PlaybackErrorPolicy.isMissingLocalFileError(error)
+                consecutiveErrorCount = 0
+                player.stop()
+                player.playWhenReady = false
+                playbackManager.ack(this, StateAck.ProgressionChanged)
+                if (isMissingLocalFile && !missingFileRefreshRequested) {
+                    missingFileRefreshRequested = true
+                    musicRepository.requestIndex(true)
+                }
+                playbackManager.ack(
+                    this,
+                    StateAck.PlaybackHalted(
+                        if (isMissingLocalFile) {
+                            PlaybackError.MISSING_LOCAL_FILE
+                        } else {
+                            PlaybackError.UNPLAYABLE_QUEUE
+                        }
+                    ),
+                )
+            }
+        }
     }
 
     private fun broadcastAudioEffectAction(event: String) {

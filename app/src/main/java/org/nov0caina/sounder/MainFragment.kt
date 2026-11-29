@@ -70,6 +70,7 @@ import org.nov0caina.sounder.playback.OpenPanel
 import org.nov0caina.sounder.playback.PlaybackBottomSheetBehavior
 import org.nov0caina.sounder.playback.PlaybackViewModel
 import org.nov0caina.sounder.playback.queue.QueueBottomSheetBehavior
+import org.nov0caina.sounder.playback.state.PlaybackError
 import org.nov0caina.sounder.playback.ui.PlaybackBarGlassPolicy
 import org.nov0caina.sounder.ui.BottomNavTabPolicy
 import org.nov0caina.sounder.ui.DialogAwareNavigationListener
@@ -305,6 +306,12 @@ class MainFragment :
             if (it != null) {
                 playbackModel.offlinePlaybackWarning.consume()
                 showOfflinePlaybackSnackbar()
+            }
+        }
+        collect(playbackModel.playbackError.flow) { error ->
+            if (error != null) {
+                playbackModel.playbackError.consume()
+                showPlaybackErrorSnackbar(error)
             }
         }
 
@@ -833,6 +840,20 @@ class MainFragment :
             OpenPanel.QUEUE -> tryOpenQueuePanel()
         }
         playbackModel.openPanel.consume()
+    }
+
+    private fun showPlaybackErrorSnackbar(error: PlaybackError) {
+        val binding = binding ?: return
+        val msgRes =
+            when (error) {
+                PlaybackError.MISSING_LOCAL_FILE -> R.string.err_local_file_not_found
+                PlaybackError.UNPLAYABLE_QUEUE -> R.string.err_playback_unplayable_queue
+            }
+        val snackbar = Snackbar.make(binding.root, msgRes, Snackbar.LENGTH_LONG)
+        if (binding.mainBottomNav.isVisible) {
+            snackbar.anchorView = binding.mainBottomNav
+        }
+        snackbar.show()
     }
 
     private fun showOfflinePlaybackSnackbar() {

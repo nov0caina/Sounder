@@ -22,6 +22,7 @@ import android.net.Uri
 import android.os.SystemClock
 import android.support.v4.media.session.PlaybackStateCompat
 import org.nov0caina.sounder.list.adapter.UpdateInstructions
+import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.MusicParent
 import org.oxycblt.musikr.Song
 
@@ -123,6 +124,13 @@ interface PlaybackStateHolder {
     fun remove(at: Int, ack: StateAck.Remove)
 
     /**
+     * Remove all occurrences of songs whose UIDs are in [songUids] from the queue.
+     *
+     * @param songUids The UIDs of deleted songs to purge from the active queue.
+     */
+    fun removeSongs(songUids: Set<Music.UID>)
+
+    /**
      * Reorder the queue.
      *
      * @param shuffled Whether the queue should be shuffled.
@@ -206,6 +214,13 @@ sealed interface StateAck {
     data object RepeatModeChanged : StateAck
 
     data object SessionEnded : StateAck
+
+    data class PlaybackHalted(val error: PlaybackError) : StateAck
+}
+
+enum class PlaybackError {
+    MISSING_LOCAL_FILE,
+    UNPLAYABLE_QUEUE,
 }
 
 /**
@@ -385,7 +400,12 @@ private constructor(
                 isPlaying = false,
                 isAdvancing = false,
                 initPositionMs = 0,
-                creationTime = SystemClock.elapsedRealtime(),
+                creationTime =
+                    try {
+                        SystemClock.elapsedRealtime()
+                    } catch (_: RuntimeException) {
+                        0L
+                    },
             )
     }
 }

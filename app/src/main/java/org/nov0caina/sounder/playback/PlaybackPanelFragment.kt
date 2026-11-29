@@ -56,6 +56,7 @@ import org.nov0caina.sounder.detail.DetailViewModel
 import org.nov0caina.sounder.list.ListViewModel
 import org.nov0caina.sounder.list.menu.Menu
 import org.nov0caina.sounder.list.menu.MenuViewModel
+import org.nov0caina.sounder.music.IndexingState
 import org.nov0caina.sounder.music.MusicRepository
 import org.nov0caina.sounder.music.MusicViewModel
 import org.nov0caina.sounder.music.resolve
@@ -346,7 +347,8 @@ class PlaybackPanelFragment :
         collectImmediately(downloadManager.downloads) {
             updateDownload(playbackModel.song.value)
         }
-        collectImmediately(musicModel.indexingState) {
+        collectImmediately(musicModel.indexingState) { state ->
+            if (state !is IndexingState.Completed && state != null) return@collectImmediately
             updateDownload(playbackModel.song.value)
         }
     }

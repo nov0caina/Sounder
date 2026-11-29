@@ -178,6 +178,13 @@ interface PlaybackStateManager {
     fun removeQueueItem(at: Int)
 
     /**
+     * Remove all songs matching [songUids] from the active queue.
+     *
+     * @param songUids The UIDs of deleted songs to remove.
+     */
+    fun removeSongs(songUids: Set<Music.UID>)
+
+    /**
      * (Re)shuffle or (Re)order this instance.
      *
      * @param shuffled Whether to shuffle the queue or not.
@@ -314,6 +321,8 @@ interface PlaybackStateManager {
         fun onRepeatModeChanged(repeatMode: RepeatMode) {}
 
         fun onSessionEnded() {}
+
+        fun onPlaybackError(error: PlaybackError) {}
     }
 
     /**
@@ -523,6 +532,14 @@ class PlaybackStateManagerImpl @Inject constructor() : PlaybackStateManager {
     }
 
     @Synchronized
+    override fun removeSongs(songUids: Set<Music.UID>) {
+        if (songUids.isEmpty()) return
+        val stateHolder = stateHolder ?: return
+        L.d("Removing ${songUids.size} deleted songs from queue")
+        stateHolder.removeSongs(songUids)
+    }
+
+    @Synchronized
     override fun shuffled(shuffled: Boolean) {
         val stateHolder = stateHolder ?: return
         L.d("Reordering queue [shuffled=$shuffled]")
@@ -703,6 +720,9 @@ class PlaybackStateManagerImpl @Inject constructor() : PlaybackStateManager {
             }
             is StateAck.SessionEnded -> {
                 listeners.forEach { it.onSessionEnded() }
+            }
+            is StateAck.PlaybackHalted -> {
+                listeners.forEach { it.onPlaybackError(ack.error) }
             }
         }
     }

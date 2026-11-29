@@ -43,6 +43,7 @@ import org.nov0caina.sounder.online.model.OnlineSong
 import org.nov0caina.sounder.online.repository.OnlineMusicRepository
 import org.nov0caina.sounder.playback.state.DeferredPlayback
 import org.nov0caina.sounder.playback.state.PlaybackCommand
+import org.nov0caina.sounder.playback.state.PlaybackError
 import org.nov0caina.sounder.playback.state.PlaybackStateManager
 import org.nov0caina.sounder.playback.state.Progression
 import org.nov0caina.sounder.playback.state.QueueChange
@@ -55,6 +56,7 @@ import org.nov0caina.sounder.util.SongMatcher
 import org.oxycblt.musikr.Album
 import org.oxycblt.musikr.Artist
 import org.oxycblt.musikr.Genre
+import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.MusicParent
 import org.oxycblt.musikr.Playlist
 import org.oxycblt.musikr.Song
@@ -137,6 +139,10 @@ constructor(
     /** Event emitted when playback of an un-downloaded online track cannot start because offline. */
     val offlinePlaybackWarning: Event<Unit>
         field = MutableEvent<Unit>()
+
+    /** Event emitted when playback halts after unrecoverable queue or file errors. */
+    val playbackError: Event<PlaybackError>
+        field = MutableEvent<PlaybackError>()
 
     /**
      * The current audio session ID of the internal player. Null if no audio player is available.
@@ -228,6 +234,10 @@ constructor(
 
     override fun onRepeatModeChanged(repeatMode: RepeatMode) {
         this.repeatMode.value = repeatMode
+    }
+
+    override fun onPlaybackError(error: PlaybackError) {
+        (playbackError as MutableEvent<PlaybackError>).put(error)
     }
 
     override fun onBarActionChanged() {
@@ -794,6 +804,13 @@ constructor(
     fun endSession() {
         L.d("Ending playback session")
         playbackManager.endSession()
+    }
+
+    /** Removes all songs matching [songUids] from the active playback queue. */
+    fun removeSongsFromQueue(songUids: Set<Music.UID>) {
+        if (songUids.isEmpty()) return
+        L.d("Removing ${songUids.size} deleted songs from queue")
+        playbackManager.removeSongs(songUids)
     }
 
     /** Toggle [isPlaying] (i.e from playing to paused) */
