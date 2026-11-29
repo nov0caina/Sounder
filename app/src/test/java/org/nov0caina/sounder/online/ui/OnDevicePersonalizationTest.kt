@@ -8,7 +8,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.online.db.CachedTrackEntity
+import org.nov0caina.sounder.online.db.ExcludedRecommendationEntity
 import org.nov0caina.sounder.online.db.PlaybackRecord
+import org.nov0caina.sounder.online.exclusion.RecommendationExclusionFilter
 import org.nov0caina.sounder.online.model.HomeFeedData
 import org.nov0caina.sounder.online.model.OnlineAlbumSummary
 import org.nov0caina.sounder.online.model.OnlineArtistSummary
@@ -465,5 +467,151 @@ class OnDevicePersonalizationTest {
         assertEquals(listOf("all", "workout", "focus", "party", "chill"), moodIds)
         assertFalse("Mood chips must not duplicate Rock genre", moodIds.contains("rock"))
         assertFalse("Mood chips must not duplicate Latin genre", moodIds.contains("latin"))
+    }
+
+    @Test
+    fun exclusionFilter_hidesSongsAlbumsArtistsAndSeedsAcrossHomeFeed_andRestoresWhenCleared() {
+        val now = 1_000_000L
+        val excludedArtist = OnlineArtistSummary("UC_EXCL", "Excluded Artist", null, null)
+        val allowedArtist = OnlineArtistSummary("UC_ALLOW", "Allowed Artist", null, null)
+        val excludedAlbum = OnlineAlbumSummary(
+            id = "ALB_EXCL",
+            title = "Blocked Album",
+            artistName = "Allowed Artist",
+            artistId = "UC_ALLOW",
+        )
+        val allowedAlbum = OnlineAlbumSummary(
+            id = "ALB_ALLOW",
+            title = "Clean Album",
+            artistName = "Allowed Artist",
+            artistId = "UC_ALLOW",
+        )
+        val excludedSong = track("s_excl", "Blocked Song", "Allowed Artist")
+        val albumSong = OnlineTrack(
+            id = "s_alb",
+            title = "Album Track",
+            artist = "Allowed Artist",
+            album = "Blocked Album",
+            durationMs = 200_000L,
+            artworkUrl = null,
+            albumId = "ALB_EXCL",
+            artistId = "UC_ALLOW",
+        )
+        val artistSong = track("s_art", "Artist Song", "Excluded Artist")
+        val goodSong = track("s_good", "Great Song", "Allowed Artist")
+
+        val filter = RecommendationExclusionFilter(
+            listOf(
+                ExcludedRecommendationEntity.fromArtist(excludedArtist),
+                ExcludedRecommendationEntity.fromAlbum(excludedAlbum),
+                ExcludedRecommendationEntity.fromTrack(excludedSong),
+            )
+        )
+
+        // All 4 tiers of selectSeedArtistsList must skip excluded artist
+        val records = listOf(
+            record("r1", "A", "Excluded Artist", PlaybackRecord.TIME_MORNING, timestamp = now),
+            record("r2", "B", "Excluded Artist", PlaybackRecord.TIME_MORNING, timestamp = now),
+            record("r3", "C", "Allowed Artist", PlaybackRecord.TIME_MORNING, timestamp = now),
+            record("r4", "D", "Allowed Artist", PlaybackRecord.TIME_MORNING, timestamp = now),
+        )
+        val seeds = HomeFeedViewModel.selectSeedArtistsList(
+            records = records,
+            sinceTimestampMs = now - 500_000L,
+            insightsEnabled = true,
+            minPlays = 2,
+            favoriteArtists = listOf(excludedArtist),
+            cachedTracks = listOf(
+                CachedTrackEntity(
+                    videoId = "c1",
+                    title = "Cached",
+                    artist = "Excluded Artist",
+                    album = null,
+                    durationMs = 100_000L,
+                    artworkUrl = null,
+                    localCoverPath = null,
+                    localLyricsPath = null,
+                    artistId = "UC_EXCL",
+                    albumId = null,
+                    playCount = 5,
+                    lastPlayedMs = now,
+                )
+            ),
+            recentArtists = listOf(excludedArtist, allowedArtist),
+            maxArtists = 3,
+            exclusionFilter = filter,
+        )
+        assertEquals(listOf("Allowed Artist"), seeds)
+
+        val feed = HomeFeedData(
+            trendingTracks = listOf(excludedSong, albumSong, artistSong, goodSong),
+            trendingAlbums = listOf(excludedAlbum, allowedAlbum),
+            popularArtists = listOf(excludedArtist, allowedArtist),
+            quickPicks = listOf(excludedSong, artistSong, goodSong),
+        )
+
+        assertEquals(
+            listOf("s_good"),
+            HomeFeedViewModel.scoreAndSelectQuickAccessTracks(
+                records = listOf(record("s_excl", "Blocked Song", "Allowed Artist", PlaybackRecord.TIME_MORNING, timestamp = now)),
+                feed = feed,
+                currentTimeOfDay = PlaybackRecord.TIME_MORNING,
+                currentDayOfWeek = Calendar.MONDAY,
+                insightsEnabled = true,
+                maxTracks = 5,
+                exclusionFilter = filter,
+            ).map { it.id }
+        )
+        assertEquals(
+            listOf("ALB_ALLOW"),
+            HomeFeedViewModel.blendTrendingAlbums(
+                artistAlbums = listOf(excludedAlbum),
+                catalogTrendingAlbums = feed.trendingAlbums,
+                insightsEnabled = true,
+                exclusionFilter = filter,
+            ).map { it.id }
+        )
+        val quickPicksIds = HomeFeedViewModel.buildPersonalizedQuickPicks(
+            records = records,
+            favoriteAndContextualTracks = listOf(excludedSong, albumSong, artistSong),
+            catalogQuickPicks = feed.quickPicks,
+            insightsEnabled = true,
+            exclusionFilter = filter,
+        ).map { it.id }
+        assertEquals(listOf("r3", "r4", "s_good"), quickPicksIds)
+        assertEquals(
+            listOf("r3", "r4"),
+            HomeFeedViewModel.buildUserTopTrends(
+                records = records,
+                insightsEnabled = true,
+                exclusionFilter = filter,
+            ).map { it.id }
+        )
+        assertEquals(
+            "s_good",
+            HomeFeedViewModel.selectHeroSpotlight(
+                records = emptyList(),
+                becauseYouListenTracks = emptyList(),
+                favoriteArtistTracks = emptyList(),
+                feed = feed,
+                currentTimeOfDay = PlaybackRecord.TIME_MORNING,
+                currentDayOfWeek = Calendar.MONDAY,
+                insightsEnabled = true,
+                exclusionFilter = filter,
+            )?.track?.id
+        )
+
+        // Restoring exclusions makes items eligible again
+        val restoredHero = HomeFeedViewModel.selectHeroSpotlight(
+            records = emptyList(),
+            becauseYouListenTracks = emptyList(),
+            favoriteArtistTracks = emptyList(),
+            feed = feed,
+            currentTimeOfDay = PlaybackRecord.TIME_MORNING,
+            currentDayOfWeek = Calendar.MONDAY,
+            insightsEnabled = true,
+            exclusionFilter = RecommendationExclusionFilter.EMPTY,
+        )
+        assertEquals("s_excl", restoredHero?.track?.id)
     }
 }

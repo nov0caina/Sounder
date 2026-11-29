@@ -11,6 +11,7 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import coil3.load
 import coil3.request.crossfade
+import coil3.request.error
 import coil3.util.CoilUtils
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.ItemQuickPicksColumnBinding
@@ -177,10 +178,12 @@ class QuickPicksColumnAdapter(
                 if (localCoverFile != null) {
                     image.load(localCoverFile) {
                         crossfade(true)
+                        error(R.drawable.ic_song_24)
                     }
                 } else if (!track.artworkUrl.isNullOrBlank()) {
                     image.load(track.artworkUrl) {
                         crossfade(true)
+                        error(R.drawable.ic_song_24)
                     }
                 } else {
                     image.setImageResource(R.drawable.ic_song_24)

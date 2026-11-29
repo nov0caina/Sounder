@@ -36,12 +36,14 @@ import org.nov0caina.sounder.databinding.FragmentOnlineAlbumBinding
 import org.nov0caina.sounder.list.ListViewModel
 import org.nov0caina.sounder.list.menu.Menu
 import org.nov0caina.sounder.list.recycler.SwipeToQueueHelper
+import org.nov0caina.sounder.music.IndexingState
 import org.nov0caina.sounder.music.MusicViewModel
 import org.nov0caina.sounder.music.PlaylistDecision
 import org.nov0caina.sounder.music.resolve
 import org.nov0caina.sounder.music.resolveNames
 import org.nov0caina.sounder.online.download.DownloadStatus
 import org.nov0caina.sounder.online.model.OnlineAlbumDetail
+import org.nov0caina.sounder.online.model.OnlineAlbumSummary
 import org.nov0caina.sounder.online.model.OnlineSong
 import org.nov0caina.sounder.online.model.OnlineTrack
 import org.nov0caina.sounder.playback.PlaySong
@@ -64,6 +66,7 @@ class OnlineAlbumFragment :
     @Inject lateinit var imageLoader: ImageLoader
 
     private val albumModel: OnlineAlbumViewModel by viewModels()
+    private val catalogActionModel: OnlineCatalogActionViewModel by activityViewModels()
     private val playbackModel: PlaybackViewModel by activityViewModels()
     private val musicModel: MusicViewModel by activityViewModels()
     private val listModel: ListViewModel by activityViewModels()
@@ -97,6 +100,15 @@ class OnlineAlbumFragment :
         val separators = setOf("&", ",", "+", "feat.", "feat", "ft.", "ft", "with", "vs.")
         val cleanInitialTitle = if (args.albumTitle.isBlank() || args.albumTitle.trim().lowercase() in separators) "" else args.albumTitle
         binding.albumToolbar.title = cleanInitialTitle
+        binding.albumToolbar.inflateMenu(R.menu.toolbar_online_detail)
+        binding.albumToolbar.setOnMenuItemClickListener { menuItem ->
+            if (menuItem.itemId == R.id.action_online_more) {
+                openCurrentAlbumMenu()
+                true
+            } else {
+                false
+            }
+        }
         binding.albumToolbar.setNavigationOnClickListener {
             findNavController().navigateUp()
         }
@@ -177,24 +189,27 @@ class OnlineAlbumFragment :
             adapter = tracklistAdapter
         }
 
-        moreAlbumsAdapter = OnlineAlbumCardAdapter { album ->
-            val resolvedArtistName =
-                album.artistName?.takeIf { it.isNotBlank() }
-                    ?: albumModel.albumDetail.value?.artist
-                    ?: args.artistName
-            val resolvedArtistId =
-                album.artistId?.takeIf { it.isNotBlank() }
-                    ?: albumModel.albumDetail.value?.artistId?.takeIf { it.isNotBlank() }
-                    ?: args.artistId
-            findNavController().navigateSafe(
-                OnlineAlbumFragmentDirections.showOnlineAlbum(
-                    album.id,
-                    album.title,
-                    resolvedArtistName,
-                    resolvedArtistId,
+        moreAlbumsAdapter = OnlineAlbumCardAdapter(
+            onAlbumClick = { album ->
+                val resolvedArtistName =
+                    album.artistName?.takeIf { it.isNotBlank() }
+                        ?: albumModel.albumDetail.value?.artist
+                        ?: args.artistName
+                val resolvedArtistId =
+                    album.artistId?.takeIf { it.isNotBlank() }
+                        ?: albumModel.albumDetail.value?.artistId?.takeIf { it.isNotBlank() }
+                        ?: args.artistId
+                findNavController().navigateSafe(
+                    OnlineAlbumFragmentDirections.showOnlineAlbum(
+                        album.id,
+                        album.title,
+                        resolvedArtistName,
+                        resolvedArtistId,
+                    )
                 )
-            )
-        }
+            },
+            onAlbumLongClick = { album -> openMoreAlbumMenu(album) },
+        )
         binding.albumMoreRecycler.adapter = moreAlbumsAdapter
 
         albumTouchHelper = ItemTouchHelper(
@@ -417,7 +432,8 @@ class OnlineAlbumFragment :
             }
         }
 
-        collect(musicModel.indexingState) {
+        collect(musicModel.indexingState) { state ->
+            if (state !is IndexingState.Completed && state != null) return@collect
             updateAlbumDownloadButton()
             tracklistAdapter?.refreshTrackStates()
         }
@@ -442,8 +458,69 @@ class OnlineAlbumFragment :
     }
 
     private fun openSongMenu(track: OnlineTrack) {
-        val onlineSong = OnlineSong(track, Uri.parse("https://music.youtube.com/watch?v=${track.id}"))
+        val albumCoverUrl = albumModel.albumDetail.value?.coverUrl?.takeIf { it.isNotBlank() }
+        val trackForMenu = if (track.artworkUrl.isNullOrBlank() && albumCoverUrl != null) {
+            track.copy(artworkUrl = albumCoverUrl)
+        } else {
+            track
+        }
+        val onlineSong = OnlineSong(trackForMenu, Uri.parse("https://music.youtube.com/watch?v=${trackForMenu.id}"))
         listModel.openMenu(R.menu.song, onlineSong, PlaySong.ByItself)
+    }
+
+    private fun openCurrentAlbumMenu() {
+        val detail = albumModel.albumDetail.value
+        if (detail != null) {
+            catalogActionModel.cachePreloadedAlbum(detail)
+        }
+        val albumId = detail?.id?.takeIf { it.isNotBlank() } ?: args.albumId
+        val title = detail?.title?.takeIf { it.isNotBlank() } ?: args.albumTitle
+        val artistName = detail?.artist?.takeIf { it.isNotBlank() } ?: args.artistName
+        val artistId = detail?.artistId?.takeIf { it.isNotBlank() } ?: args.artistId
+        val trackCount = detail?.tracks?.size ?: -1
+        val totalDurationMs = detail?.tracks?.sumOf { it.durationMs } ?: -1L
+        findNavController().navigateSafe(
+            InnerDirections.actionGlobalOnlineAlbumMenu(
+                OnlineAlbumMenuArgs(
+                    albumId = albumId,
+                    title = title,
+                    year = detail?.year,
+                    coverUrl = detail?.coverUrl,
+                    artistName = artistName,
+                    artistId = artistId,
+                    hideViewAlbum = true,
+                    hideGoToArtist = false,
+                    trackCount = trackCount,
+                    totalDurationMs = totalDurationMs,
+                )
+            )
+        )
+    }
+
+    private fun openMoreAlbumMenu(album: OnlineAlbumSummary) {
+        val detail = albumModel.albumDetail.value
+        val resolvedArtistName =
+            album.artistName?.takeIf { it.isNotBlank() }
+                ?: detail?.artist?.takeIf { it.isNotBlank() }
+                ?: args.artistName
+        val resolvedArtistId =
+            album.artistId?.takeIf { it.isNotBlank() }
+                ?: detail?.artistId?.takeIf { it.isNotBlank() }
+                ?: args.artistId
+        findNavController().navigateSafe(
+            InnerDirections.actionGlobalOnlineAlbumMenu(
+                OnlineAlbumMenuArgs(
+                    albumId = album.id,
+                    title = album.title,
+                    year = album.year,
+                    coverUrl = album.coverUrl,
+                    artistName = resolvedArtistName,
+                    artistId = resolvedArtistId,
+                    hideViewAlbum = false,
+                    hideGoToArtist = false,
+                )
+            )
+        )
     }
 
     private fun updateAlbumDownloadButton() {

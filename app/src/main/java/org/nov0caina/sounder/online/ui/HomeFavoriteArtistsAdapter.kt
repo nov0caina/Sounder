@@ -20,7 +20,8 @@ import org.nov0caina.sounder.ui.MotionPhysics
 import org.nov0caina.sounder.ui.attachSpringTouchFeedback
 
 class HomeFavoriteArtistsAdapter(
-    private val onArtistClick: (OnlineArtistSummary) -> Unit
+    private val onArtistClick: (OnlineArtistSummary) -> Unit,
+    private val onArtistLongClick: ((OnlineArtistSummary) -> Unit)? = null,
 ) : ListAdapter<OnlineArtistSummary, HomeFavoriteArtistsAdapter.ViewHolder>(DiffCallback) {
 
     private var isGridMode: Boolean = false
@@ -88,6 +89,14 @@ class HomeFavoriteArtistsAdapter(
 
             itemView.setOnClickListener {
                 onArtistClick(artist)
+            }
+            if (onArtistLongClick != null) {
+                itemView.setOnLongClickListener {
+                    onArtistLongClick.invoke(artist)
+                    true
+                }
+            } else {
+                itemView.setOnLongClickListener(null)
             }
         }
     }

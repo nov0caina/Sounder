@@ -36,6 +36,8 @@ class ArtistOfficialPhotoFetcherTest {
         override suspend fun getRecentArtists(): List<RecentArtistEntity> = emptyList()
         override suspend fun insertOrUpdate(artist: RecentArtistEntity) {}
         override suspend fun pruneOldArtists() {}
+        override suspend fun deleteById(artistId: String) {}
+        override suspend fun deleteByName(name: String) {}
         override suspend fun clearAll() {}
     }
 

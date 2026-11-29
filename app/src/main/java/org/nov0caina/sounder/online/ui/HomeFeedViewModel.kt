@@ -19,9 +19,13 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.nov0caina.sounder.image.CoverProvider
+import org.nov0caina.sounder.image.CoverUriValidator
 import org.nov0caina.sounder.online.OnlineSettings
 import org.nov0caina.sounder.online.cache.OfflineBackupFilter
 import org.nov0caina.sounder.online.cache.OfflineBackupFilterMode
@@ -34,12 +38,13 @@ import org.nov0caina.sounder.online.db.PlaybackRecordDao
 import org.nov0caina.sounder.online.db.RecentArtistsDao
 import org.nov0caina.sounder.online.download.DownloadItem
 import org.nov0caina.sounder.online.download.DownloadManager
+import org.nov0caina.sounder.online.exclusion.RecommendationExclusionFilter
+import org.nov0caina.sounder.online.exclusion.RecommendationExclusionManager
 import org.nov0caina.sounder.online.innertube.InnerTubeParser
 import org.nov0caina.sounder.online.model.HomeFeedData
 import org.nov0caina.sounder.online.model.HomeMoodItem
 import org.nov0caina.sounder.online.model.OnlineAlbumSummary
 import org.nov0caina.sounder.online.model.OnlineArtistSummary
-import org.nov0caina.sounder.image.CoverProvider
 import org.nov0caina.sounder.online.model.OnlineSong
 import org.nov0caina.sounder.online.model.OnlineTrack
 import org.nov0caina.sounder.online.model.QuickAccessItem
@@ -93,6 +98,25 @@ internal class HomeFeedUiStateHolder {
     }
 }
 
+/** Tracks in-flight and completed background artwork lookups, releasing failed/offline attempts for retry. */
+internal class ArtworkLookupAttemptTracker {
+    private val trackedKeys = ConcurrentHashMap.newKeySet<String>()
+
+    fun tryBegin(key: String): Boolean = trackedKeys.add(key)
+
+    fun onCompleted(key: String, resolved: Boolean, isConnected: Boolean) {
+        if (!resolved && !isConnected) {
+            trackedKeys.remove(key)
+        }
+    }
+
+    fun onFailed(key: String) {
+        trackedKeys.remove(key)
+    }
+
+    fun isTracked(key: String): Boolean = trackedKeys.contains(key)
+}
+
 @HiltViewModel
 class HomeFeedViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -103,6 +127,7 @@ class HomeFeedViewModel @Inject constructor(
     private val favoriteArtistDao: FavoriteArtistDao,
     private val recentArtistsDao: RecentArtistsDao,
     private val onlineSettings: OnlineSettings,
+    val exclusionManager: RecommendationExclusionManager,
 ) : ViewModel() {
 
     private val uiStateHolder = HomeFeedUiStateHolder()
@@ -116,6 +141,16 @@ class HomeFeedViewModel @Inject constructor(
 
     private val _feedData = MutableStateFlow(HomeFeedData())
     val feedData: StateFlow<HomeFeedData> = _feedData.asStateFlow()
+
+    val popularArtists: StateFlow<List<OnlineArtistSummary>> =
+        combine(_feedData, exclusionManager.filter) { feed, filter ->
+            filter.filterArtists(feed.popularArtists)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val filteredTrendingTracks: StateFlow<List<OnlineTrack>> =
+        combine(_feedData, exclusionManager.filter) { feed, filter ->
+            filter.filterTracks(feed.trendingTracks)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _quickAccessItems = MutableStateFlow<List<QuickAccessItem>>(emptyList())
     val quickAccessItems: StateFlow<List<QuickAccessItem>> = _quickAccessItems.asStateFlow()
@@ -153,7 +188,8 @@ class HomeFeedViewModel @Inject constructor(
     private var lastLoadedSeedKey: String? = null
     private var becauseYouListenJob: Job? = null
     private val resolvedArtworkCache = ConcurrentHashMap<String, String>()
-    private val attemptedArtworkLookups = ConcurrentHashMap.newKeySet<String>()
+    private val artworkLookupAttempts = ArtworkLookupAttemptTracker()
+    private val persistedArtworkKeys = ConcurrentHashMap.newKeySet<String>()
 
     private val _isTopChartsExpanded = MutableStateFlow(false)
     val isTopChartsExpanded: StateFlow<Boolean> = _isTopChartsExpanded.asStateFlow()
@@ -193,6 +229,17 @@ class HomeFeedViewModel @Inject constructor(
         observeNetworkChanges()
         observePlaybackRecords()
         observeFavoriteArtists()
+        observeExclusions()
+    }
+
+    private fun observeExclusions() {
+        viewModelScope.launch {
+            exclusionManager.filter.drop(1).collect {
+                lastLoadedSeedKey = null
+                rebuildQuickAccess(_feedData.value, _recentRecords.value)
+                refreshBecauseYouListen(_recentRecords.value)
+            }
+        }
     }
 
     private fun observeFavoriteArtists() {
@@ -223,6 +270,7 @@ class HomeFeedViewModel @Inject constructor(
     private fun refreshBecauseYouListen(records: List<PlaybackRecord>) {
         val insightsEnabled = onlineSettings.enableLocalListeningInsights
         val thirtyDaysAgoMs = System.currentTimeMillis() - THIRTY_DAYS_MS
+        val exclusionFilter = exclusionManager.filter.value
 
         viewModelScope.launch {
             val favs = favoriteArtistDao.getAll().map { it.toSummary() }
@@ -236,6 +284,7 @@ class HomeFeedViewModel @Inject constructor(
                 favoriteArtists = favs,
                 cachedTracks = cached,
                 recentArtists = recents,
+                exclusionFilter = exclusionFilter,
             )
             val seedArtists = selectSeedArtistsList(
                 records = records,
@@ -246,6 +295,7 @@ class HomeFeedViewModel @Inject constructor(
                 cachedTracks = cached,
                 recentArtists = recents,
                 maxArtists = 3,
+                exclusionFilter = exclusionFilter,
             )
 
             if (topArtist == null) {
@@ -317,7 +367,7 @@ class HomeFeedViewModel @Inject constructor(
                             collectedAlbums.addAll(primaryAlbums)
                             seedTracks.addAll(detail.topSongs.filter(::isSeedArtistTrack))
 
-                            val relatedArtists = detail.relatedArtists.take(4)
+                            val relatedArtists = exclusionFilter.filterArtists(detail.relatedArtists).take(4)
                             for (related in relatedArtists) {
                                 try {
                                     val normRelated = SongMatcher.normalizeArtist(related.name)
@@ -373,14 +423,18 @@ class HomeFeedViewModel @Inject constructor(
                         seedTracks = seedTracks,
                         similarTracks = radioSearch.tracks + relatedTracks,
                         maxTracks = 18,
+                        exclusionFilter = exclusionFilter,
                     )
 
                     if (onlineSettings.enableLocalListeningInsights) {
+                        val activeFilter = exclusionManager.filter.value
+                        val filteredAlbums = activeFilter.filterAlbums(collectedAlbums)
+                        val filteredBlended = activeFilter.filterTracks(blendedTracks)
                         lastLoadedSeedKey = seedKey
-                        _artistRecommendedAlbums.value = collectedAlbums
-                        _favoriteArtistTracks.value = blendedTracks
-                        if (topArtist != null && blendedTracks.isNotEmpty()) {
-                            _becauseYouListenTracks.value = blendedTracks
+                        _artistRecommendedAlbums.value = filteredAlbums
+                        _favoriteArtistTracks.value = filteredBlended
+                        if (topArtist != null) {
+                            _becauseYouListenTracks.value = filteredBlended
                         }
                         rebuildPersonalizedFeedSections(_feedData.value, _recentRecords.value)
                     }
@@ -407,6 +461,9 @@ class HomeFeedViewModel @Inject constructor(
                         _feedData.value.popularArtists.isNotEmpty()
                     if (wasOffline || !hasExistingData) {
                         loadFeed(force = !hasExistingData, category = null)
+                    }
+                    if (wasOffline) {
+                        refreshPersonalizationState()
                     }
                 }
             }
@@ -529,6 +586,7 @@ class HomeFeedViewModel @Inject constructor(
 
         // 2..6. Up to 5 playable songs only (weighted by local time-of-day & day-of-week habits)
         val (currentTimeOfDay, currentDayOfWeek) = PlaybackRecord.currentContext()
+        val exclusionFilter = exclusionManager.filter.value
         val selectedTracks = scoreAndSelectQuickAccessTracks(
             records = records,
             feed = feed,
@@ -536,6 +594,7 @@ class HomeFeedViewModel @Inject constructor(
             currentDayOfWeek = currentDayOfWeek,
             insightsEnabled = onlineSettings.enableLocalListeningInsights,
             maxTracks = 5,
+            exclusionFilter = exclusionFilter,
         ).map(::enrichTrackArtwork)
         for (track in selectedTracks) {
             list.add(
@@ -551,7 +610,6 @@ class HomeFeedViewModel @Inject constructor(
 
         _quickAccessItems.value = list
         rebuildPersonalizedFeedSections(feed, records)
-        scheduleArtworkLookupIfMissing(selectedTracks + _personalizedQuickPicks.value)
     }
 
     private fun rebuildPersonalizedFeedSections(
@@ -559,16 +617,19 @@ class HomeFeedViewModel @Inject constructor(
         records: List<PlaybackRecord> = _recentRecords.value,
     ) {
         val insightsEnabled = onlineSettings.enableLocalListeningInsights
+        val exclusionFilter = exclusionManager.filter.value
         _personalizedTrendingAlbums.value = blendTrendingAlbums(
             artistAlbums = _artistRecommendedAlbums.value,
             catalogTrendingAlbums = feed.trendingAlbums,
             insightsEnabled = insightsEnabled,
+            exclusionFilter = exclusionFilter,
         )
         val picks = buildPersonalizedQuickPicks(
             records = records,
             favoriteAndContextualTracks = _favoriteArtistTracks.value + _becauseYouListenTracks.value,
             catalogQuickPicks = feed.quickPicks,
             insightsEnabled = insightsEnabled,
+            exclusionFilter = exclusionFilter,
         ).map(::enrichTrackArtwork)
         _personalizedQuickPicks.value = picks
 
@@ -576,12 +637,13 @@ class HomeFeedViewModel @Inject constructor(
             records = records,
             insightsEnabled = insightsEnabled,
             maxTracks = 20,
+            exclusionFilter = exclusionFilter,
         ).map(::enrichTrackArtwork)
         _userTopTrends.value = personalTrends
         _isShowingPersonalTrends.value = insightsEnabled && personalTrends.isNotEmpty()
 
         val (currentTimeOfDay, currentDayOfWeek) = PlaybackRecord.currentContext()
-        _heroSpotlight.value = selectHeroSpotlight(
+        val heroState = selectHeroSpotlight(
             records = records,
             becauseYouListenTracks = _becauseYouListenTracks.value,
             favoriteArtistTracks = _favoriteArtistTracks.value,
@@ -589,46 +651,63 @@ class HomeFeedViewModel @Inject constructor(
             currentTimeOfDay = currentTimeOfDay,
             currentDayOfWeek = currentDayOfWeek,
             insightsEnabled = insightsEnabled,
+            exclusionFilter = exclusionFilter,
         )?.let { state ->
             state.copy(track = enrichTrackArtwork(state.track))
         }
+        _heroSpotlight.value = heroState
+
+        val missingArtwork = collectTracksMissingArtwork(
+            quickAccess = _quickAccessItems.value.mapNotNull { it.track },
+            quickPicks = picks,
+            topTrends = personalTrends,
+            heroTrack = heroState?.track,
+        )
+        scheduleArtworkLookupIfMissing(missingArtwork)
     }
 
     private fun enrichTrackArtwork(track: OnlineTrack): OnlineTrack {
-        if (!track.artworkUrl.isNullOrBlank() || !track.localCoverPath.isNullOrBlank()) {
-            return track
+        val sanitized = sanitizeTrackArtwork(
+            track = track,
+            isLocalPathAvailable = CoverUriValidator::isLocalCoverPathAvailable,
+            isArtworkUriAvailable = { uri -> CoverUriValidator.isArtworkUriAvailable(context, uri) },
+        )
+        if (!sanitized.artworkUrl.isNullOrBlank() || !sanitized.localCoverPath.isNullOrBlank()) {
+            return sanitized
         }
 
-        val normKey = "${SongMatcher.normalizeTitle(track.title)}|${SongMatcher.normalizeArtist(track.artist)}"
+        val normKey = artworkLookupKey(sanitized)
         val cachedUrl = resolvedArtworkCache[normKey]
         if (!cachedUrl.isNullOrBlank()) {
-            return track.copy(artworkUrl = cachedUrl)
+            return sanitized.copy(artworkUrl = cachedUrl)
         }
 
-        StreamingCacheManager.findCachedCoverFile(track.id)
+        StreamingCacheManager.findCachedCoverFile(sanitized.id)
             ?.takeIf { it.exists() && it.length() > 0L }
             ?.let { cachedCover ->
-                return track.copy(localCoverPath = cachedCover.absolutePath)
+                return sanitized.copy(localCoverPath = cachedCover.absolutePath)
             }
 
-        downloadManager.getDownloadedFile(track)?.takeIf { it.exists() }?.let { downloadedFile ->
+        downloadManager.getDownloadedFile(sanitized)?.takeIf { it.exists() }?.let { downloadedFile ->
             findCompanionCoverFile(downloadedFile.parentFile, downloadedFile.nameWithoutExtension)?.let { coverFile ->
-                return track.copy(localCoverPath = coverFile.absolutePath)
+                return sanitized.copy(localCoverPath = coverFile.absolutePath)
             }
         }
 
-        downloadManager.findSongInLibrary(track)?.let { libSong ->
+        downloadManager.findSongInLibrary(sanitized)?.let { libSong ->
             libSong.cover?.id?.takeIf { it.isNotBlank() }?.let { coverId ->
                 val coverUri = CoverProvider.CONTENT_URI
                     .buildUpon()
                     .appendPath(coverId)
                     .build()
                     .toString()
-                return track.copy(artworkUrl = coverUri)
+                if (CoverUriValidator.isArtworkUriAvailable(context, coverUri)) {
+                    return sanitized.copy(artworkUrl = coverUri)
+                }
             }
             MediaDeletionUtil.resolveSongFile(context, libSong)?.let { songFile ->
                 findCompanionCoverFile(songFile.parentFile, songFile.nameWithoutExtension)?.let { coverFile ->
-                    return track.copy(localCoverPath = coverFile.absolutePath)
+                    return sanitized.copy(localCoverPath = coverFile.absolutePath)
                 }
             }
         }
@@ -637,16 +716,33 @@ class HomeFeedViewModel @Inject constructor(
             _feedData.value.trendingTracks +
             _favoriteArtistTracks.value +
             _becauseYouListenTracks.value
-        val catalogMatch = catalogPool.firstOrNull { candidate ->
-            !candidate.artworkUrl.isNullOrBlank() &&
-                (candidate.id == track.id || SongMatcher.matches(candidate.title, candidate.artist, track.title, track.artist))
-        }
-        if (catalogMatch != null && !catalogMatch.artworkUrl.isNullOrBlank()) {
-            resolvedArtworkCache[normKey] = catalogMatch.artworkUrl
-            return track.copy(artworkUrl = catalogMatch.artworkUrl)
+        val catalogArtworkUrl = selectCatalogArtworkMatch(sanitized, catalogPool)
+        if (!catalogArtworkUrl.isNullOrBlank()) {
+            resolvedArtworkCache[normKey] = catalogArtworkUrl
+            persistRecoveredArtworkIfNeeded(sanitized, catalogArtworkUrl)
+            return sanitized.copy(artworkUrl = catalogArtworkUrl)
         }
 
-        return track
+        return sanitized
+    }
+
+    private fun persistRecoveredArtworkIfNeeded(track: OnlineTrack, resolvedUrl: String) {
+        if (!CoverUriValidator.isRemoteUrl(resolvedUrl)) return
+        if (track.title.isBlank() || track.artist.isBlank()) return
+        val key = artworkLookupKey(track)
+        if (!persistedArtworkKeys.add(key)) return
+
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                playbackRecordDao.updateStaleArtworkUrl(track.title, track.artist, resolvedUrl)
+            } catch (e: CancellationException) {
+                persistedArtworkKeys.remove(key)
+                throw e
+            } catch (e: Exception) {
+                persistedArtworkKeys.remove(key)
+                L.w(e, "Failed to persist recovered artwork URL for %s", track.title)
+            }
+        }
     }
 
     private fun findCompanionCoverFile(parentDir: File?, stem: String): File? {
@@ -656,36 +752,35 @@ class HomeFeedViewModel @Inject constructor(
     }
 
     private fun scheduleArtworkLookupIfMissing(tracks: List<OnlineTrack>) {
-        if (!NetworkUtil.isConnected(context)) return
-        val missing = tracks.filter {
-            it.artworkUrl.isNullOrBlank() &&
-                it.localCoverPath.isNullOrBlank() &&
-                it.title.isNotBlank()
-        }
-        if (missing.isEmpty()) return
+        if (tracks.isEmpty() || !NetworkUtil.isConnected(context)) return
 
-        for (track in missing) {
-            val normKey = "${SongMatcher.normalizeTitle(track.title)}|${SongMatcher.normalizeArtist(track.artist)}"
-            if (!attemptedArtworkLookups.add(normKey)) continue
+        for (track in tracks) {
+            val normKey = artworkLookupKey(track)
+            if (!artworkLookupAttempts.tryBegin(normKey)) continue
 
-            viewModelScope.launch(Dispatchers.IO) {
+            viewModelScope.launch {
                 try {
-                    val query = "${track.title} ${track.artist}".trim()
-                    val result = repository.queryCategorized(query)
-                    val matched = result.tracks.firstOrNull { candidate ->
-                        !candidate.artworkUrl.isNullOrBlank() &&
-                            (candidate.id == track.id ||
-                                SongMatcher.matches(candidate.title, candidate.artist, track.title, track.artist))
-                    } ?: result.tracks.firstOrNull { !it.artworkUrl.isNullOrBlank() }
-
-                    val resolvedUrl = matched?.artworkUrl
+                    val resolvedUrl = withContext(Dispatchers.IO) {
+                        val query = "${track.title} ${track.artist}".trim()
+                        val result = repository.queryCategorized(query)
+                        selectBestOnlineArtworkMatch(track, result.tracks)
+                    }
+                    val resolved = !resolvedUrl.isNullOrBlank()
+                    artworkLookupAttempts.onCompleted(
+                        key = normKey,
+                        resolved = resolved,
+                        isConnected = NetworkUtil.isConnected(context),
+                    )
                     if (!resolvedUrl.isNullOrBlank()) {
                         resolvedArtworkCache[normKey] = resolvedUrl
+                        persistRecoveredArtworkIfNeeded(track, resolvedUrl)
                         rebuildQuickAccess(_feedData.value, _recentRecords.value)
                     }
                 } catch (e: CancellationException) {
+                    artworkLookupAttempts.onFailed(normKey)
                     throw e
                 } catch (e: Exception) {
+                    artworkLookupAttempts.onFailed(normKey)
                     L.w(e, "Failed background artwork lookup for %s", track.title)
                 }
             }
@@ -745,13 +840,14 @@ class HomeFeedViewModel @Inject constructor(
         seedTrack: OnlineTrack? = null,
     ): List<OnlineTrack> {
         if (baseTracks.size >= 20) return baseTracks
+        val exclusionFilter = exclusionManager.filter.value
         val result = baseTracks.toMutableList()
         val seenIds = result.map { it.id }.toMutableSet()
 
         if (allowTrendingFallback) {
             val feed = _feedData.value
             for (t in feed.trendingTracks + feed.quickPicks) {
-                if (seenIds.add(t.id)) {
+                if (!exclusionFilter.isTrackExcluded(t) && seenIds.add(t.id)) {
                     result.add(t)
                     if (result.size >= 25) return result
                 }
@@ -765,7 +861,7 @@ class HomeFeedViewModel @Inject constructor(
                     }
                     val searchResult = repository.queryCategorized(query)
                     for (t in searchResult.tracks) {
-                        if (seenIds.add(t.id)) {
+                        if (!exclusionFilter.isTrackExcluded(t) && seenIds.add(t.id)) {
                             result.add(t)
                             if (result.size >= 25) break
                         }
@@ -785,7 +881,12 @@ class HomeFeedViewModel @Inject constructor(
         if (seed != null && seed.artist.isNotBlank() && NetworkUtil.isConnected(context)) {
             try {
                 val radioSearch = repository.queryCategorized("${seed.artist} radio")
-                val filteredRadio = filterContextualRadioTracks(seed, radioSearch.tracks, maxTracks = 25)
+                val filteredRadio = filterContextualRadioTracks(
+                    seedTrack = seed,
+                    candidates = radioSearch.tracks,
+                    maxTracks = 25,
+                    exclusionFilter = exclusionFilter,
+                )
                 for (t in filteredRadio) {
                     if (seenIds.add(t.id)) {
                         result.add(t)
@@ -800,7 +901,7 @@ class HomeFeedViewModel @Inject constructor(
         }
 
         for (t in _favoriteArtistTracks.value + _becauseYouListenTracks.value + _personalizedQuickPicks.value) {
-            if (isValidMusicTrack(t) && seenIds.add(t.id)) {
+            if (isValidMusicTrack(t) && !exclusionFilter.isTrackExcluded(t) && seenIds.add(t.id)) {
                 result.add(t)
                 if (result.size >= 25) break
             }
@@ -872,7 +973,12 @@ class HomeFeedViewModel @Inject constructor(
                     val radioDeferred = async { fetchContextualRadioTracks(track) }
                     songDeferred.await() to radioDeferred.await()
                 }
-                val orderedTracks = filterContextualRadioTracks(track, radioCandidates, maxTracks = 25)
+                val orderedTracks = filterContextualRadioTracks(
+                    seedTrack = track,
+                    candidates = radioCandidates,
+                    maxTracks = 25,
+                    exclusionFilter = exclusionManager.filter.value,
+                )
                 val queue = orderedTracks.map { t ->
                     if (t.id == track.id) targetSong else toSong(t)
                 }
@@ -958,7 +1064,7 @@ class HomeFeedViewModel @Inject constructor(
     }
 
     fun playTrendingTrack(track: OnlineTrack, playbackModel: PlaybackViewModel) {
-        val ordered = buildOrderedSectionQueue(track, _feedData.value.trendingTracks)
+        val ordered = buildOrderedSectionQueue(track, filteredTrendingTracks.value)
         playTrackWithQueue(track, ordered, playbackModel, allowTrendingFallback = true)
     }
 
@@ -980,7 +1086,7 @@ class HomeFeedViewModel @Inject constructor(
     }
 
     fun playQuickPickTrack(track: OnlineTrack, playbackModel: PlaybackViewModel) {
-        val picks = _personalizedQuickPicks.value.ifEmpty { _feedData.value.quickPicks }.take(24)
+        val picks = _personalizedQuickPicks.value.take(24)
         val ordered = buildOrderedSectionQueue(track, picks)
         playTrackWithQueue(track, ordered, playbackModel, allowTrendingFallback = false)
     }
@@ -1108,9 +1214,79 @@ class HomeFeedViewModel @Inject constructor(
     companion object {
         private const val THIRTY_DAYS_MS = 30L * 24L * 60L * 60L * 1000L
 
+        internal fun artworkLookupKey(track: OnlineTrack): String =
+            "${SongMatcher.normalizeTitle(track.title)}|${SongMatcher.normalizeArtist(track.artist)}"
+
+        /**
+         * Strips dead local cover paths and dead local `CoverProvider` / `file://` URIs so
+         * tracks whose underlying local album/song was deleted fall through to online artwork
+         * recovery instead of passing broken URIs to Coil.
+         */
+        internal fun sanitizeTrackArtwork(
+            track: OnlineTrack,
+            isLocalPathAvailable: (String) -> Boolean,
+            isArtworkUriAvailable: (String) -> Boolean,
+        ): OnlineTrack {
+            val validLocalPath = track.localCoverPath?.takeIf { it.isNotBlank() && isLocalPathAvailable(it) }
+            val validArtworkUrl = track.artworkUrl?.takeIf { it.isNotBlank() && isArtworkUriAvailable(it) }
+            return if (validLocalPath == track.localCoverPath && validArtworkUrl == track.artworkUrl) {
+                track
+            } else {
+                track.copy(artworkUrl = validArtworkUrl, localCoverPath = validLocalPath)
+            }
+        }
+
+        internal fun selectCatalogArtworkMatch(
+            track: OnlineTrack,
+            catalogPool: List<OnlineTrack>,
+        ): String? =
+            catalogPool.firstOrNull { candidate ->
+                CoverUriValidator.isRemoteUrl(candidate.artworkUrl) &&
+                    (candidate.id == track.id ||
+                        SongMatcher.matches(candidate.title, candidate.artist, track.title, track.artist))
+            }?.artworkUrl
+
+        internal fun selectBestOnlineArtworkMatch(
+            track: OnlineTrack,
+            candidates: List<OnlineTrack>,
+        ): String? =
+            candidates.firstOrNull { candidate ->
+                CoverUriValidator.isRemoteUrl(candidate.artworkUrl) &&
+                    (candidate.id == track.id ||
+                        SongMatcher.matches(candidate.title, candidate.artist, track.title, track.artist))
+            }?.artworkUrl
+
+        internal fun collectTracksMissingArtwork(
+            quickAccess: List<OnlineTrack>,
+            quickPicks: List<OnlineTrack>,
+            topTrends: List<OnlineTrack>,
+            heroTrack: OnlineTrack?,
+        ): List<OnlineTrack> {
+            val combined = buildList {
+                addAll(quickAccess)
+                addAll(quickPicks)
+                addAll(topTrends)
+                if (heroTrack != null) add(heroTrack)
+            }
+            val seenKeys = mutableSetOf<String>()
+            val missing = mutableListOf<OnlineTrack>()
+            for (track in combined) {
+                if (
+                    track.artworkUrl.isNullOrBlank() &&
+                    track.localCoverPath.isNullOrBlank() &&
+                    track.title.isNotBlank() &&
+                    seenKeys.add(artworkLookupKey(track))
+                ) {
+                    missing.add(track)
+                }
+            }
+            return missing
+        }
+
         internal fun selectQuickAccessTracks(
             feed: HomeFeedData,
-            maxTracks: Int = 5
+            maxTracks: Int = 5,
+            exclusionFilter: RecommendationExclusionFilter = RecommendationExclusionFilter.EMPTY,
         ): List<OnlineTrack> {
             val seenIds = mutableSetOf<String>()
             val result = mutableListOf<OnlineTrack>()
@@ -1119,6 +1295,7 @@ class HomeFeedViewModel @Inject constructor(
                 if (InnerTubeParser.hasMonthlyAudienceMetric(track.artist) || InnerTubeParser.hasArtistMetricPart(track.artist)) {
                     continue
                 }
+                if (exclusionFilter.isTrackExcluded(track)) continue
                 if (seenIds.add(track.id)) {
                     result.add(track)
                     if (result.size >= maxTracks) break
@@ -1177,6 +1354,7 @@ class HomeFeedViewModel @Inject constructor(
             currentDayOfWeek: Int,
             insightsEnabled: Boolean = true,
             maxTracks: Int = 5,
+            exclusionFilter: RecommendationExclusionFilter = RecommendationExclusionFilter.EMPTY,
         ): List<OnlineTrack> {
             val selected = mutableListOf<OnlineTrack>()
             val seenIds = mutableSetOf<String>()
@@ -1197,12 +1375,13 @@ class HomeFeedViewModel @Inject constructor(
 
                 for ((track, _, _) in ranked) {
                     if (selected.size >= maxTracks) break
+                    if (exclusionFilter.isTrackExcluded(track)) continue
                     addUniqueTrack(selected, seenIds, seenKeys, track)
                 }
             }
 
             if (selected.size < maxTracks) {
-                for (track in selectQuickAccessTracks(feed, maxTracks = maxTracks * 2)) {
+                for (track in selectQuickAccessTracks(feed, maxTracks = maxTracks * 3, exclusionFilter = exclusionFilter)) {
                     if (selected.size >= maxTracks) break
                     addUniqueTrack(selected, seenIds, seenKeys, track)
                 }
@@ -1227,20 +1406,24 @@ class HomeFeedViewModel @Inject constructor(
             cachedTracks: List<CachedTrackEntity> = emptyList(),
             recentArtists: List<OnlineArtistSummary> = emptyList(),
             maxArtists: Int = 3,
+            exclusionFilter: RecommendationExclusionFilter = RecommendationExclusionFilter.EMPTY,
         ): List<String> {
             if (!insightsEnabled) return emptyList()
             val result = mutableListOf<String>()
             val seen = mutableSetOf<String>()
 
-            fun addArtist(name: String?) {
+            fun addArtist(name: String?, id: String? = null) {
                 val trimmed = name?.trim() ?: return
-                if (trimmed.isNotBlank() && seen.add(trimmed.lowercase())) {
+                if (trimmed.isNotBlank() &&
+                    !exclusionFilter.isSeedArtistExcluded(trimmed, id) &&
+                    seen.add(trimmed.lowercase())
+                ) {
                     result.add(trimmed)
                 }
             }
 
             // Tier 1: User's explicitly favorited artists
-            favoriteArtists.forEach { if (result.size < maxArtists) addArtist(it.name) }
+            favoriteArtists.forEach { if (result.size < maxArtists) addArtist(it.name, it.id) }
 
             // Tier 2: Verified playback records
             if (result.size < maxArtists && records.isNotEmpty()) {
@@ -1272,7 +1455,7 @@ class HomeFeedViewModel @Inject constructor(
             }
 
             // Tier 4: Recently explored artists
-            recentArtists.forEach { if (result.size < maxArtists) addArtist(it.name) }
+            recentArtists.forEach { if (result.size < maxArtists) addArtist(it.name, it.id) }
 
             return result
         }
@@ -1288,6 +1471,7 @@ class HomeFeedViewModel @Inject constructor(
             favoriteArtists: List<OnlineArtistSummary> = emptyList(),
             cachedTracks: List<CachedTrackEntity> = emptyList(),
             recentArtists: List<OnlineArtistSummary> = emptyList(),
+            exclusionFilter: RecommendationExclusionFilter = RecommendationExclusionFilter.EMPTY,
         ): String? = selectSeedArtistsList(
             records = records,
             sinceTimestampMs = sinceTimestampMs,
@@ -1297,6 +1481,7 @@ class HomeFeedViewModel @Inject constructor(
             cachedTracks = cachedTracks,
             recentArtists = recentArtists,
             maxArtists = 1,
+            exclusionFilter = exclusionFilter,
         ).firstOrNull()
 
         /**
@@ -1308,6 +1493,7 @@ class HomeFeedViewModel @Inject constructor(
             catalogTrendingAlbums: List<OnlineAlbumSummary>,
             insightsEnabled: Boolean = true,
             maxAlbums: Int = 15,
+            exclusionFilter: RecommendationExclusionFilter = RecommendationExclusionFilter.EMPTY,
         ): List<OnlineAlbumSummary> {
             val result = mutableListOf<OnlineAlbumSummary>()
             val seenIds = mutableSetOf<String>()
@@ -1315,6 +1501,7 @@ class HomeFeedViewModel @Inject constructor(
 
             fun addAlbum(album: OnlineAlbumSummary) {
                 if (album.id.isBlank() || album.title.isBlank()) return
+                if (exclusionFilter.isAlbumExcluded(album)) return
                 val normTitle = album.title.trim().lowercase()
                 if (seenIds.add(album.id) && seenTitles.add(normTitle)) {
                     result.add(album)
@@ -1343,6 +1530,7 @@ class HomeFeedViewModel @Inject constructor(
             seedTracks: List<OnlineTrack>,
             similarTracks: List<OnlineTrack>,
             maxTracks: Int = 18,
+            exclusionFilter: RecommendationExclusionFilter = RecommendationExclusionFilter.EMPTY,
         ): List<OnlineTrack> {
             val seedNorm = SongMatcher.normalizeArtist(seedArtist)
             val seedTitleNorm = SongMatcher.normalizeTitle(seedArtist)
@@ -1358,8 +1546,14 @@ class HomeFeedViewModel @Inject constructor(
                 return trackTitleNorm == seedTitleNorm && !matchesSeedArtist(track)
             }
 
-            val validSeeds = seedTracks.filter(::isValidMusicTrack).filter(::matchesSeedArtist)
-            val validSimilar = similarTracks.filter(::isValidMusicTrack).filterNot(::isUnrelatedTitleConfusion)
+            val validSeeds = seedTracks
+                .filter(::isValidMusicTrack)
+                .filter(::matchesSeedArtist)
+                .filterNot(exclusionFilter::isTrackExcluded)
+            val validSimilar = similarTracks
+                .filter(::isValidMusicTrack)
+                .filterNot(::isUnrelatedTitleConfusion)
+                .filterNot(exclusionFilter::isTrackExcluded)
 
             val primary = validSeeds.toMutableList()
             val related = mutableListOf<OnlineTrack>()
@@ -1403,6 +1597,7 @@ class HomeFeedViewModel @Inject constructor(
             catalogQuickPicks: List<OnlineTrack>,
             insightsEnabled: Boolean = true,
             maxTracks: Int = 24,
+            exclusionFilter: RecommendationExclusionFilter = RecommendationExclusionFilter.EMPTY,
         ): List<OnlineTrack> {
             val result = mutableListOf<OnlineTrack>()
             val seenIds = mutableSetOf<String>()
@@ -1418,21 +1613,25 @@ class HomeFeedViewModel @Inject constructor(
                             .thenByDescending { it.third }
                     )
                     .map { it.first }
+                    .filterNot(exclusionFilter::isTrackExcluded)
+
+                val validContextual = favoriteAndContextualTracks.filterNot(exclusionFilter::isTrackExcluded)
 
                 var hIdx = 0
                 var cIdx = 0
-                while (result.size < maxTracks && (hIdx < rankedHistory.size || cIdx < favoriteAndContextualTracks.size)) {
+                while (result.size < maxTracks && (hIdx < rankedHistory.size || cIdx < validContextual.size)) {
                     if (hIdx < rankedHistory.size) {
                         addUniqueTrack(result, seenIds, seenKeys, rankedHistory[hIdx++])
                     }
-                    if (result.size < maxTracks && cIdx < favoriteAndContextualTracks.size) {
-                        addUniqueTrack(result, seenIds, seenKeys, favoriteAndContextualTracks[cIdx++])
+                    if (result.size < maxTracks && cIdx < validContextual.size) {
+                        addUniqueTrack(result, seenIds, seenKeys, validContextual[cIdx++])
                     }
                 }
             }
 
             for (track in catalogQuickPicks) {
                 if (result.size >= maxTracks) break
+                if (exclusionFilter.isTrackExcluded(track)) continue
                 addUniqueTrack(result, seenIds, seenKeys, track)
             }
 
@@ -1463,6 +1662,7 @@ class HomeFeedViewModel @Inject constructor(
             seedTrack: OnlineTrack,
             candidates: List<OnlineTrack>,
             maxTracks: Int = 25,
+            exclusionFilter: RecommendationExclusionFilter = RecommendationExclusionFilter.EMPTY,
         ): List<OnlineTrack> {
             val result = mutableListOf<OnlineTrack>()
             val seenIds = mutableSetOf<String>()
@@ -1480,6 +1680,7 @@ class HomeFeedViewModel @Inject constructor(
             for (t in candidates) {
                 if (result.size >= maxTracks) break
                 if (!isValidMusicTrack(t)) continue
+                if (exclusionFilter.isTrackExcluded(t)) continue
                 val tTitleNorm = SongMatcher.normalizeTitle(t.title)
                 val tArtistNorm = SongMatcher.normalizeArtist(t.artist)
                 val matchesSeedArtist = artistNorm.isNotEmpty() && tArtistNorm.isNotEmpty() &&
@@ -1500,6 +1701,7 @@ class HomeFeedViewModel @Inject constructor(
             records: List<PlaybackRecord>,
             insightsEnabled: Boolean = true,
             maxTracks: Int = 20,
+            exclusionFilter: RecommendationExclusionFilter = RecommendationExclusionFilter.EMPTY,
         ): List<OnlineTrack> {
             if (!insightsEnabled || records.isEmpty()) return emptyList()
             val result = mutableListOf<OnlineTrack>()
@@ -1515,6 +1717,7 @@ class HomeFeedViewModel @Inject constructor(
                         .thenByDescending { it.third }
                 )
                 .map { it.first }
+                .filterNot(exclusionFilter::isTrackExcluded)
 
             for (track in ranked) {
                 if (result.size >= maxTracks) break
@@ -1536,6 +1739,7 @@ class HomeFeedViewModel @Inject constructor(
             currentTimeOfDay: Int,
             currentDayOfWeek: Int,
             insightsEnabled: Boolean = true,
+            exclusionFilter: RecommendationExclusionFilter = RecommendationExclusionFilter.EMPTY,
         ): HeroSpotlightState? {
             val timeBadgeRes = when (currentTimeOfDay) {
                 PlaybackRecord.TIME_MORNING -> org.nov0caina.sounder.R.string.lbl_hero_spotlight_time_morning
@@ -1544,7 +1748,9 @@ class HomeFeedViewModel @Inject constructor(
             }
 
             if (insightsEnabled && (records.isNotEmpty() || becauseYouListenTracks.isNotEmpty() || favoriteArtistTracks.isNotEmpty())) {
-                val validPersonalized = (becauseYouListenTracks + favoriteArtistTracks).filter(::isValidMusicTrack)
+                val validPersonalized = (becauseYouListenTracks + favoriteArtistTracks)
+                    .filter(::isValidMusicTrack)
+                    .filterNot(exclusionFilter::isTrackExcluded)
                 val timeMatchedRecord = groupValidPlaybackRecords(records)
                     .map { group ->
                         val timeMatches = group.count { it.timeOfDay == currentTimeOfDay }
@@ -1557,8 +1763,8 @@ class HomeFeedViewModel @Inject constructor(
                         compareByDescending<Triple<OnlineTrack, Double, Long>> { it.second }
                             .thenByDescending { it.third }
                     )
-                    .firstOrNull()
-                    ?.first
+                    .map { it.first }
+                    .firstOrNull { !exclusionFilter.isTrackExcluded(it) }
 
                 val spotlightTrack = validPersonalized.firstOrNull { cand ->
                     cand.id != timeMatchedRecord?.id
@@ -1573,7 +1779,7 @@ class HomeFeedViewModel @Inject constructor(
                 }
             }
 
-            val coldStartTrack = feed.trendingTracks.firstOrNull() ?: return null
+            val coldStartTrack = feed.trendingTracks.firstOrNull { !exclusionFilter.isTrackExcluded(it) } ?: return null
             return HeroSpotlightState(
                 track = coldStartTrack,
                 isPersonalized = false,

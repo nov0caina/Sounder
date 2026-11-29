@@ -45,6 +45,22 @@ interface PlaybackRecordDao {
     @Query("SELECT COALESCE(SUM(played_ms), 0) FROM playback_records WHERE timestamp >= :sinceTimestampMs")
     suspend fun getTotalPlayedMsSince(sinceTimestampMs: Long): Long
 
+    @Query(
+        """
+        UPDATE playback_records
+        SET artwork_url = :artworkUrl
+        WHERE LOWER(TRIM(title)) = LOWER(TRIM(:title))
+          AND LOWER(TRIM(artist)) = LOWER(TRIM(:artist))
+          AND (
+              artwork_url IS NULL
+              OR TRIM(artwork_url) = ''
+              OR LOWER(artwork_url) LIKE 'content://%'
+              OR LOWER(artwork_url) LIKE 'file:%'
+          )
+        """
+    )
+    suspend fun updateStaleArtworkUrl(title: String, artist: String, artworkUrl: String): Int
+
     @Query("DELETE FROM playback_records")
     suspend fun clearAll()
 }

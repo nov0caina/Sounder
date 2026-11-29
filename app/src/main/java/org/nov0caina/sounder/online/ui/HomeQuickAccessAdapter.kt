@@ -8,6 +8,7 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import coil3.load
 import coil3.request.crossfade
+import coil3.util.CoilUtils
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.ItemHomeQuickAccessBinding
 import org.nov0caina.sounder.online.model.QuickAccessItem
@@ -57,7 +58,9 @@ class HomeQuickAccessAdapter(
                     org.nov0caina.sounder.online.cache.StreamingCacheManager.findCachedCoverFile(it)
                 }
 
+            CoilUtils.dispose(binding.quickAccessImage)
             if (item.isFavorites) {
+                binding.quickAccessImage.setImageDrawable(null)
                 binding.quickAccessImage.isVisible = false
                 binding.quickAccessIcon.isVisible = true
                 binding.quickAccessIcon.setImageResource(item.iconRes ?: R.drawable.ic_favorite_24)
@@ -66,14 +69,29 @@ class HomeQuickAccessAdapter(
                 binding.quickAccessImage.isVisible = true
                 binding.quickAccessImage.load(localCoverFile) {
                     crossfade(true)
+                    listener(
+                        onError = { _, _ ->
+                            binding.quickAccessImage.isVisible = false
+                            binding.quickAccessIcon.isVisible = true
+                            binding.quickAccessIcon.setImageResource(item.iconRes ?: R.drawable.ic_song_24)
+                        }
+                    )
                 }
             } else if (!item.imageUrl.isNullOrBlank()) {
                 binding.quickAccessIcon.isVisible = false
                 binding.quickAccessImage.isVisible = true
                 binding.quickAccessImage.load(item.imageUrl) {
                     crossfade(true)
+                    listener(
+                        onError = { _, _ ->
+                            binding.quickAccessImage.isVisible = false
+                            binding.quickAccessIcon.isVisible = true
+                            binding.quickAccessIcon.setImageResource(item.iconRes ?: R.drawable.ic_song_24)
+                        }
+                    )
                 }
             } else {
+                binding.quickAccessImage.setImageDrawable(null)
                 binding.quickAccessImage.isVisible = false
                 binding.quickAccessIcon.isVisible = true
                 binding.quickAccessIcon.setImageResource(item.iconRes ?: R.drawable.ic_song_24)

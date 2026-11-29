@@ -101,6 +101,18 @@
         android:id="@+id/action_global_selection_menu"
         app:destination="@id/selection_menu_dialog" />
 
+    <action
+        android:id="@+id/action_global_online_album_menu"
+        app:destination="@id/online_album_menu_dialog" />
+
+    <action
+        android:id="@+id/action_global_online_artist_menu"
+        app:destination="@id/online_artist_menu_dialog" />
+
+    <action
+        android:id="@+id/action_global_online_album_detail"
+        app:destination="@id/online_album_detail_dialog" />
+
     <navigation
         android:id="@+id/tab_home_graph"
         app:startDestination="@id/home_feed_fragment">
@@ -777,5 +789,35 @@
         <argument
             android:name="artistUid"
             app:argType="org.oxycblt.musikr.Music$UID" />
+    </dialog>
+
+    <dialog
+        android:id="@+id/online_album_menu_dialog"
+        android:name="org.nov0caina.sounder.online.ui.OnlineAlbumMenuDialogFragment"
+        android:label="online_album_menu_dialog"
+        tools:layout="@layout/dialog_online_menu">
+        <argument
+            android:name="album"
+            app:argType="org.nov0caina.sounder.online.ui.OnlineAlbumMenuArgs" />
+    </dialog>
+
+    <dialog
+        android:id="@+id/online_artist_menu_dialog"
+        android:name="org.nov0caina.sounder.online.ui.OnlineArtistMenuDialogFragment"
+        android:label="online_artist_menu_dialog"
+        tools:layout="@layout/dialog_online_menu">
+        <argument
+            android:name="artist"
+            app:argType="org.nov0caina.sounder.online.ui.OnlineArtistMenuArgs" />
+    </dialog>
+
+    <dialog
+        android:id="@+id/online_album_detail_dialog"
+        android:name="org.nov0caina.sounder.online.ui.OnlineAlbumDetailDialog"
+        android:label="online_album_detail_dialog"
+        tools:layout="@layout/dialog_online_album_detail">
+        <argument
+            android:name="album"
+            app:argType="org.nov0caina.sounder.online.ui.OnlineAlbumDetailArgs" />
     </dialog>
 </navigation>

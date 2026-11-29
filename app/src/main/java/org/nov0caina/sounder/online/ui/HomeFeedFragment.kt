@@ -28,7 +28,9 @@ import androidx.recyclerview.widget.LinearSnapHelper
 import androidx.recyclerview.widget.RecyclerView
 import coil3.load
 import coil3.request.crossfade
+import coil3.request.error
 import coil3.util.CoilUtils
+import java.io.File
 import com.google.android.material.navigation.NavigationBarView
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.transition.MaterialSharedAxis
@@ -38,6 +40,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.launch
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.FragmentHomeFeedBinding
+import org.nov0caina.sounder.online.cache.StreamingCacheManager
 import org.nov0caina.sounder.online.download.DownloadStatus
 import org.nov0caina.sounder.online.model.HomeFeedData
 import org.nov0caina.sounder.online.model.OnlineAlbumSummary
@@ -47,6 +50,7 @@ import org.nov0caina.sounder.online.model.OnlineTrack
 import org.nov0caina.sounder.online.model.QuickAccessItem
 import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.Song
+import org.nov0caina.sounder.music.IndexingState
 import org.nov0caina.sounder.music.MusicViewModel
 import org.nov0caina.sounder.music.resolve
 import org.nov0caina.sounder.music.resolveNames
@@ -74,6 +78,25 @@ import org.nov0caina.sounder.util.getAttrColorCompat
 import org.nov0caina.sounder.util.navigateSafe
 import org.nov0caina.sounder.util.showToast
 
+internal object HeroSpotlightCoverBinding {
+    fun coverKey(track: OnlineTrack, localCoverFile: File?): String =
+        when {
+            localCoverFile != null -> "file:${localCoverFile.absolutePath}:${localCoverFile.lastModified()}"
+            !track.artworkUrl.isNullOrBlank() -> "url:${track.artworkUrl}"
+            else -> "placeholder"
+        }
+
+    fun isSameHero(
+        trackId: String,
+        badgeResId: Int,
+        coverKey: String,
+        lastTrackId: String?,
+        lastBadgeResId: Int,
+        lastCoverKey: String?,
+    ): Boolean =
+        trackId == lastTrackId && badgeResId == lastBadgeResId && coverKey == lastCoverKey
+}
+
 @AndroidEntryPoint
 class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), ScrollableToTop {
 
@@ -95,6 +118,7 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
     private var currentHeroTrack: OnlineTrack? = null
     private var lastBoundHeroTrackId: String? = null
     private var lastBoundHeroBadgeRes: Int = 0
+    private var lastBoundHeroCoverKey: String? = null
     private var trendingTouchHelper: ItemTouchHelper? = null
     private var quickPicksTouchHelper: ItemTouchHelper? = null
     private var skeletonAnimator: ObjectAnimator? = null
@@ -150,9 +174,15 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
             isItemPlaying = { item -> isQuickAccessItemPlaying(item) },
             onItemLongClick = { item ->
                 if (item.track != null) {
-                    openSongMenu(item.track)
+                    val trackForMenu =
+                        if (item.track.artworkUrl.isNullOrBlank() && !item.imageUrl.isNullOrBlank()) {
+                            item.track.copy(artworkUrl = item.imageUrl)
+                        } else {
+                            item.track
+                        }
+                    openSongMenu(trackForMenu)
                 } else if (item.artist != null) {
-                    onArtistSelected(item.artist)
+                    openArtistMenu(item.artist)
                 } else if (item.isFavorites) {
                     openFavoritesPlaylist()
                 }
@@ -207,27 +237,30 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
             }
 
         // Setup Trending Albums horizontal adapter
-        trendingAlbumsAdapter = OnlineAlbumCardAdapter { album ->
-            onAlbumSelected(album)
-        }
+        trendingAlbumsAdapter = OnlineAlbumCardAdapter(
+            onAlbumClick = { album -> onAlbumSelected(album) },
+            onAlbumLongClick = { album -> openAlbumMenu(album) },
+        )
         binding.trendingAlbumsRecycler.apply {
             layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
             adapter = trendingAlbumsAdapter
         }
 
         // Setup Popular Artists horizontal adapter
-        popularArtistsAdapter = RecentArtistsAdapter { artist ->
-            onArtistSelected(artist)
-        }
+        popularArtistsAdapter = RecentArtistsAdapter(
+            onArtistClick = { artist -> onArtistSelected(artist) },
+            onArtistLongClick = { artist -> openArtistMenu(artist) },
+        )
         binding.popularArtistsRecycler.apply {
             layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
             adapter = popularArtistsAdapter
         }
 
         // Setup Favorite Artists ("Tus Artistas") adapter
-        favoriteArtistsAdapter = HomeFavoriteArtistsAdapter { artist ->
-            onArtistSelected(artist)
-        }
+        favoriteArtistsAdapter = HomeFavoriteArtistsAdapter(
+            onArtistClick = { artist -> onArtistSelected(artist) },
+            onArtistLongClick = { artist -> openArtistMenu(artist) },
+        )
         binding.favoriteArtistsRecycler.apply {
             layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
             adapter = favoriteArtistsAdapter
@@ -396,34 +429,19 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
                 return@collect
             }
 
-            if (feedModel.heroSpotlight.value == null) {
-                data.trendingTracks.firstOrNull()?.let { track ->
-                    updateHeroSpotlight(
-                        HeroSpotlightState(
-                            track = track,
-                            isPersonalized = false,
-                            badgeResId = R.string.header_hero_spotlight_tag,
-                        )
-                    )
-                }
-            }
             refreshTopCharts()
-
-            val displayAlbums = feedModel.personalizedTrendingAlbums.value.ifEmpty { data.trendingAlbums }
-            binding.trendingAlbumsSection.isVisible = displayAlbums.isNotEmpty()
-            trendingAlbumsAdapter?.submitList(displayAlbums)
-
-            val hasPopularArtists = data.popularArtists.isNotEmpty()
-            binding.popularArtistsSection.isVisible = hasPopularArtists
-            popularArtistsAdapter?.submitList(data.popularArtists)
-
-            val displayQuickPicks = feedModel.personalizedQuickPicks.value.ifEmpty { data.quickPicks }
-            binding.quickPicksSection.isVisible = displayQuickPicks.isNotEmpty()
-            quickPicksAdapter?.submitList(displayQuickPicks.take(24).chunked(3))
-
-            if (data.trendingTracks.isEmpty()) {
+            if (feedModel.filteredTrendingTracks.value.isEmpty() && feedModel.userTopTrends.value.isEmpty()) {
                 revealContent()
             }
+        }
+
+        collect(feedModel.filteredTrendingTracks) {
+            refreshTopCharts()
+        }
+
+        collect(feedModel.popularArtists) { artists ->
+            binding?.popularArtistsSection?.isVisible = artists.isNotEmpty()
+            popularArtistsAdapter?.submitList(artists)
         }
 
         collect(feedModel.heroSpotlight) { state ->
@@ -439,15 +457,13 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
         }
 
         collect(feedModel.personalizedTrendingAlbums) { albums ->
-            val displayAlbums = albums.ifEmpty { feedModel.feedData.value.trendingAlbums }
-            binding.trendingAlbumsSection.isVisible = displayAlbums.isNotEmpty()
-            trendingAlbumsAdapter?.submitList(displayAlbums)
+            binding?.trendingAlbumsSection?.isVisible = albums.isNotEmpty()
+            trendingAlbumsAdapter?.submitList(albums)
         }
 
         collect(feedModel.personalizedQuickPicks) { picks ->
-            val displayPicks = picks.ifEmpty { feedModel.feedData.value.quickPicks }
-            binding.quickPicksSection.isVisible = displayPicks.isNotEmpty()
-            quickPicksAdapter?.submitList(displayPicks.take(24).chunked(3))
+            binding?.quickPicksSection?.isVisible = picks.isNotEmpty()
+            quickPicksAdapter?.submitList(picks.take(24).chunked(3))
         }
 
         // Collect favorite song UIDs for instant heart feedback on Hero Spotlight and Shortcuts
@@ -526,6 +542,7 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
         }
 
         collect(musicModel.indexingState) { state ->
+            if (state !is IndexingState.Completed && state != null) return@collect
             trendingTracksAdapter?.refreshTrackStates()
             quickPicksAdapter?.refreshTrackStates()
             becauseYouListenAdapter?.refreshTrackStates()
@@ -566,6 +583,38 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
     private fun openSongMenu(track: OnlineTrack) {
         val onlineSong = OnlineSong(track, Uri.parse("https://music.youtube.com/watch?v=${track.id}"))
         listModel.openMenu(R.menu.song, onlineSong, PlaySong.ByItself)
+    }
+
+    private fun openAlbumMenu(album: OnlineAlbumSummary) {
+        findNavController().navigateSafe(
+            InnerDirections.actionGlobalOnlineAlbumMenu(
+                OnlineAlbumMenuArgs(
+                    albumId = album.id,
+                    title = album.title,
+                    year = album.year,
+                    coverUrl = album.coverUrl,
+                    artistName = album.artistName,
+                    artistId = album.artistId,
+                    hideViewAlbum = false,
+                    hideGoToArtist = false,
+                )
+            )
+        )
+    }
+
+    private fun openArtistMenu(artist: OnlineArtistSummary) {
+        findNavController().navigateSafe(
+            InnerDirections.actionGlobalOnlineArtistMenu(
+                OnlineArtistMenuArgs(
+                    artistId = artist.id,
+                    name = artist.name,
+                    avatarUrl = artist.avatarUrl,
+                    subtitle = artist.subtitle,
+                    hideGoToArtist = false,
+                    showRemoveRecent = false,
+                )
+            )
+        )
     }
 
     private fun updateViewState(
@@ -684,7 +733,7 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
         } else {
             b.trendingTracksHeader.setText(R.string.header_trending_tracks)
             b.trendingTracksSub.setText(R.string.header_trending_tracks_sub)
-            feedModel.feedData.value.trendingTracks
+            feedModel.filteredTrendingTracks.value
         }
         updateTopCharts(tracks, feedModel.isTopChartsExpanded.value)
     }
@@ -720,6 +769,7 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
         if (state == null || topTrack == null) {
             lastBoundHeroTrackId = null
             lastBoundHeroBadgeRes = 0
+            lastBoundHeroCoverKey = null
             b.homeHeroSpotlight.heroSpotlightAmbientGlow.clearGlow()
             b.homeHeroSpotlight.root.isVisible = false
             return
@@ -735,15 +785,44 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
         }
         b.homeHeroSpotlight.heroSpotlightArtist.text = artistSubtitle
 
-        val isSameHero = topTrack.id == lastBoundHeroTrackId && state.badgeResId == lastBoundHeroBadgeRes
+        val localCoverFile = topTrack.localCoverPath?.let { File(it) }
+            ?.takeIf { it.exists() && it.length() > 0L }
+            ?: StreamingCacheManager.findCachedCoverFile(topTrack.id)
+        val coverKey = HeroSpotlightCoverBinding.coverKey(topTrack, localCoverFile)
+        val isSameHero = HeroSpotlightCoverBinding.isSameHero(
+            trackId = topTrack.id,
+            badgeResId = state.badgeResId,
+            coverKey = coverKey,
+            lastTrackId = lastBoundHeroTrackId,
+            lastBadgeResId = lastBoundHeroBadgeRes,
+            lastCoverKey = lastBoundHeroCoverKey,
+        )
         lastBoundHeroTrackId = topTrack.id
         lastBoundHeroBadgeRes = state.badgeResId
+        lastBoundHeroCoverKey = coverKey
         if (!isSameHero) {
             CoilUtils.dispose(b.homeHeroSpotlight.heroSpotlightCover)
             b.homeHeroSpotlight.heroSpotlightCover.setImageDrawable(null)
-            if (!topTrack.artworkUrl.isNullOrBlank()) {
+            if (localCoverFile != null) {
+                b.homeHeroSpotlight.heroSpotlightCover.load(localCoverFile) {
+                    crossfade(true)
+                    error(R.drawable.ic_song_24)
+                    listener(
+                        onError = { _, _ ->
+                            binding?.homeHeroSpotlight?.heroSpotlightAmbientGlow?.clearGlow()
+                        }
+                    )
+                }
+                b.homeHeroSpotlight.heroSpotlightAmbientGlow.bindData(localCoverFile, coverKey)
+            } else if (!topTrack.artworkUrl.isNullOrBlank()) {
                 b.homeHeroSpotlight.heroSpotlightCover.load(topTrack.artworkUrl) {
                     crossfade(true)
+                    error(R.drawable.ic_song_24)
+                    listener(
+                        onError = { _, _ ->
+                            binding?.homeHeroSpotlight?.heroSpotlightAmbientGlow?.clearGlow()
+                        }
+                    )
                 }
                 b.homeHeroSpotlight.heroSpotlightAmbientGlow.bindData(
                     topTrack.artworkUrl,
@@ -1159,20 +1238,13 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
 
         revealContent()
 
-        val spotlight = feedModel.heroSpotlight.value ?: data.trendingTracks.firstOrNull()?.let { track ->
-            HeroSpotlightState(
-                track = track,
-                isPersonalized = false,
-                badgeResId = R.string.header_hero_spotlight_tag,
-            )
-        }
-        updateHeroSpotlight(spotlight)
+        updateHeroSpotlight(feedModel.heroSpotlight.value)
 
         val quickAccess = feedModel.quickAccessItems.value
         binding.homeQuickAccessSection.isVisible = quickAccess.isNotEmpty()
         quickAccessAdapter?.submitList(quickAccess)
 
-        val displayQuickPicks = feedModel.personalizedQuickPicks.value.ifEmpty { data.quickPicks }
+        val displayQuickPicks = feedModel.personalizedQuickPicks.value
         binding.quickPicksSection.isVisible = displayQuickPicks.isNotEmpty()
         quickPicksAdapter?.submitList(displayQuickPicks.take(24).chunked(3))
 
@@ -1186,12 +1258,13 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
         }
         becauseYouListenAdapter?.submitList(becauseTracks.take(18).chunked(3))
 
-        val displayAlbums = feedModel.personalizedTrendingAlbums.value.ifEmpty { data.trendingAlbums }
+        val displayAlbums = feedModel.personalizedTrendingAlbums.value
         binding.trendingAlbumsSection.isVisible = displayAlbums.isNotEmpty()
         trendingAlbumsAdapter?.submitList(displayAlbums)
 
-        binding.popularArtistsSection.isVisible = data.popularArtists.isNotEmpty()
-        popularArtistsAdapter?.submitList(data.popularArtists)
+        val popularArtists = feedModel.popularArtists.value
+        binding.popularArtistsSection.isVisible = popularArtists.isNotEmpty()
+        popularArtistsAdapter?.submitList(popularArtists)
 
         refreshTopCharts()
 
@@ -1273,6 +1346,7 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
         )
         lastBoundHeroTrackId = null
         lastBoundHeroBadgeRes = 0
+        lastBoundHeroCoverKey = null
         binding.homeFeedScroll.setOnScrollChangeListener(null as androidx.core.widget.NestedScrollView.OnScrollChangeListener?)
         binding.homeSupportHero.supportHeroAmbientGlow.clearGlow()
         hasCheckedMilestoneThisResume = false

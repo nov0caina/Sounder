@@ -16,7 +16,8 @@ import org.nov0caina.sounder.ui.MotionPhysics
 import org.nov0caina.sounder.ui.attachSpringTouchFeedback
 
 class OnlineAlbumCardAdapter(
-    private val onAlbumClick: (OnlineAlbumSummary) -> Unit
+    private val onAlbumClick: (OnlineAlbumSummary) -> Unit,
+    private val onAlbumLongClick: ((OnlineAlbumSummary) -> Unit)? = null,
 ) : ListAdapter<OnlineAlbumSummary, OnlineAlbumCardAdapter.ViewHolder>(DiffCallback) {
 
     private var isGridMode: Boolean = false
@@ -112,6 +113,14 @@ class OnlineAlbumCardAdapter(
 
             binding.root.setOnClickListener {
                 onAlbumClick(album)
+            }
+            if (onAlbumLongClick != null) {
+                binding.root.setOnLongClickListener {
+                    onAlbumLongClick.invoke(album)
+                    true
+                }
+            } else {
+                binding.root.setOnLongClickListener(null)
             }
         }
     }

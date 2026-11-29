@@ -50,6 +50,16 @@ class OnlineMusicRepositoryTest {
             insertOrUpdate(artist)
         }
 
+        override suspend fun deleteById(artistId: String) {
+            list.removeAll { it.id == artistId }
+            flow.value = list.toList()
+        }
+
+        override suspend fun deleteByName(name: String) {
+            list.removeAll { it.name.equals(name, ignoreCase = true) }
+            flow.value = list.toList()
+        }
+
         override suspend fun clearAll() {
             list.clear()
             flow.value = emptyList()

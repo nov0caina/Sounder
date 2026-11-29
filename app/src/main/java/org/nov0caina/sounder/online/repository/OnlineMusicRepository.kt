@@ -41,6 +41,7 @@ interface OnlineMusicRepository {
         searchCategorized(query, isCategory)
     suspend fun queryCategorized(query: String): OnlineSearchResult
     suspend fun recordRecentArtist(artist: RecentArtist)
+    suspend fun removeRecentArtist(artist: RecentArtist) {}
     suspend fun browseArtist(browseId: String): OnlineArtistDetail
     suspend fun browseArtist(browseId: String, recordRecent: Boolean): OnlineArtistDetail =
         browseArtist(browseId)
@@ -179,6 +180,19 @@ class OnlineMusicRepositoryImpl @Inject constructor(
             recentArtistsDao?.recordArtistVisit(RecentArtistEntity.fromSummary(artist))
         } catch (e: Exception) {
             L.w(e, "Failed to record recent artist: %s", artist.name)
+        }
+    }
+
+    override suspend fun removeRecentArtist(artist: RecentArtist) {
+        try {
+            val trimmedId = artist.id.trim()
+            if (trimmedId.isNotEmpty()) {
+                recentArtistsDao?.deleteById(trimmedId)
+            } else if (artist.name.isNotBlank()) {
+                recentArtistsDao?.deleteByName(artist.name.trim())
+            }
+        } catch (e: Exception) {
+            L.w(e, "Failed to remove recent artist: %s", artist.name)
         }
     }
 

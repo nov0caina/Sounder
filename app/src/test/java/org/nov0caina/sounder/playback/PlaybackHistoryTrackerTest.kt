@@ -54,6 +54,29 @@ class PlaybackHistoryTrackerTest {
         override suspend fun getTotalPlayedMsSince(sinceTimestampMs: Long): Long =
             records.value.filter { it.timestamp >= sinceTimestampMs }.sumOf { it.playedMs }
 
+        override suspend fun updateStaleArtworkUrl(title: String, artist: String, artworkUrl: String): Int {
+            var updated = 0
+            val targetTitle = title.trim().lowercase()
+            val targetArtist = artist.trim().lowercase()
+            records.value = records.value.map { record ->
+                val matchesTrack =
+                    record.title.trim().lowercase() == targetTitle &&
+                        record.artist.trim().lowercase() == targetArtist
+                val existing = record.artworkUrl?.trim().orEmpty()
+                val isStaleOrBlank =
+                    existing.isEmpty() ||
+                        existing.startsWith("content://", ignoreCase = true) ||
+                        existing.startsWith("file:", ignoreCase = true)
+                if (matchesTrack && isStaleOrBlank) {
+                    updated++
+                    record.copy(artworkUrl = artworkUrl)
+                } else {
+                    record
+                }
+            }
+            return updated
+        }
+
         override suspend fun clearAll() {
             records.value = emptyList()
         }
@@ -154,5 +177,35 @@ class PlaybackHistoryTrackerTest {
         dao.clearAll()
         assertEquals(0, dao.getRecentRecords().size)
         assertEquals(0L, dao.getTotalPlayedMsSince(0L))
+    }
+
+    @Test
+    fun updateStaleArtworkUrl_repairsLocalAndBlankRecordsWhilePreservingRemoteUrls() = runTest {
+        val dao = FakePlaybackRecordDao()
+        val base = PlaybackRecord(
+            trackId = "local-1",
+            title = "Deleted Song",
+            artist = "Local Artist",
+            artworkUrl = "content://org.nov0caina.sounder.image.CoverProvider/covers/mcs%3Adead",
+            durationMs = 180_000L,
+            playedMs = 60_000L,
+            timeOfDay = PlaybackRecord.TIME_MORNING,
+            dayOfWeek = Calendar.MONDAY,
+            sourceType = PlaybackRecord.SOURCE_LOCAL,
+        )
+        dao.insert(base)
+        dao.insert(base.copy(trackId = "local-2", artworkUrl = "file:///storage/emulated/0/Music/cover.jpg"))
+        dao.insert(base.copy(trackId = "local-3", artworkUrl = null))
+        dao.insert(base.copy(trackId = "stream-1", artworkUrl = "https://existing.example/art.jpg", sourceType = PlaybackRecord.SOURCE_STREAM))
+
+        val repairedUrl = "https://lh3.googleusercontent.com/recovered.jpg"
+        val updated = dao.updateStaleArtworkUrl("  deleted song ", "LOCAL ARTIST", repairedUrl)
+
+        assertEquals(3, updated)
+        val byTrackId = dao.records.value.associateBy { it.trackId }
+        assertEquals(repairedUrl, byTrackId["local-1"]?.artworkUrl)
+        assertEquals(repairedUrl, byTrackId["local-2"]?.artworkUrl)
+        assertEquals(repairedUrl, byTrackId["local-3"]?.artworkUrl)
+        assertEquals("https://existing.example/art.jpg", byTrackId["stream-1"]?.artworkUrl)
     }
 }

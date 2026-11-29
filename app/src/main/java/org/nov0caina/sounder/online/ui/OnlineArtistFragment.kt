@@ -33,6 +33,7 @@ import org.nov0caina.sounder.databinding.FragmentOnlineArtistBinding
 import org.nov0caina.sounder.list.ListViewModel
 import org.nov0caina.sounder.list.menu.Menu
 import org.nov0caina.sounder.list.recycler.SwipeToQueueHelper
+import org.nov0caina.sounder.music.IndexingState
 import org.nov0caina.sounder.music.MusicViewModel
 import org.nov0caina.sounder.music.PlaylistDecision
 import org.nov0caina.sounder.music.resolve
@@ -66,6 +67,7 @@ class OnlineArtistFragment :
     @Inject lateinit var imageLoader: ImageLoader
 
     private val artistModel: OnlineArtistViewModel by viewModels()
+    private val catalogActionModel: OnlineCatalogActionViewModel by activityViewModels()
     private val playbackModel: PlaybackViewModel by activityViewModels()
     private val musicModel: MusicViewModel by activityViewModels()
     private val listModel: ListViewModel by activityViewModels()
@@ -102,6 +104,15 @@ class OnlineArtistFragment :
         binding.artistAppbar.addOnOffsetChangedListener(this)
 
         binding.artistToolbar.title = args.artistName
+        binding.artistToolbar.inflateMenu(R.menu.toolbar_online_detail)
+        binding.artistToolbar.setOnMenuItemClickListener { menuItem ->
+            if (menuItem.itemId == R.id.action_online_more) {
+                openArtistProfileMenu()
+                true
+            } else {
+                false
+            }
+        }
         binding.artistToolbar.setNavigationOnClickListener {
             findNavController().navigateUp()
         }
@@ -168,43 +179,65 @@ class OnlineArtistFragment :
             )
         ).also { it.attachToRecyclerView(binding.artistTopSongsRecycler) }
 
-        albumsAdapter = OnlineAlbumCardAdapter { album ->
-            val resolvedArtistName =
-                artistModel.artistDetail.value?.name?.takeIf { it.isNotBlank() } ?: args.artistName
-            val resolvedArtistId =
-                artistModel.artistDetail.value?.id?.takeIf { it.isNotBlank() } ?: args.artistId
-            findNavController().navigateSafe(
-                OnlineArtistFragmentDirections.showOnlineAlbum(
-                    album.id,
-                    album.title,
-                    resolvedArtistName,
-                    resolvedArtistId,
+        albumsAdapter = OnlineAlbumCardAdapter(
+            onAlbumClick = { album ->
+                val resolvedArtistName =
+                    artistModel.artistDetail.value?.name?.takeIf { it.isNotBlank() } ?: args.artistName
+                val resolvedArtistId =
+                    artistModel.artistDetail.value?.id?.takeIf { it.isNotBlank() } ?: args.artistId
+                findNavController().navigateSafe(
+                    OnlineArtistFragmentDirections.showOnlineAlbum(
+                        album.id,
+                        album.title,
+                        resolvedArtistName,
+                        resolvedArtistId,
+                    )
                 )
-            )
-        }
+            },
+            onAlbumLongClick = { album -> openArtistReleaseMenu(album) },
+        )
         binding.artistAlbumsRecycler.adapter = albumsAdapter
 
-        singlesAdapter = OnlineAlbumCardAdapter { single ->
-            val resolvedArtistName =
-                artistModel.artistDetail.value?.name?.takeIf { it.isNotBlank() } ?: args.artistName
-            val resolvedArtistId =
-                artistModel.artistDetail.value?.id?.takeIf { it.isNotBlank() } ?: args.artistId
-            findNavController().navigateSafe(
-                OnlineArtistFragmentDirections.showOnlineAlbum(
-                    single.id,
-                    single.title,
-                    resolvedArtistName,
-                    resolvedArtistId,
+        singlesAdapter = OnlineAlbumCardAdapter(
+            onAlbumClick = { single ->
+                val resolvedArtistName =
+                    artistModel.artistDetail.value?.name?.takeIf { it.isNotBlank() } ?: args.artistName
+                val resolvedArtistId =
+                    artistModel.artistDetail.value?.id?.takeIf { it.isNotBlank() } ?: args.artistId
+                findNavController().navigateSafe(
+                    OnlineArtistFragmentDirections.showOnlineAlbum(
+                        single.id,
+                        single.title,
+                        resolvedArtistName,
+                        resolvedArtistId,
+                    )
                 )
-            )
-        }
+            },
+            onAlbumLongClick = { single -> openArtistReleaseMenu(single) },
+        )
         binding.artistSinglesRecycler.adapter = singlesAdapter
 
-        relatedAdapter = RecentArtistsAdapter { related ->
-            findNavController().navigateSafe(
-                OnlineArtistFragmentDirections.showOnlineArtist(related.id, related.name)
-            )
-        }
+        relatedAdapter = RecentArtistsAdapter(
+            onArtistClick = { related ->
+                findNavController().navigateSafe(
+                    OnlineArtistFragmentDirections.showOnlineArtist(related.id, related.name)
+                )
+            },
+            onArtistLongClick = { related ->
+                findNavController().navigateSafe(
+                    InnerDirections.actionGlobalOnlineArtistMenu(
+                        OnlineArtistMenuArgs(
+                            artistId = related.id,
+                            name = related.name,
+                            avatarUrl = related.avatarUrl,
+                            subtitle = related.subtitle,
+                            hideGoToArtist = false,
+                            showRemoveRecent = false,
+                        )
+                    )
+                )
+            },
+        )
         binding.artistRelatedRecycler.adapter = relatedAdapter
 
         binding.artistTopSongsToggleBtn.setOnClickListener {
@@ -371,7 +404,8 @@ class OnlineArtistFragment :
             }
         }
 
-        collect(musicModel.indexingState) {
+        collect(musicModel.indexingState) { state ->
+            if (state !is IndexingState.Completed && state != null) return@collect
             topSongsAdapter?.refreshTrackStates()
         }
 
@@ -397,6 +431,53 @@ class OnlineArtistFragment :
     private fun openSongMenu(track: OnlineTrack) {
         val onlineSong = OnlineSong(track, Uri.parse("https://music.youtube.com/watch?v=${track.id}"))
         listModel.openMenu(R.menu.song, onlineSong, PlaySong.ByItself)
+    }
+
+    private fun openArtistProfileMenu() {
+        val detail = artistModel.artistDetail.value
+        val artistId = detail?.id?.takeIf { it.isNotBlank() } ?: args.artistId
+        val artistName = detail?.name?.takeIf { it.isNotBlank() } ?: args.artistName
+        if (detail != null && detail.topSongs.isNotEmpty()) {
+            catalogActionModel.cachePreloadedArtistTracks(artistId, artistName, detail.topSongs)
+        }
+        findNavController().navigateSafe(
+            InnerDirections.actionGlobalOnlineArtistMenu(
+                OnlineArtistMenuArgs(
+                    artistId = artistId,
+                    name = artistName,
+                    avatarUrl = detail?.avatarUrl,
+                    subtitle = detail?.subscribers,
+                    hideGoToArtist = true,
+                    showRemoveRecent = false,
+                )
+            )
+        )
+    }
+
+    private fun openArtistReleaseMenu(album: OnlineAlbumSummary) {
+        val detail = artistModel.artistDetail.value
+        val resolvedArtistName =
+            album.artistName?.takeIf { it.isNotBlank() }
+                ?: detail?.name?.takeIf { it.isNotBlank() }
+                ?: args.artistName
+        val resolvedArtistId =
+            album.artistId?.takeIf { it.isNotBlank() }
+                ?: detail?.id?.takeIf { it.isNotBlank() }
+                ?: args.artistId
+        findNavController().navigateSafe(
+            InnerDirections.actionGlobalOnlineAlbumMenu(
+                OnlineAlbumMenuArgs(
+                    albumId = album.id,
+                    title = album.title,
+                    year = album.year,
+                    coverUrl = album.coverUrl,
+                    artistName = resolvedArtistName,
+                    artistId = resolvedArtistId,
+                    hideViewAlbum = false,
+                    hideGoToArtist = true,
+                )
+            )
+        )
     }
 
     private fun isTrackMatching(track: OnlineTrack?, song: Song?): Boolean {

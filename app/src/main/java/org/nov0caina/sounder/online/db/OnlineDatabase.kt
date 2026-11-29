@@ -12,8 +12,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CachedTrackEntity::class,
         PlaybackRecord::class,
         FavoriteArtistEntity::class,
+        ExcludedRecommendationEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class OnlineDatabase : RoomDatabase() {
@@ -22,6 +23,7 @@ abstract class OnlineDatabase : RoomDatabase() {
     abstract fun cachedTrackDao(): CachedTrackDao
     abstract fun playbackRecordDao(): PlaybackRecordDao
     abstract fun favoriteArtistDao(): FavoriteArtistDao
+    abstract fun excludedRecommendationDao(): ExcludedRecommendationDao
 
     companion object {
         val MIGRATION_2_3 = object : Migration(2, 3) {
@@ -95,6 +97,29 @@ abstract class OnlineDatabase : RoomDatabase() {
                     """.trimIndent()
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_favorite_artists_added_at` ON `favorite_artists` (`added_at`)")
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `excluded_recommendations` (
+                        `entry_key` TEXT NOT NULL,
+                        `type` TEXT NOT NULL,
+                        `item_id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `subtitle` TEXT,
+                        `artist_id` TEXT,
+                        `album_id` TEXT,
+                        `artwork_url` TEXT,
+                        `excluded_at` INTEGER NOT NULL,
+                        PRIMARY KEY(`entry_key`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_excluded_recommendations_excluded_at` ON `excluded_recommendations` (`excluded_at`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_excluded_recommendations_type` ON `excluded_recommendations` (`type`)")
             }
         }
     }

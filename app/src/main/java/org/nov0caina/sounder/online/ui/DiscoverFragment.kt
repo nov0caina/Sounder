@@ -34,6 +34,7 @@ import org.nov0caina.sounder.databinding.FragmentDiscoverBinding
 import org.nov0caina.sounder.list.ListViewModel
 import org.nov0caina.sounder.list.menu.Menu
 import org.nov0caina.sounder.list.recycler.SwipeToQueueHelper
+import org.nov0caina.sounder.music.IndexingState
 import org.nov0caina.sounder.music.MusicViewModel
 import org.nov0caina.sounder.music.PlaylistDecision
 import org.nov0caina.sounder.online.OnlineSettings
@@ -188,14 +189,20 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
         }
 
         // Setup Recent Artists horizontal adapter
-        recentAdapter = RecentArtistsAdapter { artist -> onArtistSelected(artist) }
+        recentAdapter = RecentArtistsAdapter(
+            onArtistClick = { artist -> onArtistSelected(artist) },
+            onArtistLongClick = { artist -> openArtistMenu(artist, showRemoveRecent = true) },
+        )
         binding.recentArtistsRecycler.apply {
             layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
             adapter = recentAdapter
         }
 
         // Setup Related Artists horizontal adapter for All tab
-        relatedArtistsAdapter = RecentArtistsAdapter { artist -> onArtistSelected(artist) }
+        relatedArtistsAdapter = RecentArtistsAdapter(
+            onArtistClick = { artist -> onArtistSelected(artist) },
+            onArtistLongClick = { artist -> openArtistMenu(artist, showRemoveRecent = false) },
+        )
         binding.resultsRelatedArtistsRecycler.apply {
             layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
             adapter = relatedArtistsAdapter
@@ -320,10 +327,14 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
                 } else {
                     onArtistSelected(topArtist)
                 }
-            }
+            },
+            onArtistLongClick = { artist -> openArtistMenu(artist, showRemoveRecent = false) },
         )
         artistsHeaderAdapter = DiscoverSectionHeaderAdapter(R.string.header_artists)
-        artistAdapter = OnlineArtistAdapter { artist -> onArtistSelected(artist) }.apply {
+        artistAdapter = OnlineArtistAdapter(
+            onArtistClick = { artist -> onArtistSelected(artist) },
+            onArtistLongClick = { artist -> openArtistMenu(artist, showRemoveRecent = false) },
+        ).apply {
             useGridLayout = true
         }
         artistsToggleFooterAdapter = DiscoverToggleFooterAdapter {
@@ -691,7 +702,8 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             }
         }
 
-        collect(musicModel.indexingState) {
+        collect(musicModel.indexingState) { state ->
+            if (state !is IndexingState.Completed && state != null) return@collect
             allTrackAdapter?.refreshTrackStates()
             compactTrackAdapter?.refreshTrackStates()
             topPickAdapter?.refreshTrackStates()
@@ -856,6 +868,21 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
     private fun openSongMenu(track: OnlineTrack) {
         val onlineSong = OnlineSong(track, Uri.parse("https://music.youtube.com/watch?v=${track.id}"))
         listModel.openMenu(R.menu.song, onlineSong, PlaySong.ByItself)
+    }
+
+    private fun openArtistMenu(artist: OnlineArtistSummary, showRemoveRecent: Boolean) {
+        findNavController().navigateSafe(
+            InnerDirections.actionGlobalOnlineArtistMenu(
+                OnlineArtistMenuArgs(
+                    artistId = artist.id,
+                    name = artist.name,
+                    avatarUrl = artist.avatarUrl,
+                    subtitle = artist.subtitle,
+                    hideGoToArtist = false,
+                    showRemoveRecent = showRemoveRecent,
+                )
+            )
+        )
     }
 
     private fun clearSearchInputSilently(b: FragmentDiscoverBinding) {
@@ -1035,6 +1062,13 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             cardBinding.topResultAvatar.setOnClickListener { onArtistSelected(topArtist) }
             cardBinding.topResultTitle.setOnClickListener { onArtistSelected(topArtist) }
             cardBinding.topResultExploreBtn.setOnClickListener { onArtistSelected(topArtist) }
+            val topLongClick = View.OnLongClickListener {
+                openArtistMenu(topArtist, showRemoveRecent = false)
+                true
+            }
+            cardBinding.root.setOnLongClickListener(topLongClick)
+            cardBinding.topResultAvatar.setOnLongClickListener(topLongClick)
+            cardBinding.topResultTitle.setOnLongClickListener(topLongClick)
             cardBinding.topResultPlayBtn.setOnClickListener {
                 val matchingTrack = result.tracks.firstOrNull { it.artist.contains(topArtist.name, ignoreCase = true) }
                     ?: result.tracks.firstOrNull()

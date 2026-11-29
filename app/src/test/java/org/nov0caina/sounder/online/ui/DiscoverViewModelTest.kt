@@ -10,10 +10,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.nov0caina.sounder.online.db.ExcludedRecommendationEntity
+import org.nov0caina.sounder.online.exclusion.RecommendationExclusionFilter
 import org.nov0caina.sounder.online.model.AudioQuality
 import org.nov0caina.sounder.online.model.HomeFeedData
 import org.nov0caina.sounder.online.model.OnlineAlbumDetail
 import org.nov0caina.sounder.online.model.OnlineArtistDetail
+import org.nov0caina.sounder.online.model.OnlineArtistSummary
 import org.nov0caina.sounder.online.model.OnlineSearchResult
 import org.nov0caina.sounder.online.model.OnlineTrack
 import org.nov0caina.sounder.online.model.RecentArtist
@@ -24,6 +27,7 @@ class DiscoverViewModelTest {
 
     private class FakeOnlineMusicRepository : OnlineMusicRepository {
         val recordedCalls = mutableListOf<Triple<String, Boolean, Boolean>>()
+        val removedRecentArtists = mutableListOf<RecentArtist>()
 
         override val searchResults: StateFlow<List<OnlineTrack>> = MutableStateFlow(emptyList())
         override val categorizedResults: StateFlow<OnlineSearchResult> =
@@ -49,6 +53,9 @@ class DiscoverViewModelTest {
 
         override suspend fun queryCategorized(query: String): OnlineSearchResult = OnlineSearchResult()
         override suspend fun recordRecentArtist(artist: RecentArtist) {}
+        override suspend fun removeRecentArtist(artist: RecentArtist) {
+            removedRecentArtists.add(artist)
+        }
         override suspend fun browseArtist(browseId: String): OnlineArtistDetail =
             OnlineArtistDetail(browseId, "", null, null)
 
@@ -192,5 +199,46 @@ class DiscoverViewModelTest {
         assertEquals(4, resetCallbacks)
         assertEquals(DiscoverResultFilter.ALL, coordinator.presentationState.value.activeFilter)
         assertEquals(480, coordinator.presentationState.value.homeScrollY)
+    }
+
+    @Test
+    fun applyDiscoverExclusions_filtersCategoryExploration_whilePreservingManualSearch() = runTest {
+        val excludedArtist = OnlineArtistSummary("UC_EX", "Excluded", "https://img/ex.jpg")
+        val keptArtist = OnlineArtistSummary("UC_OK", "Kept", "https://img/ok.jpg")
+        val excludedTrack = OnlineTrack("t_ex", "Hidden Song", "Kept", null, 180_000L, null)
+        val artistCascadedTrack = OnlineTrack("t_art", "Artist Track", "Excluded", null, 180_000L, null)
+        val keptTrack = OnlineTrack("t_ok", "Visible Song", "Kept", null, 180_000L, null)
+        val rawResult = OnlineSearchResult(
+            artists = listOf(excludedArtist, keptArtist),
+            tracks = listOf(excludedTrack, artistCascadedTrack, keptTrack),
+        )
+        val filter = RecommendationExclusionFilter(
+            listOf(
+                ExcludedRecommendationEntity.fromArtist(excludedArtist),
+                ExcludedRecommendationEntity.fromTrack(excludedTrack),
+            )
+        )
+
+        val categoryFiltered = DiscoverViewModel.applyDiscoverExclusions(
+            result = rawResult,
+            queryState = DiscoverQueryState.Category("Rock", "Rock artists"),
+            filter = filter,
+        )
+        assertEquals(listOf("UC_OK"), categoryFiltered.artists.map { it.id })
+        assertEquals(listOf("t_ok"), categoryFiltered.tracks.map { it.id })
+
+        // Manual text search keeps all results visible
+        val searchUnfiltered = DiscoverViewModel.applyDiscoverExclusions(
+            result = rawResult,
+            queryState = DiscoverQueryState.Search("Excluded"),
+            filter = filter,
+        )
+        assertEquals(listOf("UC_EX", "UC_OK"), searchUnfiltered.artists.map { it.id })
+        assertEquals(listOf("t_ex", "t_art", "t_ok"), searchUnfiltered.tracks.map { it.id })
+
+        // Removing a recent artist targets repository without affecting exclusions
+        val repo = FakeOnlineMusicRepository()
+        repo.removeRecentArtist(excludedArtist)
+        assertEquals(listOf(excludedArtist), repo.removedRecentArtists)
     }
 }

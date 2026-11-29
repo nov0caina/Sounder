@@ -69,6 +69,14 @@ class ArtistCoverResolverTest {
 
         override suspend fun pruneOldArtists() {}
 
+        override suspend fun deleteById(artistId: String) {
+            items.value = items.value.filterNot { it.id == artistId }
+        }
+
+        override suspend fun deleteByName(name: String) {
+            items.value = items.value.filterNot { it.name.equals(name, ignoreCase = true) }
+        }
+
         override suspend fun clearAll() {
             items.value = emptyList()
         }

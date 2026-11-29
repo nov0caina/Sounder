@@ -28,6 +28,12 @@ interface RecentArtistsDao {
         pruneOldArtists()
     }
 
+    @Query("DELETE FROM recent_artists WHERE id = :artistId")
+    suspend fun deleteById(artistId: String)
+
+    @Query("DELETE FROM recent_artists WHERE LOWER(name) = LOWER(:name)")
+    suspend fun deleteByName(name: String)
+
     @Query("DELETE FROM recent_artists")
     suspend fun clearAll()
 }

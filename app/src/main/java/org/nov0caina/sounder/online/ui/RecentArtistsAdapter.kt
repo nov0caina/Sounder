@@ -15,7 +15,8 @@ import org.nov0caina.sounder.ui.MotionPhysics
 import org.nov0caina.sounder.ui.attachSpringTouchFeedback
 
 class RecentArtistsAdapter(
-    private val onArtistClick: (OnlineArtistSummary) -> Unit
+    private val onArtistClick: (OnlineArtistSummary) -> Unit,
+    private val onArtistLongClick: ((OnlineArtistSummary) -> Unit)? = null,
 ) : ListAdapter<OnlineArtistSummary, RecentArtistsAdapter.ViewHolder>(DiffCallback) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
@@ -56,6 +57,14 @@ class RecentArtistsAdapter(
 
             binding.root.setOnClickListener {
                 onArtistClick(artist)
+            }
+            if (onArtistLongClick != null) {
+                binding.root.setOnLongClickListener {
+                    onArtistLongClick.invoke(artist)
+                    true
+                }
+            } else {
+                binding.root.setOnLongClickListener(null)
             }
         }
     }

@@ -6,6 +6,7 @@ import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import coil3.load
 import coil3.request.crossfade
+import coil3.request.error
 import coil3.util.CoilUtils
 import java.io.File
 import org.nov0caina.sounder.R
@@ -62,12 +63,12 @@ class OnlineTrackAdapter(
                 items = emptyList()
                 notifyItemRangeRemoved(0, count)
             }
-            isIdPrefix(old, target) -> {
+            isTrackPrefix(old, target) -> {
                 val start = old.size
                 items = target
                 notifyItemRangeInserted(start, target.size - start)
             }
-            isIdPrefix(target, old) -> {
+            isTrackPrefix(target, old) -> {
                 val removeStart = target.size
                 val removeCount = old.size - target.size
                 items = target
@@ -81,16 +82,16 @@ class OnlineTrackAdapter(
         commitCallback?.run()
     }
 
-    private fun isIdPrefix(shorter: List<OnlineTrack>, longer: List<OnlineTrack>): Boolean {
-        if (shorter.size >= longer.size) return false
-        for (i in shorter.indices) {
-            if (shorter[i].id != longer[i].id) return false
-        }
-        return true
-    }
-
     companion object {
         const val PAYLOAD_STATE_CHANGED = "payload_state_changed"
+
+        internal fun isTrackPrefix(shorter: List<OnlineTrack>, longer: List<OnlineTrack>): Boolean {
+            if (shorter.size >= longer.size) return false
+            for (i in shorter.indices) {
+                if (shorter[i] != longer[i]) return false
+            }
+            return true
+        }
     }
 
     /**
@@ -241,10 +242,12 @@ class OnlineTrackAdapter(
                 if (localCoverFile != null) {
                     binding.onlineTrackImage.load(localCoverFile) {
                         crossfade(true)
+                        error(R.drawable.ic_song_24)
                     }
                 } else if (!track.artworkUrl.isNullOrBlank()) {
                     binding.onlineTrackImage.load(track.artworkUrl) {
                         crossfade(true)
+                        error(R.drawable.ic_song_24)
                     }
                 } else {
                     binding.onlineTrackImage.setImageResource(R.drawable.ic_song_24)

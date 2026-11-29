@@ -69,6 +69,9 @@
         <action
             android:id="@+id/music_locations_settings"
             app:destination="@id/music_locations_dialog" />
+        <action
+            android:id="@+id/excluded_content_settings"
+            app:destination="@id/excluded_content_fragment" />
     </fragment>
 
     <fragment
@@ -125,4 +128,10 @@
         android:name="org.nov0caina.sounder.settings.AboutFragment"
         android:label="dialog_about"
         tools:layout="@layout/fragment_about" />
+
+    <fragment
+        android:id="@+id/excluded_content_fragment"
+        android:name="org.nov0caina.sounder.settings.ExcludedContentFragment"
+        android:label="excluded_content_fragment"
+        tools:layout="@layout/fragment_excluded_content" />
 </navigation>

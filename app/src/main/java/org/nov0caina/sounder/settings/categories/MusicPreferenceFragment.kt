@@ -29,8 +29,11 @@ import javax.inject.Inject
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.music.MusicViewModel
 import org.nov0caina.sounder.music.locations.DeviceMusicScanLauncher
+import org.nov0caina.sounder.online.exclusion.RecommendationExclusionManager
 import org.nov0caina.sounder.settings.BasePreferenceFragment
 import org.nov0caina.sounder.settings.ui.WrappedDialogPreference
+import org.nov0caina.sounder.util.collectImmediately
+import org.nov0caina.sounder.util.getPlural
 import org.nov0caina.sounder.util.navigateSafe
 import timber.log.Timber as L
 
@@ -44,10 +47,16 @@ class MusicPreferenceFragment : BasePreferenceFragment(R.xml.preferences_music) 
     private val musicModel: MusicViewModel by activityViewModels()
     private val deviceScanLauncher = DeviceMusicScanLauncher(this) { musicModel }
     @Inject lateinit var imageLoader: ImageLoader
+    @Inject lateinit var exclusionManager: RecommendationExclusionManager
+
+    private var excludedContentPreference: Preference? = null
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         deviceScanLauncher.observeMessages()
+        collectImmediately(exclusionManager.count) { count ->
+            updateExcludedContentSummary(count)
+        }
     }
 
     override fun onOpenDialogPreference(preference: WrappedDialogPreference) {
@@ -69,10 +78,19 @@ class MusicPreferenceFragment : BasePreferenceFragment(R.xml.preferences_music) 
             deviceScanLauncher.launch()
             return true
         }
+        if (preference.key == getString(R.string.set_key_excluded_content)) {
+            findNavController()
+                .navigateSafe(MusicPreferenceFragmentDirections.excludedContentSettings())
+            return true
+        }
         return super.onPreferenceTreeClick(preference)
     }
 
     override fun onSetupPreference(preference: Preference) {
+        if (preference.key == getString(R.string.set_key_excluded_content)) {
+            excludedContentPreference = preference
+            updateExcludedContentSummary(exclusionManager.count.value)
+        }
         if (preference.key == getString(R.string.set_key_cover_mode)) {
             L.d("Configuring cover mode setting")
             preference.onPreferenceChangeListener = Preference.OnPreferenceChangeListener { _, _ ->
@@ -88,6 +106,15 @@ class MusicPreferenceFragment : BasePreferenceFragment(R.xml.preferences_music) 
                 imageLoader.memoryCache?.clear()
                 true
             }
+        }
+    }
+
+    private fun updateExcludedContentSummary(count: Int) {
+        val pref = excludedContentPreference ?: return
+        pref.summary = if (count <= 0) {
+            getString(R.string.set_excluded_content_empty)
+        } else {
+            requireContext().getPlural(R.plurals.fmt_excluded_count, count)
         }
     }
 }

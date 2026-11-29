@@ -50,6 +50,12 @@
             app:summary="@string/set_genre_kpop_desc"
             app:title="@string/set_genre_kpop" />
 
+        <Preference
+            app:icon="@drawable/ic_block_24"
+            app:key="@string/set_key_excluded_content"
+            app:summary="@string/set_excluded_content_empty"
+            app:title="@string/set_excluded_content" />
+
     </PreferenceCategory>
 
     <PreferenceCategory app:title="@string/set_images">

@@ -10,6 +10,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 import org.nov0caina.sounder.online.db.CachedTrackDao
+import org.nov0caina.sounder.online.db.ExcludedRecommendationDao
 import org.nov0caina.sounder.online.db.FavoriteArtistDao
 import org.nov0caina.sounder.online.db.OnlineDatabase
 import org.nov0caina.sounder.online.db.OnlinePlaylistTrackDao
@@ -49,6 +50,7 @@ abstract class OnlineModule {
                 OnlineDatabase.MIGRATION_2_3,
                 OnlineDatabase.MIGRATION_3_4,
                 OnlineDatabase.MIGRATION_4_5,
+                OnlineDatabase.MIGRATION_5_6,
             )
                 .fallbackToDestructiveMigration(true)
                 .build()
@@ -58,6 +60,12 @@ abstract class OnlineModule {
         @Singleton
         fun provideFavoriteArtistDao(database: OnlineDatabase): FavoriteArtistDao {
             return database.favoriteArtistDao()
+        }
+
+        @Provides
+        @Singleton
+        fun provideExcludedRecommendationDao(database: OnlineDatabase): ExcludedRecommendationDao {
+            return database.excludedRecommendationDao()
         }
 
         @Provides

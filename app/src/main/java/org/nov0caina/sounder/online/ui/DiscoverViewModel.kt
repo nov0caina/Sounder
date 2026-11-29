@@ -15,11 +15,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.online.download.DownloadItem
 import org.nov0caina.sounder.online.download.DownloadManager
+import org.nov0caina.sounder.online.exclusion.RecommendationExclusionFilter
+import org.nov0caina.sounder.online.exclusion.RecommendationExclusionManager
 import org.nov0caina.sounder.online.model.HomeMoodItem
 import org.nov0caina.sounder.online.model.OnlineSearchResult
 import org.nov0caina.sounder.online.model.OnlineSong
@@ -186,7 +189,8 @@ internal class DiscoverQueryCoordinator(
 @HiltViewModel
 class DiscoverViewModel @Inject constructor(
     private val repository: OnlineMusicRepository,
-    val downloadManager: DownloadManager
+    val downloadManager: DownloadManager,
+    val exclusionManager: RecommendationExclusionManager,
 ) : ViewModel() {
 
     var artistsRecyclerState: Parcelable? = null
@@ -216,8 +220,17 @@ class DiscoverViewModel @Inject constructor(
 
     fun saveAllResultsScrollY(scrollY: Int) = queryCoordinator.saveAllResultsScrollY(scrollY)
 
+    val activeQueryState: StateFlow<DiscoverQueryState> = queryCoordinator.activeQueryState
+
     val searchResults: StateFlow<List<OnlineTrack>> = repository.searchResults
-    val categorizedResults: StateFlow<OnlineSearchResult> = repository.categorizedResults
+    val categorizedResults: StateFlow<OnlineSearchResult> =
+        combine(
+            repository.categorizedResults,
+            activeQueryState,
+            exclusionManager.filter,
+        ) { result, queryState, filter ->
+            applyDiscoverExclusions(result, queryState, filter)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, OnlineSearchResult())
     val recentArtists: StateFlow<List<RecentArtist>> = repository.recentArtists
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val isSearching: StateFlow<Boolean> = repository.isSearching
@@ -228,13 +241,14 @@ class DiscoverViewModel @Inject constructor(
     private val _loadingTrackId = MutableStateFlow<String?>(null)
     val loadingTrackId: StateFlow<String?> = _loadingTrackId.asStateFlow()
 
-    private val _nationalTrendingTracks = MutableStateFlow<List<OnlineTrack>>(emptyList())
-    val nationalTrendingTracks: StateFlow<List<OnlineTrack>> = _nationalTrendingTracks.asStateFlow()
+    private val _rawNationalTrendingTracks = MutableStateFlow<List<OnlineTrack>>(emptyList())
+    val nationalTrendingTracks: StateFlow<List<OnlineTrack>> =
+        combine(_rawNationalTrendingTracks, exclusionManager.filter) { tracks, filter ->
+            filter.filterTracks(tracks)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _isTrendingExpanded = MutableStateFlow(false)
     val isTrendingExpanded: StateFlow<Boolean> = _isTrendingExpanded.asStateFlow()
-
-    val activeQueryState: StateFlow<DiscoverQueryState> = queryCoordinator.activeQueryState
 
     init {
         loadNationalTrends()
@@ -244,7 +258,7 @@ class DiscoverViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val feed = repository.getHomeFeed(forceRefresh = forceRefresh)
-                _nationalTrendingTracks.value = feed.trendingTracks
+                _rawNationalTrendingTracks.value = feed.trendingTracks
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -258,7 +272,7 @@ class DiscoverViewModel @Inject constructor(
     }
 
     fun playTrendingTrack(track: OnlineTrack, playbackModel: PlaybackViewModel) {
-        val tracks = _nationalTrendingTracks.value
+        val tracks = nationalTrendingTracks.value
         val ordered = HomeFeedViewModel.buildOrderedSectionQueue(track, tracks)
         playAllTracks(ordered, playbackModel, shuffle = false)
     }
@@ -281,6 +295,12 @@ class DiscoverViewModel @Inject constructor(
     fun recordRecentArtist(artist: RecentArtist) {
         viewModelScope.launch {
             repository.recordRecentArtist(artist)
+        }
+    }
+
+    fun removeRecentArtist(artist: RecentArtist) {
+        viewModelScope.launch {
+            repository.removeRecentArtist(artist)
         }
     }
 
@@ -467,5 +487,21 @@ class DiscoverViewModel @Inject constructor(
             HomeMoodItem("party", R.string.home_mood_party, "party"),
             HomeMoodItem("chill", R.string.home_mood_chill, "chill"),
         )
+
+        /**
+         * Filters category and mood exploration results against [filter] while leaving manual text
+         * search results visible so users can locate, play, exclude, or restore items directly.
+         */
+        internal fun applyDiscoverExclusions(
+            result: OnlineSearchResult,
+            queryState: DiscoverQueryState,
+            filter: RecommendationExclusionFilter,
+        ): OnlineSearchResult {
+            if (filter.isEmpty || queryState !is DiscoverQueryState.Category) return result
+            return OnlineSearchResult(
+                artists = filter.filterArtists(result.artists),
+                tracks = filter.filterTracks(result.tracks),
+            )
+        }
     }
 }

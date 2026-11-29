@@ -17,7 +17,8 @@ import org.nov0caina.sounder.online.model.OnlineArtistSummary
 import org.nov0caina.sounder.playback.ui.AmbientGlowView
 
 class OnlineArtistAdapter(
-    private val onArtistClick: (OnlineArtistSummary) -> Unit
+    private val onArtistClick: (OnlineArtistSummary) -> Unit,
+    private val onArtistLongClick: ((OnlineArtistSummary) -> Unit)? = null,
 ) : RecyclerView.Adapter<OnlineArtistAdapter.ViewHolder>() {
 
     private var items: List<OnlineArtistSummary> = emptyList()
@@ -131,6 +132,14 @@ class OnlineArtistAdapter(
 
             itemView.setOnClickListener {
                 onArtistClick(artist)
+            }
+            if (onArtistLongClick != null) {
+                itemView.setOnLongClickListener {
+                    onArtistLongClick.invoke(artist)
+                    true
+                }
+            } else {
+                itemView.setOnLongClickListener(null)
             }
         }
     }

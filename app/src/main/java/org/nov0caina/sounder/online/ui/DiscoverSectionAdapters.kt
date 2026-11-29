@@ -19,6 +19,7 @@ import org.nov0caina.sounder.online.model.OnlineArtistSummary
 class DiscoverHeroAdapter(
     private val onArtistClick: (OnlineArtistSummary) -> Unit,
     private val onPlayClick: (OnlineArtistSummary) -> Unit,
+    private val onArtistLongClick: ((OnlineArtistSummary) -> Unit)? = null,
 ) : RecyclerView.Adapter<DiscoverHeroAdapter.ViewHolder>() {
 
     var artist: OnlineArtistSummary? = null
@@ -67,6 +68,19 @@ class DiscoverHeroAdapter(
             binding.topResultTitle.setOnClickListener { onArtistClick(item) }
             binding.topResultExploreBtn.setOnClickListener { onArtistClick(item) }
             binding.topResultPlayBtn.setOnClickListener { onPlayClick(item) }
+            if (onArtistLongClick != null) {
+                val longClickListener = android.view.View.OnLongClickListener {
+                    onArtistLongClick.invoke(item)
+                    true
+                }
+                binding.root.setOnLongClickListener(longClickListener)
+                binding.topResultAvatar.setOnLongClickListener(longClickListener)
+                binding.topResultTitle.setOnLongClickListener(longClickListener)
+            } else {
+                binding.root.setOnLongClickListener(null)
+                binding.topResultAvatar.setOnLongClickListener(null)
+                binding.topResultTitle.setOnLongClickListener(null)
+            }
         }
     }
 }

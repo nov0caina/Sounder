@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/action_shuffle"
+        android:icon="@drawable/ic_shuffle_off_24"
+        android:title="@string/lbl_shuffle" />
+    <item
+        android:id="@+id/action_play_next"
+        android:icon="@drawable/ic_play_next_24"
+        android:title="@string/lbl_play_next" />
+    <item
+        android:id="@+id/action_queue_add"
+        android:icon="@drawable/ic_queue_add_24"
+        android:title="@string/lbl_queue_add" />
+    <item
+        android:id="@+id/action_favorite_artist"
+        android:icon="@drawable/ic_favorite_border_24"
+        android:title="@string/lbl_add_favorite" />
+    <item
+        android:id="@+id/action_artist_details"
+        android:icon="@drawable/ic_artist_24"
+        android:title="@string/lbl_artist_details" />
+    <item
+        android:id="@+id/action_remove_recent"
+        android:icon="@drawable/ic_close_24"
+        android:title="@string/lbl_remove_from_recent" />
+    <item
+        android:id="@+id/action_exclude_recommendation"
+        android:icon="@drawable/ic_block_24"
+        android:title="@string/lbl_exclude_artist" />
+</menu>
