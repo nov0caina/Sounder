@@ -18,6 +18,8 @@
  
 package org.nov0caina.sounder.image.coil
 
+import android.content.Context
+import android.net.Uri
 import coil3.ImageLoader
 import coil3.decode.DataSource
 import coil3.decode.ImageSource
@@ -26,15 +28,20 @@ import coil3.fetch.Fetcher
 import coil3.fetch.SourceFetchResult
 import coil3.key.Keyer as CoilKeyer
 import coil3.request.Options
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import okio.FileSystem
 import okio.buffer
 import okio.source
+import org.nov0caina.sounder.online.model.OnlineCover
 import org.oxycblt.musikr.covers.Cover
 
-class CoverFetcher private constructor(private val cover: Cover) : Fetcher {
+class CoverFetcher private constructor(
+    private val context: Context,
+    private val cover: Cover,
+) : Fetcher {
     override suspend fun fetch(): FetchResult? {
-        val stream = cover.open() ?: return null
+        val stream = cover.open() ?: openContentOnlineCoverFallback() ?: return null
         return SourceFetchResult(
             source = ImageSource(stream.source().buffer(), FileSystem.SYSTEM, null),
             mimeType = null,
@@ -42,9 +49,21 @@ class CoverFetcher private constructor(private val cover: Cover) : Fetcher {
         )
     }
 
-    class Factory @Inject constructor() : Fetcher.Factory<Cover> {
+    private fun openContentOnlineCoverFallback(): java.io.InputStream? {
+        val onlineCover = cover as? OnlineCover ?: return null
+        val url = onlineCover.artworkUrl?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        if (!url.startsWith("content://", ignoreCase = true)) return null
+        return try {
+            context.contentResolver.openInputStream(Uri.parse(url))
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    class Factory @Inject constructor(@ApplicationContext private val context: Context) :
+        Fetcher.Factory<Cover> {
         override fun create(data: Cover, options: Options, imageLoader: ImageLoader) =
-            CoverFetcher(data)
+            CoverFetcher(context, data)
     }
 
     class Keyer @Inject constructor() : CoilKeyer<Cover> {

@@ -21,6 +21,7 @@ package org.nov0caina.sounder.image
 import android.content.ContentProvider
 import android.content.ContentResolver
 import android.content.ContentValues
+import android.content.Context
 import android.content.UriMatcher
 import android.database.Cursor
 import android.net.Uri
@@ -82,5 +83,8 @@ class CoverProvider : ContentProvider() {
                 .authority(AUTHORITY)
                 .appendPath(IMAGES_PATH)
                 .build()
+
+        fun isCoverUriAvailable(context: Context, uriString: String?): Boolean =
+            CoverUriValidator.isArtworkUriAvailable(context, uriString)
     }
 }

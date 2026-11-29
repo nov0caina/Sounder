@@ -44,6 +44,7 @@ import androidx.core.view.updateMarginsRelative
 import androidx.core.widget.ImageViewCompat
 import androidx.dynamicanimation.animation.SpringAnimation
 import coil3.ImageLoader
+import coil3.SingletonImageLoader
 import coil3.asImage
 import coil3.request.ImageRequest
 import coil3.request.target
@@ -54,6 +55,7 @@ import com.google.android.material.shape.MaterialShapeDrawable
 import com.google.android.material.shape.RelativeCornerSize
 import com.google.android.material.shape.ShapeAppearanceModel
 import dagger.hilt.android.AndroidEntryPoint
+import java.io.File
 import javax.inject.Inject
 import kotlin.math.min
 import org.nov0caina.sounder.R
@@ -64,6 +66,8 @@ import org.nov0caina.sounder.image.coil.SmatteringCoverComposition
 import org.nov0caina.sounder.image.coil.SquareCropTransformation
 import org.nov0caina.sounder.image.coil.extractOrderedDistinctCovers
 import org.nov0caina.sounder.music.resolveName
+import org.nov0caina.sounder.online.cache.StreamingCacheManager
+import org.nov0caina.sounder.online.model.OnlineSong
 import org.nov0caina.sounder.ui.Effect
 import org.nov0caina.sounder.ui.Spatial
 import org.nov0caina.sounder.ui.UISettings
@@ -350,7 +354,18 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
      */
     fun bind(song: Song) =
         bindImpl(
-            { song.cover },
+            {
+                if (song is OnlineSong) {
+                    resolveOnlineCoverData(
+                        localCoverPath = song.onlineTrack.localCoverPath,
+                        cachedCoverFile =
+                            StreamingCacheManager.findCachedCoverFile(song.onlineTrack.id),
+                        artworkUrl = song.onlineTrack.artworkUrl,
+                    ) ?: song.cover
+                } else {
+                    song.cover
+                }
+            },
             context.getString(R.string.desc_album_cover, song.album.name),
             R.drawable.ic_album_24,
             squareishShapeAppearance,
@@ -530,7 +545,12 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
         val cornerRadius = shapeAppearanceModel.topLeftCornerSize.getCornerSize(bounds)
         val cornersTransformation = RoundedRectTransformation(cornerRadius)
         val circular = shapeAppearanceModel.topLeftCornerSize is RelativeCornerSize
-        if (circular || imageSettings.forceSquareCovers || resolvedData is java.io.File) {
+        if (
+            circular ||
+                imageSettings.forceSquareCovers ||
+                resolvedData is java.io.File ||
+                resolvedData is String
+        ) {
             request.transformations(SquareCropTransformation.INSTANCE, cornersTransformation)
         } else {
             request.transformations(cornersTransformation)
@@ -538,7 +558,9 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
 
         // Dispose of any previous image request and load a new image.
         CoilUtils.dispose(image)
-        imageLoader.enqueue(request.build())
+        val targetLoader =
+            if (resolvedData is String) SingletonImageLoader.get(context) else imageLoader
+        targetLoader.enqueue(request.build())
         contentDescription = desc
     }
 
@@ -637,5 +659,26 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
         }
 
         override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+    }
+
+    companion object {
+        internal fun resolveOnlineCoverData(
+            localCoverPath: String?,
+            cachedCoverFile: File?,
+            artworkUrl: String?,
+        ): Any? {
+            localCoverPath
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?.let(::File)
+                ?.takeIf { it.exists() && it.length() > 0L }
+                ?.let { return it }
+
+            cachedCoverFile
+                ?.takeIf { it.exists() && it.length() > 0L }
+                ?.let { return it }
+
+            return artworkUrl?.trim()?.takeIf { it.isNotBlank() }
+        }
     }
 }
