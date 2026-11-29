@@ -258,6 +258,7 @@ class LocalizationParityTest {
             "support_milestone_body",
             "btn_back_to_top",
             "desc_clear_search",
+            "err_playback_unplayable_queue",
         )
 
         val removedLegacyKeys = listOf(

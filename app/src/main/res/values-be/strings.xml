@@ -596,4 +596,43 @@
     <string name="fmt_support_milestone_downloads">Вы спампавалі %1$d песень у гэтым месяцы ў Sounder</string>
     <string name="support_milestone_body">Калі вам падабаецца платформа, падтрымайце яе распрацоўку, каб праграма заставалася прыватнай і бясплатнай.</string>
     <string name="btn_back_to_top">Уверх</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">Не рэкамендаваць гэтую песню</string>
+    <string name="lbl_exclude_album">Не рэкамендаваць гэты альбом</string>
+    <string name="lbl_exclude_artist">Не рэкамендаваць гэтага выканаўцу</string>
+    <string name="lbl_allow_in_recommendations">Дазволіць у рэкамендацыях</string>
+    <string name="lbl_remove_from_recent">Выдаліць з нядаўніх выканаўцаў</string>
+    <string name="lbl_view_album">Прагледзець альбом</string>
+    <string name="lbl_download_album">Спампаваць альбом</string>
+    <string name="lbl_undo">Адмяніць</string>
+    <string name="msg_song_excluded">Песня выключана з рэкамендацый</string>
+    <string name="msg_album_excluded">Альбом выключаны з рэкамендацый</string>
+    <string name="msg_artist_excluded">Выканаўца выключаны з рэкамендацый</string>
+    <string name="msg_recommendation_restored">Рэкамендацыя адноўлена</string>
+    <string name="msg_recent_artist_removed">Выдалена з нядаўніх выканаўцаў</string>
+    <string name="msg_recent_artist_restored">Адноўлена ў нядаўнія выканаўцы</string>
+    <string name="lbl_album_details_title">Звесткі пра альбом</string>
+    <string name="lbl_year">Год</string>
+    <string name="lbl_track_count">Трэкі</string>
+    <string name="lbl_unknown">Невядома</string>
+    <string name="msg_loading_album_details">Загрузка звестак пра альбом…</string>
+    <string name="err_album_resolve_failed">Не ўдалося загрузіць трэкі альбома</string>
+    <string name="err_artist_resolve_failed">Не ўдалося загрузіць трэкі выканаўцы</string>
+    <string name="set_excluded_content">Выключаны кантэнт</string>
+    <string name="set_excluded_content_empty">Няма выключанага кантэнту</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d выключаны элемент</item>
+        <item quantity="few">%d выключаныя элементы</item>
+        <item quantity="many">%d выключаных элементаў</item>
+        <item quantity="other">%d выключанага элемента</item>
+    </plurals>
+    <string name="lbl_restore_all">Аднавіць усё</string>
+    <string name="lbl_restore_recommendation">Аднавіць</string>
+    <string name="msg_confirm_restore_all">Дазволіць усім выключаным песням, альбомам і выканаўцам зноў з\'яўляцца ў рэкамендацыях?</string>
+    <string name="msg_all_recommendations_restored">Увесь выключаны кантэнт адноўлены</string>
+    <string name="lbl_excluded_empty_title">Няма выключанага кантэнту</string>
+    <string name="lbl_excluded_empty_desc">Песні, альбомы і выканаўцы, якіх вы выключыце з рэкамендацый, будуць паказаны тут.</string>
+    <string name="lbl_excluded_filter_empty">У гэтай катэгорыі няма выключаных элементаў</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">Не ўдалося прайграць трэкі ў чарзе</string>
 </resources>

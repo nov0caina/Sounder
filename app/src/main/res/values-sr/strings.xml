@@ -324,4 +324,42 @@
     <string name="support_milestone_body">Ако вам се платформа свиђа, размислите о подршци њеног развоја да би ова апликација остала приватна и бесплатна.</string>
     <string name="btn_back_to_top">На врх</string>
     <string name="desc_clear_search">Обриши упит за претрагу</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">Не препоручуј ову песму</string>
+    <string name="lbl_exclude_album">Не препоручуј овај албум</string>
+    <string name="lbl_exclude_artist">Не препоручуј овог извођача</string>
+    <string name="lbl_allow_in_recommendations">Дозволи у препорукама</string>
+    <string name="lbl_remove_from_recent">Уклони из недавних извођача</string>
+    <string name="lbl_view_album">Прикажи албум</string>
+    <string name="lbl_download_album">Преузми албум</string>
+    <string name="lbl_undo">Опозови</string>
+    <string name="msg_song_excluded">Песма је изузета из препорука</string>
+    <string name="msg_album_excluded">Албум је изузет из препорука</string>
+    <string name="msg_artist_excluded">Извођач је изузет из препорука</string>
+    <string name="msg_recommendation_restored">Препорука је враћена</string>
+    <string name="msg_recent_artist_removed">Уклоњено из недавних извођача</string>
+    <string name="msg_recent_artist_restored">Враћено у недавне извођаче</string>
+    <string name="lbl_album_details_title">Детаљи албума</string>
+    <string name="lbl_year">Година</string>
+    <string name="lbl_track_count">Нумере</string>
+    <string name="lbl_unknown">Непознато</string>
+    <string name="msg_loading_album_details">Учитавање детаља албума…</string>
+    <string name="err_album_resolve_failed">Није могуће учитати нумере албума</string>
+    <string name="err_artist_resolve_failed">Није могуће учитати нумере извођача</string>
+    <string name="set_excluded_content">Изузети садржај</string>
+    <string name="set_excluded_content_empty">Нема изузетог садржаја</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d изузета ставка</item>
+        <item quantity="few">%d изузете ставке</item>
+        <item quantity="other">%d изузетих ставки</item>
+    </plurals>
+    <string name="lbl_restore_all">Врати све</string>
+    <string name="lbl_restore_recommendation">Врати</string>
+    <string name="msg_confirm_restore_all">Дозволити да се све изузете песме, албуми и извођачи поново приказују у препорукама?</string>
+    <string name="msg_all_recommendations_restored">Сав изузети садржај је враћен</string>
+    <string name="lbl_excluded_empty_title">Нема изузетог садржаја</string>
+    <string name="lbl_excluded_empty_desc">Песме, албуми и извођачи које изузмете из препорука биће приказани овде.</string>
+    <string name="lbl_excluded_filter_empty">Нема изузетих ставки у овој категорији</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">Није могуће репродуковати нумере у реду чекања</string>
 </resources>

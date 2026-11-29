@@ -604,4 +604,41 @@ VARING: Ver varsam med å styra denne tenesta; om du lèt henne atter og så pr�
     <string name="fmt_support_milestone_downloads">Du har lasta ned %1$d songar denne månaden i Sounder</string>
     <string name="support_milestone_body">Om du likar plattforma, vurder å støtta utviklinga for å halda denne appen privat og gratis.</string>
     <string name="btn_back_to_top">Tilbake til toppen</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">Ikkje tilrå denne songen</string>
+    <string name="lbl_exclude_album">Ikkje tilrå dette albumet</string>
+    <string name="lbl_exclude_artist">Ikkje tilrå denne artisten</string>
+    <string name="lbl_allow_in_recommendations">Tillat i tilrådingar</string>
+    <string name="lbl_remove_from_recent">Fjern frå nylege artistar</string>
+    <string name="lbl_view_album">Vis album</string>
+    <string name="lbl_download_album">Last ned album</string>
+    <string name="lbl_undo">Angre</string>
+    <string name="msg_song_excluded">Song ekskludert frå tilrådingar</string>
+    <string name="msg_album_excluded">Album ekskludert frå tilrådingar</string>
+    <string name="msg_artist_excluded">Artist ekskludert frå tilrådingar</string>
+    <string name="msg_recommendation_restored">Tilråding gjenoppretta</string>
+    <string name="msg_recent_artist_removed">Fjerna frå nylege artistar</string>
+    <string name="msg_recent_artist_restored">Gjenoppretta til nylege artistar</string>
+    <string name="lbl_album_details_title">Albumdetaljar</string>
+    <string name="lbl_year">År</string>
+    <string name="lbl_track_count">Spor</string>
+    <string name="lbl_unknown">Ukjend</string>
+    <string name="msg_loading_album_details">Lastar albumdetaljar…</string>
+    <string name="err_album_resolve_failed">Kunne ikkje laste albumspor</string>
+    <string name="err_artist_resolve_failed">Kunne ikkje laste artistspor</string>
+    <string name="set_excluded_content">Ekskludert innhald</string>
+    <string name="set_excluded_content_empty">Ikkje noko ekskludert innhald</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d ekskludert element</item>
+        <item quantity="other">%d ekskluderte element</item>
+    </plurals>
+    <string name="lbl_restore_all">Gjenopprett alle</string>
+    <string name="lbl_restore_recommendation">Gjenopprett</string>
+    <string name="msg_confirm_restore_all">Tillate at alle ekskluderte songar, album og artistar visest i tilrådingar att?</string>
+    <string name="msg_all_recommendations_restored">Alt ekskludert innhald vart gjenoppretta</string>
+    <string name="lbl_excluded_empty_title">Ikkje noko ekskludert innhald</string>
+    <string name="lbl_excluded_empty_desc">Songar, album og artistar du ekskluderer frå tilrådingar blir viste her.</string>
+    <string name="lbl_excluded_filter_empty">Ingen ekskluderte element i denne kategorien</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">Kan ikkje spela av spor i køen</string>
 </resources>

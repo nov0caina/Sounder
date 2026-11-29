@@ -600,4 +600,41 @@
     <string name="fmt_support_milestone_downloads">این ماه %1$d آهنگ در Sounder دانلود کرده‌اید</string>
     <string name="support_milestone_body">اگر از این پلتفرم لذت می‌برید، از توسعه آن حمایت کنید تا این برنامه خصوصی و رایگان بماند.</string>
     <string name="btn_back_to_top">بازگشت به بالا</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">این آهنگ پیشنهاد نشود</string>
+    <string name="lbl_exclude_album">این آلبوم پیشنهاد نشود</string>
+    <string name="lbl_exclude_artist">این هنرمند پیشنهاد نشود</string>
+    <string name="lbl_allow_in_recommendations">اجازه در پیشنهادها</string>
+    <string name="lbl_remove_from_recent">حذف از هنرمندان اخیر</string>
+    <string name="lbl_view_album">مشاهده آلبوم</string>
+    <string name="lbl_download_album">دانلود آلبوم</string>
+    <string name="lbl_undo">بازگردانی</string>
+    <string name="msg_song_excluded">آهنگ از پیشنهادها حذف شد</string>
+    <string name="msg_album_excluded">آلبوم از پیشنهادها حذف شد</string>
+    <string name="msg_artist_excluded">هنرمند از پیشنهادها حذف شد</string>
+    <string name="msg_recommendation_restored">پیشنهاد بازیابی شد</string>
+    <string name="msg_recent_artist_removed">از هنرمندان اخیر حذف شد</string>
+    <string name="msg_recent_artist_restored">به هنرمندان اخیر بازگردانده شد</string>
+    <string name="lbl_album_details_title">جزئیات آلبوم</string>
+    <string name="lbl_year">سال</string>
+    <string name="lbl_track_count">قطعات</string>
+    <string name="lbl_unknown">نامشخص</string>
+    <string name="msg_loading_album_details">در حال بارگذاری جزئیات آلبوم…</string>
+    <string name="err_album_resolve_failed">بارگذاری قطعات آلبوم ناموفق بود</string>
+    <string name="err_artist_resolve_failed">بارگذاری قطعات هنرمند ناموفق بود</string>
+    <string name="set_excluded_content">محتوای مستثناشده</string>
+    <string name="set_excluded_content_empty">محتوای مستثناشده‌ای وجود ندارد</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d مورد مستثناشده</item>
+        <item quantity="other">%d مورد مستثناشده</item>
+    </plurals>
+    <string name="lbl_restore_all">بازیابی همه</string>
+    <string name="lbl_restore_recommendation">بازیابی</string>
+    <string name="msg_confirm_restore_all">اجازه داده شود همه آهنگ‌ها، آلبوم‌ها و هنرمندان مستثناشده دوباره در پیشنهادها نمایش داده شوند؟</string>
+    <string name="msg_all_recommendations_restored">تمام محتوای مستثناشده بازیابی شد</string>
+    <string name="lbl_excluded_empty_title">محتوای مستثناشده‌ای وجود ندارد</string>
+    <string name="lbl_excluded_empty_desc">آهنگ‌ها، آلبوم‌ها و هنرمندانی که از پیشنهادها حذف می‌کنید اینجا نمایش داده می‌شوند.</string>
+    <string name="lbl_excluded_filter_empty">مورد مستثناشده‌ای در این دسته وجود ندارد</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">پخش آهنگ‌های صف امکان‌پذیر نیست</string>
 </resources>

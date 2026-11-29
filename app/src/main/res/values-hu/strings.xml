@@ -598,4 +598,41 @@ FIGYELEM: Légy óvatos a szolgáltatás vezérlésével, mert ha bezárod, majd
     <string name="fmt_support_milestone_downloads">Ebben a hónapban %1$d dalt töltöttél le a Sounderen</string>
     <string name="support_milestone_body">Ha tetszik a platform, fontold meg a fejlesztés támogatását, hogy az alkalmazás privát és ingyenes maradjon.</string>
     <string name="btn_back_to_top">Vissza a tetejére</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">Ne ajánld ezt a dalt</string>
+    <string name="lbl_exclude_album">Ne ajánld ezt az albumot</string>
+    <string name="lbl_exclude_artist">Ne ajánld ezt az előadót</string>
+    <string name="lbl_allow_in_recommendations">Engedélyezés az ajánlásokban</string>
+    <string name="lbl_remove_from_recent">Eltávolítás a legutóbbi előadók közül</string>
+    <string name="lbl_view_album">Album megtekintése</string>
+    <string name="lbl_download_album">Album letöltése</string>
+    <string name="lbl_undo">Visszavonás</string>
+    <string name="msg_song_excluded">Dal kizárva az ajánlásokból</string>
+    <string name="msg_album_excluded">Album kizárva az ajánlásokból</string>
+    <string name="msg_artist_excluded">Előadó kizárva az ajánlásokból</string>
+    <string name="msg_recommendation_restored">Ajánlás visszaállítva</string>
+    <string name="msg_recent_artist_removed">Eltávolítva a legutóbbi előadók közül</string>
+    <string name="msg_recent_artist_restored">Visszaállítva a legutóbbi előadók közé</string>
+    <string name="lbl_album_details_title">Album részletei</string>
+    <string name="lbl_year">Év</string>
+    <string name="lbl_track_count">Számok</string>
+    <string name="lbl_unknown">Ismeretlen</string>
+    <string name="msg_loading_album_details">Album részleteinek betöltése…</string>
+    <string name="err_album_resolve_failed">Nem sikerült betölteni az album számait</string>
+    <string name="err_artist_resolve_failed">Nem sikerült betölteni az előadó számait</string>
+    <string name="set_excluded_content">Kizárt tartalom</string>
+    <string name="set_excluded_content_empty">Nincs kizárt tartalom</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d kizárt elem</item>
+        <item quantity="other">%d kizárt elem</item>
+    </plurals>
+    <string name="lbl_restore_all">Összes visszaállítása</string>
+    <string name="lbl_restore_recommendation">Visszaállítás</string>
+    <string name="msg_confirm_restore_all">Engedélyezed, hogy minden kizárt dal, album és előadó újra megjelenjen az ajánlásokban?</string>
+    <string name="msg_all_recommendations_restored">Minden kizárt tartalom visszaállítva</string>
+    <string name="lbl_excluded_empty_title">Nincs kizárt tartalom</string>
+    <string name="lbl_excluded_empty_desc">Az ajánlásokból kizárt dalok, albumok és előadók itt fognak megjelenni.</string>
+    <string name="lbl_excluded_filter_empty">Nincs kizárt elem ebben a kategóriában</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">A sorban lévő számok lejátszása sikertelen</string>
 </resources>

@@ -317,4 +317,41 @@
     <string name="support_milestone_body">ਜੇਕਰ ਤੁਹਾਨੂੰ ਇਹ ਪਲੇਟਫਾਰਮ ਪਸੰਦ ਹੈ, ਤਾਂ ਇਸ ਐਪ ਨੂੰ ਨਿੱਜੀ ਅਤੇ ਮੁਫ਼ਤ ਰੱਖਣ ਲਈ ਇਸਦੇ ਵਿਕਾਸ ਦਾ ਸਮਰਥਨ ਕਰੋ।</string>
     <string name="btn_back_to_top">اُتے جاؤ</string>
     <string name="desc_clear_search">تلاش دی پُچھ گِچھ صاف کرو</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">ایہہ گانا تجویز نہ کرو</string>
+    <string name="lbl_exclude_album">ایہہ البم تجویز نہ کرو</string>
+    <string name="lbl_exclude_artist">ایہہ فنکار تجویز نہ کرو</string>
+    <string name="lbl_allow_in_recommendations">تجویزاں وچ اجازت دیو</string>
+    <string name="lbl_remove_from_recent">حالیہ فنکاراں توں ہٹاؤ</string>
+    <string name="lbl_view_album">البم ویکھو</string>
+    <string name="lbl_download_album">البم ڈاؤن لوڈ کرو</string>
+    <string name="lbl_undo">واپس کرو</string>
+    <string name="msg_song_excluded">گانا تجویزاں توں باہر کر دتا گیا</string>
+    <string name="msg_album_excluded">البم تجویزاں توں باہر کر دتا گیا</string>
+    <string name="msg_artist_excluded">فنکار تجویزاں توں باہر کر دتا گیا</string>
+    <string name="msg_recommendation_restored">تجویز بحال ہو گئی</string>
+    <string name="msg_recent_artist_removed">حالیہ فنکاراں توں ہٹا دتا گیا</string>
+    <string name="msg_recent_artist_restored">حالیہ فنکاراں وچ بحال ہو گیا</string>
+    <string name="lbl_album_details_title">البم دی تفصیل</string>
+    <string name="lbl_year">سال</string>
+    <string name="lbl_track_count">ٹریک</string>
+    <string name="lbl_unknown">نامعلوم</string>
+    <string name="msg_loading_album_details">البم دی تفصیل لوڈ ہو رہی اے…</string>
+    <string name="err_album_resolve_failed">البم دے ٹریک لوڈ نہیں ہو سکے</string>
+    <string name="err_artist_resolve_failed">فنکار دے ٹریک لوڈ نہیں ہو سکے</string>
+    <string name="set_excluded_content">باہر کیتا گیا مواد</string>
+    <string name="set_excluded_content_empty">کوئی باہر کیتا مواد نہیں</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d باہر کیتی شے</item>
+        <item quantity="other">%d باہر کیتیاں شیواں</item>
+    </plurals>
+    <string name="lbl_restore_all">سب بحال کرو</string>
+    <string name="lbl_restore_recommendation">بحال کرو</string>
+    <string name="msg_confirm_restore_all">کیہ سارے باہر کیتے گانے، البم تے فنکاراں نوں مڑ تجویزاں وچ وکھاؤن دی اجازت دینی اے؟</string>
+    <string name="msg_all_recommendations_restored">سارا باہر کیتا مواد بحال ہو گیا</string>
+    <string name="lbl_excluded_empty_title">کوئی باہر کیتا مواد نہیں</string>
+    <string name="lbl_excluded_empty_desc">تجویزاں توں باہر کیتے گانے، البم تے فنکار ایتھے وکھائی دین گے۔</string>
+    <string name="lbl_excluded_filter_empty">ایس زمرے وچ کوئی باہر کیتی شے نہیں</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">قطار وچ موجود ٹریک چلائے نئیں جا سکے</string>
 </resources>

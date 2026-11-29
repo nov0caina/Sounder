@@ -600,4 +600,41 @@ Wees voorzichtig met het controleren van deze dienst, als je het sluit en het we
     <string name="fmt_support_milestone_downloads">Je hebt deze maand %1$d nummers gedownload op Sounder</string>
     <string name="support_milestone_body">Als je het platform waardeert, overweeg dan de ontwikkeling te steunen om deze app privé en gratis te houden.</string>
     <string name="btn_back_to_top">Naar boven</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">Dit nummer niet aanbevelen</string>
+    <string name="lbl_exclude_album">Dit album niet aanbevelen</string>
+    <string name="lbl_exclude_artist">Deze artiest niet aanbevelen</string>
+    <string name="lbl_allow_in_recommendations">Toestaan in aanbevelingen</string>
+    <string name="lbl_remove_from_recent">Verwijderen uit recente artiesten</string>
+    <string name="lbl_view_album">Album bekijken</string>
+    <string name="lbl_download_album">Album downloaden</string>
+    <string name="lbl_undo">Ongedaan maken</string>
+    <string name="msg_song_excluded">Nummer uitgesloten van aanbevelingen</string>
+    <string name="msg_album_excluded">Album uitgesloten van aanbevelingen</string>
+    <string name="msg_artist_excluded">Artiest uitgesloten van aanbevelingen</string>
+    <string name="msg_recommendation_restored">Aanbeveling hersteld</string>
+    <string name="msg_recent_artist_removed">Verwijderd uit recente artiesten</string>
+    <string name="msg_recent_artist_restored">Hersteld naar recente artiesten</string>
+    <string name="lbl_album_details_title">Albumdetails</string>
+    <string name="lbl_year">Jaar</string>
+    <string name="lbl_track_count">Nummers</string>
+    <string name="lbl_unknown">Onbekend</string>
+    <string name="msg_loading_album_details">Albumdetails laden…</string>
+    <string name="err_album_resolve_failed">Kan albumnummers niet laden</string>
+    <string name="err_artist_resolve_failed">Kan artiestnummers niet laden</string>
+    <string name="set_excluded_content">Uitgesloten inhoud</string>
+    <string name="set_excluded_content_empty">Geen uitgesloten inhoud</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d uitgesloten item</item>
+        <item quantity="other">%d uitgesloten items</item>
+    </plurals>
+    <string name="lbl_restore_all">Alles herstellen</string>
+    <string name="lbl_restore_recommendation">Herstellen</string>
+    <string name="msg_confirm_restore_all">Alle uitgesloten nummers, albums en artiesten weer in aanbevelingen toestaan?</string>
+    <string name="msg_all_recommendations_restored">Alle uitgesloten inhoud hersteld</string>
+    <string name="lbl_excluded_empty_title">Geen uitgesloten inhoud</string>
+    <string name="lbl_excluded_empty_desc">Nummers, albums en artiesten die je uitsluit van aanbevelingen verschijnen hier.</string>
+    <string name="lbl_excluded_filter_empty">Geen uitgesloten items in deze categorie</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">Kan nummers in de wachtrij niet afspelen</string>
 </resources>

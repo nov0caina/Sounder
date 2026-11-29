@@ -612,4 +612,43 @@
     <string name="fmt_support_milestone_downloads">Šį mėnesį Sounder atsisiuntėte %1$d dainų</string>
     <string name="support_milestone_body">Jei jums patinka ši platforma, paremkite jos kūrimą, kad programa išliktų privati ir nemokama.</string>
     <string name="btn_back_to_top">Į viršų</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">Nerekomenduoti šios dainos</string>
+    <string name="lbl_exclude_album">Nerekomenduoti šio albumo</string>
+    <string name="lbl_exclude_artist">Nerekomenduoti šio atlikėjo</string>
+    <string name="lbl_allow_in_recommendations">Leisti rekomendacijose</string>
+    <string name="lbl_remove_from_recent">Pašalinti iš naujausių atlikėjų</string>
+    <string name="lbl_view_album">Peržiūrėti albumą</string>
+    <string name="lbl_download_album">Atsisiųsti albumą</string>
+    <string name="lbl_undo">Atšaukti</string>
+    <string name="msg_song_excluded">Daina pašalinta iš rekomendacijų</string>
+    <string name="msg_album_excluded">Albumas pašalintas iš rekomendacijų</string>
+    <string name="msg_artist_excluded">Atlikėjas pašalintas iš rekomendacijų</string>
+    <string name="msg_recommendation_restored">Rekomendacija atkurta</string>
+    <string name="msg_recent_artist_removed">Pašalinta iš naujausių atlikėjų</string>
+    <string name="msg_recent_artist_restored">Atkurta į naujausius atlikėjus</string>
+    <string name="lbl_album_details_title">Albumo informacija</string>
+    <string name="lbl_year">Metai</string>
+    <string name="lbl_track_count">Takeliai</string>
+    <string name="lbl_unknown">Nežinoma</string>
+    <string name="msg_loading_album_details">Įkeliama albumo informacija…</string>
+    <string name="err_album_resolve_failed">Nepavyko įkelti albumo takelių</string>
+    <string name="err_artist_resolve_failed">Nepavyko įkelti atlikėjo takelių</string>
+    <string name="set_excluded_content">Išskirtas turinys</string>
+    <string name="set_excluded_content_empty">Nėra išskirto turinio</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d išskirtas elementas</item>
+        <item quantity="few">%d išskirti elementai</item>
+        <item quantity="many">%d išskirto elemento</item>
+        <item quantity="other">%d išskirtų elementų</item>
+    </plurals>
+    <string name="lbl_restore_all">Atkurti viską</string>
+    <string name="lbl_restore_recommendation">Atkurti</string>
+    <string name="msg_confirm_restore_all">Leisti visoms išskirtoms dainoms, albumams ir atlikėjams vėl būti rodomiems rekomendacijose?</string>
+    <string name="msg_all_recommendations_restored">Visas išskirtas turinys atkurtas</string>
+    <string name="lbl_excluded_empty_title">Nėra išskirto turinio</string>
+    <string name="lbl_excluded_empty_desc">Dainos, albumai ir atlikėjai, kuriuos pašalinsite iš rekomendacijų, bus rodomi čia.</string>
+    <string name="lbl_excluded_filter_empty">Šioje kategorijoje nėra išskirtų elementų</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">Nepavyko paleisti takelių eilėje</string>
 </resources>

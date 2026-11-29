@@ -763,4 +763,42 @@
     <string name="fmt_support_milestone_downloads">You\'ve downloaded %1$d songs this month on Sounder</string>
     <string name="support_milestone_body">If you enjoy the platform, consider supporting its development to keep this app private and free forever.</string>
     <string name="btn_back_to_top">Back to top</string>
+
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">Don\'t recommend this song</string>
+    <string name="lbl_exclude_album">Don\'t recommend this album</string>
+    <string name="lbl_exclude_artist">Don\'t recommend this artist</string>
+    <string name="lbl_allow_in_recommendations">Allow in recommendations</string>
+    <string name="lbl_remove_from_recent">Remove from recent artists</string>
+    <string name="lbl_view_album">View album</string>
+    <string name="lbl_download_album">Download album</string>
+    <string name="lbl_undo">Undo</string>
+    <string name="msg_song_excluded">Song excluded from recommendations</string>
+    <string name="msg_album_excluded">Album excluded from recommendations</string>
+    <string name="msg_artist_excluded">Artist excluded from recommendations</string>
+    <string name="msg_recommendation_restored">Recommendation restored</string>
+    <string name="msg_recent_artist_removed">Removed from recent artists</string>
+    <string name="msg_recent_artist_restored">Restored to recent artists</string>
+    <string name="lbl_album_details_title">Album details</string>
+    <string name="lbl_year">Year</string>
+    <string name="lbl_track_count">Tracks</string>
+    <string name="lbl_unknown">Unknown</string>
+    <string name="msg_loading_album_details">Loading album details…</string>
+    <string name="err_album_resolve_failed">Couldn\'t load album tracks</string>
+    <string name="err_artist_resolve_failed">Couldn\'t load artist tracks</string>
+    <string name="err_playback_unplayable_queue">Unable to play tracks in queue</string>
+    <string name="set_excluded_content">Excluded content</string>
+    <string name="set_excluded_content_empty">No excluded content</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d excluded item</item>
+        <item quantity="other">%d excluded items</item>
+    </plurals>
+    <string name="lbl_restore_all">Restore all</string>
+    <string name="lbl_restore_recommendation">Restore</string>
+    <string name="msg_confirm_restore_all">Allow all excluded songs, albums, and artists to appear in recommendations again?</string>
+    <string name="msg_all_recommendations_restored">All excluded content restored</string>
+    <string name="lbl_excluded_empty_title">No excluded content</string>
+    <string name="lbl_excluded_empty_desc">Songs, albums, and artists you exclude from recommendations will appear here.</string>
+    <string name="lbl_excluded_filter_empty">No excluded items in this category</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
 </resources>

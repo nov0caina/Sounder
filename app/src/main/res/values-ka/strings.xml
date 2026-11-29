@@ -416,4 +416,41 @@
     <string name="support_milestone_body">თუ მოგწონთ პლატფორმა, მხარი დაუჭირეთ მის განვითარებას, რათა აპლიკაცია დარჩეს კონფიდენციალური და უფასო.</string>
     <string name="btn_back_to_top">ზემოთ</string>
     <string name="desc_clear_search">ძიების მოთხოვნის გასუფთავება</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">არ შემომთავაზო ეს სიმღერა</string>
+    <string name="lbl_exclude_album">არ შემომთავაზო ეს ალბომი</string>
+    <string name="lbl_exclude_artist">არ შემომთავაზო ეს შემსრულებელი</string>
+    <string name="lbl_allow_in_recommendations">დაშვება რეკომენდაციებში</string>
+    <string name="lbl_remove_from_recent">ბოლო შემსრულებლებიდან ამოშლა</string>
+    <string name="lbl_view_album">ალბომის ნახვა</string>
+    <string name="lbl_download_album">ალბომის ჩამოტვირთვა</string>
+    <string name="lbl_undo">დაბრუნება</string>
+    <string name="msg_song_excluded">სიმღერა ამოღებულია რეკომენდაციებიდან</string>
+    <string name="msg_album_excluded">ალბომი ამოღებულია რეკომენდაციებიდან</string>
+    <string name="msg_artist_excluded">შემსრულებელი ამოღებულია რეკომენდაციებიდან</string>
+    <string name="msg_recommendation_restored">რეკომენდაცია აღდგენილია</string>
+    <string name="msg_recent_artist_removed">ამოშლილია ბოლო შემსრულებლებიდან</string>
+    <string name="msg_recent_artist_restored">აღდგენილია ბოლო შემსრულებლებში</string>
+    <string name="lbl_album_details_title">ალბომის დეტალები</string>
+    <string name="lbl_year">წელი</string>
+    <string name="lbl_track_count">ტრეკები</string>
+    <string name="lbl_unknown">უცნობი</string>
+    <string name="msg_loading_album_details">ალბომის დეტალები იტვირთება…</string>
+    <string name="err_album_resolve_failed">ალბომის ტრეკების ჩატვირთვა ვერ მოხერხდა</string>
+    <string name="err_artist_resolve_failed">შემსრულებლის ტრეკების ჩატვირთვა ვერ მოხერხდა</string>
+    <string name="set_excluded_content">ამორიცხული კონტენტი</string>
+    <string name="set_excluded_content_empty">ამორიცხული კონტენტი არ არის</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d ამორიცხული ელემენტი</item>
+        <item quantity="other">%d ამორიცხული ელემენტი</item>
+    </plurals>
+    <string name="lbl_restore_all">ყველას აღდგენა</string>
+    <string name="lbl_restore_recommendation">აღდგენა</string>
+    <string name="msg_confirm_restore_all">დავუშვათ ყველა ამორიცხული სიმღერის, ალბომისა და შემსრულებლის კვლავ გამოჩენა რეკომენდაციებში?</string>
+    <string name="msg_all_recommendations_restored">ყველა ამორიცხული კონტენტი აღდგენილია</string>
+    <string name="lbl_excluded_empty_title">ამორიცხული კონტენტი არ არის</string>
+    <string name="lbl_excluded_empty_desc">რეკომენდაციებიდან ამორიცხული სიმღერები, ალბომები და შემსრულებლები აქ გამოჩნდება.</string>
+    <string name="lbl_excluded_filter_empty">ამ კატეგორიაში ამორიცხული ელემენტები არ არის</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">რიგში მყოფი ტრეკების დაკვრა ვერ მოხერხდა</string>
 </resources>

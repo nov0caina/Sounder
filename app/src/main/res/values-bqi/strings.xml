@@ -386,4 +386,41 @@
     <string name="support_milestone_body">اگر از این پلتفرم لذت می‌برید، از توسعه آن حمایت کنید تا این برنامه خصوصی و رایگان بماند.</string>
     <string name="btn_back_to_top">وَرگَشت و بالا</string>
     <string name="desc_clear_search">پاک کردن جُستجو</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">ای آهنگه پیشنهاد نکو</string>
+    <string name="lbl_exclude_album">ای آلبومه پیشنهاد نکو</string>
+    <string name="lbl_exclude_artist">ای هنرمنده پیشنهاد نکو</string>
+    <string name="lbl_allow_in_recommendations">اجازه من پیشنهادیا</string>
+    <string name="lbl_remove_from_recent">پاک کردن ز هنرمندیا اخیر</string>
+    <string name="lbl_view_album">دیدن آلبوم</string>
+    <string name="lbl_download_album">دانلود آلبوم</string>
+    <string name="lbl_undo">ورگشت</string>
+    <string name="msg_song_excluded">آهنگ ز پیشنهادیا کنار نیایه بی</string>
+    <string name="msg_album_excluded">آلبوم ز پیشنهادیا کنار نیایه بی</string>
+    <string name="msg_artist_excluded">هنرمند ز پیشنهادیا کنار نیایه بی</string>
+    <string name="msg_recommendation_restored">پیشنهاد ورگردونده بی</string>
+    <string name="msg_recent_artist_removed">ز هنرمندیا اخیر پاک بی</string>
+    <string name="msg_recent_artist_restored">من هنرمندیا اخیر ورگردونده بی</string>
+    <string name="lbl_album_details_title">جزئیات آلبوم</string>
+    <string name="lbl_year">سال</string>
+    <string name="lbl_track_count">آهنگیا</string>
+    <string name="lbl_unknown">ناشناس</string>
+    <string name="msg_loading_album_details">بارگذاری جزئیات آلبوم…</string>
+    <string name="err_album_resolve_failed">نترس بارگذاری آهنگیا آلبوم انجام بو</string>
+    <string name="err_artist_resolve_failed">نترس بارگذاری آهنگیا هنرمند انجام بو</string>
+    <string name="set_excluded_content">محتوای کنار نیایه</string>
+    <string name="set_excluded_content_empty">محتوای کنار نیایه ای نی</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d مورد کنار نیایه</item>
+        <item quantity="other">%d مورد کنار نیایه</item>
+    </plurals>
+    <string name="lbl_restore_all">ورگردوندن همه</string>
+    <string name="lbl_restore_recommendation">ورگردوندن</string>
+    <string name="msg_confirm_restore_all">اجازه بوه همه آهنگیا، آلبومیا و هنرمندیا کنار نیایه دباره من پیشنهادیا دیاری بون؟</string>
+    <string name="msg_all_recommendations_restored">همه محتوای کنار نیایه ورگردونده بی</string>
+    <string name="lbl_excluded_empty_title">محتوای کنار نیایه ای نی</string>
+    <string name="lbl_excluded_empty_desc">آهنگیا، آلبومیا و هنرمندیایی که ز پیشنهادیا کنار مینین ایچو دیاری می بون.</string>
+    <string name="lbl_excluded_filter_empty">هیچ مورد کنار نیایه ای من ای دسته نی</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">پخش آهنگ‌های صف امکان‌پذیر نیست</string>
 </resources>

@@ -303,4 +303,42 @@
     <string name="support_milestone_body">Ja tev patīk šī platforma, apsver iespēju atbalstīt tās izstrādi, lai lietotne paliktu privāta un bez maksas.</string>
     <string name="btn_back_to_top">Uz augšu</string>
     <string name="desc_clear_search">Notīrīt meklēšanas vaicājumu</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">Neieteikt šo dziesmu</string>
+    <string name="lbl_exclude_album">Neieteikt šo albumu</string>
+    <string name="lbl_exclude_artist">Neieteikt šo izpildītāju</string>
+    <string name="lbl_allow_in_recommendations">Atļaut ieteikumos</string>
+    <string name="lbl_remove_from_recent">Noņemt no nesenajiem izpildītājiem</string>
+    <string name="lbl_view_album">Skatīt albumu</string>
+    <string name="lbl_download_album">Lejupielādēt albumu</string>
+    <string name="lbl_undo">Atsaukt</string>
+    <string name="msg_song_excluded">Dziesma izslēgta no ieteikumiem</string>
+    <string name="msg_album_excluded">Albums izslēgts no ieteikumiem</string>
+    <string name="msg_artist_excluded">Izpildītājs izslēgts no ieteikumiem</string>
+    <string name="msg_recommendation_restored">Ieteikums atjaunots</string>
+    <string name="msg_recent_artist_removed">Noņemts no nesenajiem izpildītājiem</string>
+    <string name="msg_recent_artist_restored">Atjaunots nesenajos izpildītājos</string>
+    <string name="lbl_album_details_title">Albuma informācija</string>
+    <string name="lbl_year">Gads</string>
+    <string name="lbl_track_count">Celiņi</string>
+    <string name="lbl_unknown">Nezināms</string>
+    <string name="msg_loading_album_details">Ielādē albuma informāciju…</string>
+    <string name="err_album_resolve_failed">Neizdevās ielādēt albuma celiņus</string>
+    <string name="err_artist_resolve_failed">Neizdevās ielādēt izpildītāja celiņus</string>
+    <string name="set_excluded_content">Izslēgtais saturs</string>
+    <string name="set_excluded_content_empty">Nav izslēgta satura</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="zero">%d izslēgtu vienumu</item>
+        <item quantity="one">%d izslēgts vienums</item>
+        <item quantity="other">%d izslēgti vienumi</item>
+    </plurals>
+    <string name="lbl_restore_all">Atjaunot visu</string>
+    <string name="lbl_restore_recommendation">Atjaunot</string>
+    <string name="msg_confirm_restore_all">Vai atļaut visām izslēgtajām dziesmām, albumiem un izpildītājiem atkal parādīties ieteikumos?</string>
+    <string name="msg_all_recommendations_restored">Viss izslēgtais saturs atjaunots</string>
+    <string name="lbl_excluded_empty_title">Nav izslēgta satura</string>
+    <string name="lbl_excluded_empty_desc">Šeit būs redzamas dziesmas, albumi un izpildītāji, kurus izslēdzat no ieteikumiem.</string>
+    <string name="lbl_excluded_filter_empty">Šajā kategorijā nav izslēgtu vienumu</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">Neizdevās atskaņot rindā esošos ierakstus</string>
 </resources>

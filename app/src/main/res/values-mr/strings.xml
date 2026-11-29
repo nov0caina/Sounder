@@ -309,4 +309,41 @@
     <string name="support_milestone_body">तुम्हाला हे प्लॅटफॉर्म आवडल्यास, हे अ‍ॅप खाजगी आणि मोफत ठेवण्यासाठी त्याच्या विकासास पाठिंबा द्या.</string>
     <string name="btn_back_to_top">वर जा</string>
     <string name="desc_clear_search">शोध क्वेरी साफ करा</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">हे गाणे शिफारसींमध्ये दाखवू नका</string>
+    <string name="lbl_exclude_album">हा अल्बम शिफारसींमध्ये दाखवू नका</string>
+    <string name="lbl_exclude_artist">हा कलाकार शिफारसींमध्ये दाखवू नका</string>
+    <string name="lbl_allow_in_recommendations">शिफारसींमध्ये परवानगी द्या</string>
+    <string name="lbl_remove_from_recent">अलीकडील कलाकारांमधून काढा</string>
+    <string name="lbl_view_album">अल्बम पहा</string>
+    <string name="lbl_download_album">अल्बम डाउनलोड करा</string>
+    <string name="lbl_undo">पूर्ववत करा</string>
+    <string name="msg_song_excluded">गाणे शिफारसींमधून वगळले</string>
+    <string name="msg_album_excluded">अल्बम शिफारसींमधून वगळला</string>
+    <string name="msg_artist_excluded">कलाकार शिफारसींमधून वगळला</string>
+    <string name="msg_recommendation_restored">शिफारस पुनर्संचयित केली</string>
+    <string name="msg_recent_artist_removed">अलीकडील कलाकारांमधून काढले</string>
+    <string name="msg_recent_artist_restored">अलीकडील कलाकारांमध्ये पुनर्संचयित केले</string>
+    <string name="lbl_album_details_title">अल्बम तपशील</string>
+    <string name="lbl_year">वर्ष</string>
+    <string name="lbl_track_count">ट्रॅक</string>
+    <string name="lbl_unknown">अज्ञात</string>
+    <string name="msg_loading_album_details">अल्बम तपशील लोड होत आहेत…</string>
+    <string name="err_album_resolve_failed">अल्बमचे ट्रॅक लोड करता आले नाहीत</string>
+    <string name="err_artist_resolve_failed">कलाकाराचे ट्रॅक लोड करता आले नाहीत</string>
+    <string name="set_excluded_content">वगळलेली सामग्री</string>
+    <string name="set_excluded_content_empty">कोणतीही वगळलेली सामग्री नाही</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d वगळलेला घटक</item>
+        <item quantity="other">%d वगळलेले घटक</item>
+    </plurals>
+    <string name="lbl_restore_all">सर्व पुनर्संचयित करा</string>
+    <string name="lbl_restore_recommendation">पुनर्संचयित करा</string>
+    <string name="msg_confirm_restore_all">सर्व वगळलेली गाणी, अल्बम आणि कलाकारांना पुन्हा शिफारसींमध्ये दिसण्याची परवानगी द्यायची का?</string>
+    <string name="msg_all_recommendations_restored">सर्व वगळलेली सामग्री पुनर्संचयित केली</string>
+    <string name="lbl_excluded_empty_title">कोणतीही वगळलेली सामग्री नाही</string>
+    <string name="lbl_excluded_empty_desc">तुम्ही शिफारसींमधून वगळलेली गाणी, अल्बम आणि कलाकार येथे दिसतील.</string>
+    <string name="lbl_excluded_filter_empty">या श्रेणीमध्ये कोणतेही वगळलेले घटक नाहीत</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">रांगेतील ट्रॅक प्ले करता आले नाहीत</string>
 </resources>

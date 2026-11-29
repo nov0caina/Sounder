@@ -602,4 +602,40 @@ PERINGATAN: Hati-hati saat mengontrol layanan ini, jika Anda menutupnya dan kemu
     <string name="fmt_support_milestone_downloads">Anda telah mengunduh %1$d lagu bulan ini di Sounder</string>
     <string name="support_milestone_body">Jika Anda menyukai platform ini, pertimbangkan untuk mendukung pengembangannya agar aplikasi ini tetap pribadi dan gratis.</string>
     <string name="btn_back_to_top">Kembali ke atas</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">Jangan rekomendasikan lagu ini</string>
+    <string name="lbl_exclude_album">Jangan rekomendasikan album ini</string>
+    <string name="lbl_exclude_artist">Jangan rekomendasikan artis ini</string>
+    <string name="lbl_allow_in_recommendations">Izinkan dalam rekomendasi</string>
+    <string name="lbl_remove_from_recent">Hapus dari artis terbaru</string>
+    <string name="lbl_view_album">Lihat album</string>
+    <string name="lbl_download_album">Unduh album</string>
+    <string name="lbl_undo">Urungkan</string>
+    <string name="msg_song_excluded">Lagu dikecualikan dari rekomendasi</string>
+    <string name="msg_album_excluded">Album dikecualikan dari rekomendasi</string>
+    <string name="msg_artist_excluded">Artis dikecualikan dari rekomendasi</string>
+    <string name="msg_recommendation_restored">Rekomendasi dipulihkan</string>
+    <string name="msg_recent_artist_removed">Dihapus dari artis terbaru</string>
+    <string name="msg_recent_artist_restored">Dipulihkan ke artis terbaru</string>
+    <string name="lbl_album_details_title">Detail album</string>
+    <string name="lbl_year">Tahun</string>
+    <string name="lbl_track_count">Trek</string>
+    <string name="lbl_unknown">Tidak diketahui</string>
+    <string name="msg_loading_album_details">Memuat detail album…</string>
+    <string name="err_album_resolve_failed">Gagal memuat trek album</string>
+    <string name="err_artist_resolve_failed">Gagal memuat trek artis</string>
+    <string name="set_excluded_content">Konten yang dikecualikan</string>
+    <string name="set_excluded_content_empty">Tidak ada konten yang dikecualikan</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="other">%d item dikecualikan</item>
+    </plurals>
+    <string name="lbl_restore_all">Pulihkan semua</string>
+    <string name="lbl_restore_recommendation">Pulihkan</string>
+    <string name="msg_confirm_restore_all">Izinkan semua lagu, album, dan artis yang dikecualikan muncul lagi dalam rekomendasi?</string>
+    <string name="msg_all_recommendations_restored">Semua konten yang dikecualikan telah dipulihkan</string>
+    <string name="lbl_excluded_empty_title">Tidak ada konten yang dikecualikan</string>
+    <string name="lbl_excluded_empty_desc">Lagu, album, dan artis yang Anda kecualikan dari rekomendasi akan muncul di sini.</string>
+    <string name="lbl_excluded_filter_empty">Tidak ada item yang dikecualikan dalam kategori ini</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">Tidak dapat memutar trek dalam antrean</string>
 </resources>

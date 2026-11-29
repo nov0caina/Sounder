@@ -576,4 +576,41 @@
     <string name="fmt_support_milestone_downloads">ਤੁਸੀਂ ਇਸ ਮਹੀਨੇ Sounder ਤੇ %1$d ਗਾਣੇ ਡਾਊਨਲੋਡ ਕੀਤੇ ਹਨ</string>
     <string name="support_milestone_body">ਜੇਕਰ ਤੁਹਾਨੂੰ ਇਹ ਪਲੇਟਫਾਰਮ ਪਸੰਦ ਹੈ, ਤਾਂ ਇਸ ਐਪ ਨੂੰ ਨਿੱਜੀ ਅਤੇ ਮੁਫ਼ਤ ਰੱਖਣ ਲਈ ਇਸਦੇ ਵਿਕਾਸ ਦਾ ਸਮਰਥਨ ਕਰੋ।</string>
     <string name="btn_back_to_top">ਉੱਪਰ ਜਾਓ</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">ਇਸ ਗੀਤ ਦੀ ਸਿਫ਼ਾਰਸ਼ ਨਾ ਕਰੋ</string>
+    <string name="lbl_exclude_album">ਇਸ ਐਲਬਮ ਦੀ ਸਿਫ਼ਾਰਸ਼ ਨਾ ਕਰੋ</string>
+    <string name="lbl_exclude_artist">ਇਸ ਕਲਾਕਾਰ ਦੀ ਸਿਫ਼ਾਰਸ਼ ਨਾ ਕਰੋ</string>
+    <string name="lbl_allow_in_recommendations">ਸਿਫ਼ਾਰਸ਼ਾਂ ਵਿੱਚ ਇਜਾਜ਼ਤ ਦਿਓ</string>
+    <string name="lbl_remove_from_recent">ਹਾਲੀਆ ਕਲਾਕਾਰਾਂ ਵਿੱਚੋਂ ਹਟਾਓ</string>
+    <string name="lbl_view_album">ਐਲਬਮ ਦੇਖੋ</string>
+    <string name="lbl_download_album">ਐਲਬਮ ਡਾਊਨਲੋਡ ਕਰੋ</string>
+    <string name="lbl_undo">ਪਹਿਲਾਂ ਵਾਂਗ ਕਰੋ</string>
+    <string name="msg_song_excluded">ਗੀਤ ਸਿਫ਼ਾਰਸ਼ਾਂ ਤੋਂ ਬਾਹਰ ਰੱਖਿਆ ਗਿਆ</string>
+    <string name="msg_album_excluded">ਐਲਬਮ ਸਿਫ਼ਾਰਸ਼ਾਂ ਤੋਂ ਬਾਹਰ ਰੱਖੀ ਗਈ</string>
+    <string name="msg_artist_excluded">ਕਲਾਕਾਰ ਸਿਫ਼ਾਰਸ਼ਾਂ ਤੋਂ ਬਾਹਰ ਰੱਖਿਆ ਗਿਆ</string>
+    <string name="msg_recommendation_restored">ਸਿਫ਼ਾਰਸ਼ ਬਹਾਲ ਕੀਤੀ ਗਈ</string>
+    <string name="msg_recent_artist_removed">ਹਾਲੀਆ ਕਲਾਕਾਰਾਂ ਵਿੱਚੋਂ ਹਟਾਇਆ ਗਿਆ</string>
+    <string name="msg_recent_artist_restored">ਹਾਲੀਆ ਕਲਾਕਾਰਾਂ ਵਿੱਚ ਬਹਾਲ ਕੀਤਾ ਗਿਆ</string>
+    <string name="lbl_album_details_title">ਐਲਬਮ ਵੇਰਵੇ</string>
+    <string name="lbl_year">ਸਾਲ</string>
+    <string name="lbl_track_count">ਟਰੈਕ</string>
+    <string name="lbl_unknown">ਅਣਜਾਣ</string>
+    <string name="msg_loading_album_details">ਐਲਬਮ ਵੇਰਵੇ ਲੋਡ ਹੋ ਰਹੇ ਹਨ…</string>
+    <string name="err_album_resolve_failed">ਐਲਬਮ ਦੇ ਟਰੈਕ ਲੋਡ ਨਹੀਂ ਹੋ ਸਕੇ</string>
+    <string name="err_artist_resolve_failed">ਕਲਾਕਾਰ ਦੇ ਟਰੈਕ ਲੋਡ ਨਹੀਂ ਹੋ ਸਕੇ</string>
+    <string name="set_excluded_content">ਬਾਹਰ ਰੱਖੀ ਸਮੱਗਰੀ</string>
+    <string name="set_excluded_content_empty">ਕੋਈ ਬਾਹਰ ਰੱਖੀ ਸਮੱਗਰੀ ਨਹੀਂ</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d ਬਾਹਰ ਰੱਖੀ ਆਈਟਮ</item>
+        <item quantity="other">%d ਬਾਹਰ ਰੱਖੀਆਂ ਆਈਟਮਾਂ</item>
+    </plurals>
+    <string name="lbl_restore_all">ਸਭ ਬਹਾਲ ਕਰੋ</string>
+    <string name="lbl_restore_recommendation">ਬਹਾਲ ਕਰੋ</string>
+    <string name="msg_confirm_restore_all">ਕੀ ਸਾਰੇ ਬਾਹਰ ਰੱਖੇ ਗੀਤਾਂ, ਐਲਬਮਾਂ ਅਤੇ ਕਲਾਕਾਰਾਂ ਨੂੰ ਮੁੜ ਸਿਫ਼ਾਰਸ਼ਾਂ ਵਿੱਚ ਦਿਖਣ ਦੀ ਇਜਾਜ਼ਤ ਦੇਣੀ ਹੈ?</string>
+    <string name="msg_all_recommendations_restored">ਸਾਰੀ ਬਾਹਰ ਰੱਖੀ ਸਮੱਗਰੀ ਬਹਾਲ ਕੀਤੀ ਗਈ</string>
+    <string name="lbl_excluded_empty_title">ਕੋਈ ਬਾਹਰ ਰੱਖੀ ਸਮੱਗਰੀ ਨਹੀਂ</string>
+    <string name="lbl_excluded_empty_desc">ਉਹ ਗੀਤ, ਐਲਬਮਾਂ ਅਤੇ ਕਲਾਕਾਰ ਜੋ ਤੁਸੀਂ ਸਿਫ਼ਾਰਸ਼ਾਂ ਤੋਂ ਬਾਹਰ ਰੱਖਦੇ ਹੋ ਇੱਥੇ ਦਿਖਾਈ ਦੇਣਗੇ।</string>
+    <string name="lbl_excluded_filter_empty">ਇਸ ਸ਼੍ਰੇਣੀ ਵਿੱਚ ਕੋਈ ਬਾਹਰ ਰੱਖੀ ਆਈਟਮ ਨਹੀਂ ਹੈ</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">ਕਤਾਰ ਵਿੱਚਲੇ ਟਰੈਕ ਚਲਾਏ ਨਹੀਂ ਜਾ ਸਕੇ</string>
 </resources>

@@ -583,4 +583,41 @@
     <string name="fmt_support_milestone_downloads">आपने इस महीने Sounder पर %1$d गाने डाउनलोड किए हैं</string>
     <string name="support_milestone_body">यदि आपको यह प्लेटफ़ॉर्म पसंद है, तो इस ऐप को निजी और मुफ़्त रखने के लिए इसके विकास का समर्थन करने पर विचार करें।</string>
     <string name="btn_back_to_top">शीर्ष पर वापस</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">इस गाने की अनुशंसा न करें</string>
+    <string name="lbl_exclude_album">इस एल्बम की अनुशंसा न करें</string>
+    <string name="lbl_exclude_artist">इस कलाकार की अनुशंसा न करें</string>
+    <string name="lbl_allow_in_recommendations">अनुशंसाओं में अनुमति दें</string>
+    <string name="lbl_remove_from_recent">हाल के कलाकारों से हटाएं</string>
+    <string name="lbl_view_album">एल्बम देखें</string>
+    <string name="lbl_download_album">एल्बम डाउनलोड करें</string>
+    <string name="lbl_undo">पहले जैसा करें</string>
+    <string name="msg_song_excluded">गाना अनुशंसाओं से बाहर किया गया</string>
+    <string name="msg_album_excluded">एल्बम अनुशंसाओं से बाहर किया गया</string>
+    <string name="msg_artist_excluded">कलाकार अनुशंसाओं से बाहर किया गया</string>
+    <string name="msg_recommendation_restored">अनुशंसा बहाल की गई</string>
+    <string name="msg_recent_artist_removed">हाल के कलाकारों से हटाया गया</string>
+    <string name="msg_recent_artist_restored">हाल के कलाकारों में बहाल किया गया</string>
+    <string name="lbl_album_details_title">एल्बम विवरण</string>
+    <string name="lbl_year">वर्ष</string>
+    <string name="lbl_track_count">ट्रैक</string>
+    <string name="lbl_unknown">अज्ञात</string>
+    <string name="msg_loading_album_details">एल्बम विवरण लोड हो रहा है…</string>
+    <string name="err_album_resolve_failed">एल्बम के ट्रैक लोड नहीं हो सके</string>
+    <string name="err_artist_resolve_failed">कलाकार के ट्रैक लोड नहीं हो सके</string>
+    <string name="set_excluded_content">बहिष्कृत सामग्री</string>
+    <string name="set_excluded_content_empty">कोई बहिष्कृत सामग्री नहीं</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d बहिष्कृत आइटम</item>
+        <item quantity="other">%d बहिष्कृत आइटम</item>
+    </plurals>
+    <string name="lbl_restore_all">सभी बहाल करें</string>
+    <string name="lbl_restore_recommendation">बहाल करें</string>
+    <string name="msg_confirm_restore_all">क्या सभी बहिष्कृत गानों, एल्बमों और कलाकारों को फिर से अनुशंसाओं में दिखने की अनुमति दें?</string>
+    <string name="msg_all_recommendations_restored">सभी बहिष्कृत सामग्री बहाल की गई</string>
+    <string name="lbl_excluded_empty_title">कोई बहिष्कृत सामग्री नहीं</string>
+    <string name="lbl_excluded_empty_desc">जिन गानों, एल्बमों और कलाकारों को आप अनुशंसाओं से हटाते हैं वे यहाँ दिखेंगे।</string>
+    <string name="lbl_excluded_filter_empty">इस श्रेणी में कोई बहिष्कृत आइटम नहीं है</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">कतार के ट्रैक चलाए नहीं जा सके</string>
 </resources>

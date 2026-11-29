@@ -604,4 +604,41 @@ Varoitus: Ole varovainen tämän palvelun hallinnassa. Jos suljet sen ja yrität
     <string name="fmt_support_milestone_downloads">Olet ladannut %1$d kappaletta tässä kuussa Sounderilla</string>
     <string name="support_milestone_body">Jos pidät alustasta, harkitse sen kehityksen tukemista pitääksesi tämän sovelluksen yksityisenä ja ilmaisena.</string>
     <string name="btn_back_to_top">Takaisin ylös</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">Älä suosittele tätä kappaletta</string>
+    <string name="lbl_exclude_album">Älä suosittele tätä albumia</string>
+    <string name="lbl_exclude_artist">Älä suosittele tätä esittäjää</string>
+    <string name="lbl_allow_in_recommendations">Salli suosituksissa</string>
+    <string name="lbl_remove_from_recent">Poista viimeisimmistä esittäjistä</string>
+    <string name="lbl_view_album">Näytä albumi</string>
+    <string name="lbl_download_album">Lataa albumi</string>
+    <string name="lbl_undo">Kumoa</string>
+    <string name="msg_song_excluded">Kappale suljettu pois suosituksista</string>
+    <string name="msg_album_excluded">Albumi suljettu pois suosituksista</string>
+    <string name="msg_artist_excluded">Esittäjä suljettu pois suosituksista</string>
+    <string name="msg_recommendation_restored">Suositus palautettu</string>
+    <string name="msg_recent_artist_removed">Poistettu viimeisimmistä esittäjistä</string>
+    <string name="msg_recent_artist_restored">Palautettu viimeisimpiin esittäjiin</string>
+    <string name="lbl_album_details_title">Albumin tiedot</string>
+    <string name="lbl_year">Vuosi</string>
+    <string name="lbl_track_count">Kappaleet</string>
+    <string name="lbl_unknown">Tuntematon</string>
+    <string name="msg_loading_album_details">Ladataan albumin tietoja…</string>
+    <string name="err_album_resolve_failed">Albumin kappaleita ei voitu ladata</string>
+    <string name="err_artist_resolve_failed">Esittäjän kappaleita ei voitu ladata</string>
+    <string name="set_excluded_content">Pois suljettu sisältö</string>
+    <string name="set_excluded_content_empty">Ei pois suljettua sisältöä</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d pois suljettu kohde</item>
+        <item quantity="other">%d pois suljettua kohdetta</item>
+    </plurals>
+    <string name="lbl_restore_all">Palauta kaikki</string>
+    <string name="lbl_restore_recommendation">Palauta</string>
+    <string name="msg_confirm_restore_all">Sallitaanko kaikkien pois suljettujen kappaleiden, albumien ja esittäjien näkyä taas suosituksissa?</string>
+    <string name="msg_all_recommendations_restored">Kaikki pois suljettu sisältö palautettu</string>
+    <string name="lbl_excluded_empty_title">Ei pois suljettua sisältöä</string>
+    <string name="lbl_excluded_empty_desc">Suosituksista pois sulkemasi kappaleet, albumit ja esittäjät näkyvät täällä.</string>
+    <string name="lbl_excluded_filter_empty">Ei pois suljettuja kohteita tässä luokassa</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">Jonon kappaleiden toisto epäonnistui</string>
 </resources>

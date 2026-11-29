@@ -607,4 +607,45 @@ RHYBUDD: Byddwch yn ofalus wrth reoli\'r gwasanaeth hwn. Os ydych yn ei gau ac y
     <string name="fmt_support_milestone_downloads">Rydych wedi lawrlwytho %1$d o ganeuon y mis hwn ar Sounder</string>
     <string name="support_milestone_body">Os wyt ti\'n mwynhau\'r platfform, ystyria gefnogi ei ddatblygiad i gadw\'r ap hwn yn breifat ac am ddim.</string>
     <string name="btn_back_to_top">Nôl i\'r brig</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">Peidio ag argymell y gân hon</string>
+    <string name="lbl_exclude_album">Peidio ag argymell yr albwm hwn</string>
+    <string name="lbl_exclude_artist">Peidio ag argymell yr artist hwn</string>
+    <string name="lbl_allow_in_recommendations">Caniatáu mewn argymhellion</string>
+    <string name="lbl_remove_from_recent">Tynnu o artistiaid diweddar</string>
+    <string name="lbl_view_album">Gweld yr albwm</string>
+    <string name="lbl_download_album">Lawrlwytho\'r albwm</string>
+    <string name="lbl_undo">Dadwneud</string>
+    <string name="msg_song_excluded">Cân wedi\'i heithrio o argymhellion</string>
+    <string name="msg_album_excluded">Albwm wedi\'i eithrio o argymhellion</string>
+    <string name="msg_artist_excluded">Artist wedi\'i eithrio o argymhellion</string>
+    <string name="msg_recommendation_restored">Argymhelliad wedi\'i adfer</string>
+    <string name="msg_recent_artist_removed">Wedi\'i dynnu o artistiaid diweddar</string>
+    <string name="msg_recent_artist_restored">Wedi\'i adfer i artistiaid diweddar</string>
+    <string name="lbl_album_details_title">Manylion yr albwm</string>
+    <string name="lbl_year">Blwyddyn</string>
+    <string name="lbl_track_count">Traciau</string>
+    <string name="lbl_unknown">Anhysbys</string>
+    <string name="msg_loading_album_details">Wrthi\'n llwytho manylion yr albwm…</string>
+    <string name="err_album_resolve_failed">Methu â llwytho traciau\'r albwm</string>
+    <string name="err_artist_resolve_failed">Methu â llwytho traciau\'r artist</string>
+    <string name="set_excluded_content">Cynnwys wedi\'i eithrio</string>
+    <string name="set_excluded_content_empty">Dim cynnwys wedi\'i eithrio</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="zero">%d eitem wedi\'i heithrio</item>
+        <item quantity="one">%d eitem wedi\'i heithrio</item>
+        <item quantity="two">%d eitem wedi\'u heithrio</item>
+        <item quantity="few">%d eitem wedi\'u heithrio</item>
+        <item quantity="many">%d eitem wedi\'u heithrio</item>
+        <item quantity="other">%d eitem wedi\'u heithrio</item>
+    </plurals>
+    <string name="lbl_restore_all">Adfer y cyfan</string>
+    <string name="lbl_restore_recommendation">Adfer</string>
+    <string name="msg_confirm_restore_all">Caniatáu i bob cân, albwm ac artist a eithriwyd ymddangos mewn argymhellion eto?</string>
+    <string name="msg_all_recommendations_restored">Pob cynnwys a eithriwyd wedi\'i adfer</string>
+    <string name="lbl_excluded_empty_title">Dim cynnwys wedi\'i eithrio</string>
+    <string name="lbl_excluded_empty_desc">Bydd caneuon, albymau ac artistiaid rydych chi\'n eu heithrio o argymhellion yn ymddangos yma.</string>
+    <string name="lbl_excluded_filter_empty">Dim eitemau wedi\'u heithrio yn y categori hwn</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">Methu chwarae traciau yn y ciw</string>
 </resources>

@@ -425,4 +425,40 @@
     <string name="support_milestone_body">หากคุณชอบแพลตฟอร์มนี้ โปรดพิจารณาสนับสนุนการพัฒนาเพื่อรักษาแอปนี้ให้เป็นส่วนตัวและฟรี</string>
     <string name="btn_back_to_top">กลับไปด้านบน</string>
     <string name="desc_clear_search">ล้างคำค้นหา</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">ไม่ต้องแนะนำเพลงนี้</string>
+    <string name="lbl_exclude_album">ไม่ต้องแนะนำอัลบั้มนี้</string>
+    <string name="lbl_exclude_artist">ไม่ต้องแนะนำศิลปินนี้</string>
+    <string name="lbl_allow_in_recommendations">อนุญาตในคำแนะนำ</string>
+    <string name="lbl_remove_from_recent">นำออกจากศิลปินล่าสุด</string>
+    <string name="lbl_view_album">ดูอัลบั้ม</string>
+    <string name="lbl_download_album">ดาวน์โหลดอัลบั้ม</string>
+    <string name="lbl_undo">เลิกทำ</string>
+    <string name="msg_song_excluded">ยกเว้นเพลงออกจากคำแนะนำแล้ว</string>
+    <string name="msg_album_excluded">ยกเว้นอัลบั้มออกจากคำแนะนำแล้ว</string>
+    <string name="msg_artist_excluded">ยกเว้นศิลปินออกจากคำแนะนำแล้ว</string>
+    <string name="msg_recommendation_restored">กู้คืนคำแนะนำแล้ว</string>
+    <string name="msg_recent_artist_removed">นำออกจากศิลปินล่าสุดแล้ว</string>
+    <string name="msg_recent_artist_restored">กู้คืนไปยังศิลปินล่าสุดแล้ว</string>
+    <string name="lbl_album_details_title">รายละเอียดอัลบั้ม</string>
+    <string name="lbl_year">ปี</string>
+    <string name="lbl_track_count">แทร็ก</string>
+    <string name="lbl_unknown">ไม่ทราบ</string>
+    <string name="msg_loading_album_details">กำลังโหลดรายละเอียดอัลบั้ม…</string>
+    <string name="err_album_resolve_failed">ไม่สามารถโหลดแทร็กของอัลบั้มได้</string>
+    <string name="err_artist_resolve_failed">ไม่สามารถโหลดแทร็กของศิลปินได้</string>
+    <string name="set_excluded_content">เนื้อหาที่ยกเว้น</string>
+    <string name="set_excluded_content_empty">ไม่มีเนื้อหาที่ยกเว้น</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="other">%d รายการที่ยกเว้น</item>
+    </plurals>
+    <string name="lbl_restore_all">กู้คืนทั้งหมด</string>
+    <string name="lbl_restore_recommendation">กู้คืน</string>
+    <string name="msg_confirm_restore_all">อนุญาตให้เพลง อัลบั้ม และศิลปินที่ยกเว้นทั้งหมดแสดงในคำแนะนำอีกครั้งหรือไม่</string>
+    <string name="msg_all_recommendations_restored">กู้คืนเนื้อหาที่ยกเว้นทั้งหมดแล้ว</string>
+    <string name="lbl_excluded_empty_title">ไม่มีเนื้อหาที่ยกเว้น</string>
+    <string name="lbl_excluded_empty_desc">เพลง อัลบั้ม และศิลปินที่คุณยกเว้นจากคำแนะนำจะแสดงที่นี่</string>
+    <string name="lbl_excluded_filter_empty">ไม่มีรายการที่ยกเว้นในหมวดหมู่นี้</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">ไม่สามารถเล่นแทร็กในคิวได้</string>
 </resources>

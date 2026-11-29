@@ -608,4 +608,42 @@ AVÍS: Aneu amb compte en controlar aquest servei; si el tanqueu i després prov
     <string name="fmt_support_milestone_downloads">Has baixat %1$d cançons aquest mes a Sounder</string>
     <string name="support_milestone_body">Si t\'agrada la plataforma, considera donar suport al seu desenvolupament per mantenir aquesta aplicació privada i gratuïta.</string>
     <string name="btn_back_to_top">Amunt</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">No recomanis aquesta cançó</string>
+    <string name="lbl_exclude_album">No recomanis aquest àlbum</string>
+    <string name="lbl_exclude_artist">No recomanis aquest artista</string>
+    <string name="lbl_allow_in_recommendations">Permet a les recomanacions</string>
+    <string name="lbl_remove_from_recent">Elimina dels artistes recents</string>
+    <string name="lbl_view_album">Mostra l\'àlbum</string>
+    <string name="lbl_download_album">Baixa l\'àlbum</string>
+    <string name="lbl_undo">Desfés</string>
+    <string name="msg_song_excluded">Cançó exclosa de les recomanacions</string>
+    <string name="msg_album_excluded">Àlbum exclòs de les recomanacions</string>
+    <string name="msg_artist_excluded">Artista exclòs de les recomanacions</string>
+    <string name="msg_recommendation_restored">Recomanació restaurada</string>
+    <string name="msg_recent_artist_removed">Eliminat dels artistes recents</string>
+    <string name="msg_recent_artist_restored">Restaurat als artistes recents</string>
+    <string name="lbl_album_details_title">Detalls de l\'àlbum</string>
+    <string name="lbl_year">Any</string>
+    <string name="lbl_track_count">Pistes</string>
+    <string name="lbl_unknown">Desconegut</string>
+    <string name="msg_loading_album_details">S\'estan carregant els detalls de l\'àlbum…</string>
+    <string name="err_album_resolve_failed">No s\'han pogut carregar les pistes de l\'àlbum</string>
+    <string name="err_artist_resolve_failed">No s\'han pogut carregar les pistes de l\'artista</string>
+    <string name="set_excluded_content">Contingut exclòs</string>
+    <string name="set_excluded_content_empty">No hi ha contingut exclòs</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d element exclòs</item>
+        <item quantity="many">%d elements exclosos</item>
+        <item quantity="other">%d elements exclosos</item>
+    </plurals>
+    <string name="lbl_restore_all">Restaura-ho tot</string>
+    <string name="lbl_restore_recommendation">Restaura</string>
+    <string name="msg_confirm_restore_all">Vols permetre que totes les cançons, àlbums i artistes exclosos tornin a aparèixer a les recomanacions?</string>
+    <string name="msg_all_recommendations_restored">S\'ha restaurat tot el contingut exclòs</string>
+    <string name="lbl_excluded_empty_title">No hi ha contingut exclòs</string>
+    <string name="lbl_excluded_empty_desc">Les cançons, els àlbums i els artistes que excloguis de les recomanacions apareixeran aquí.</string>
+    <string name="lbl_excluded_filter_empty">No hi ha elements exclosos en aquesta categoria</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">No s\'han pogut reproduir les pistes de la cua</string>
 </resources>

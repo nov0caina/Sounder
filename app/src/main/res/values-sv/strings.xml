@@ -590,4 +590,41 @@ OBS: Var försiktig vid användning av denna tjänst, om du stänger ner den och
     <string name="fmt_support_milestone_downloads">Du har laddat ner %1$d låtar den här månaden i Sounder</string>
     <string name="support_milestone_body">Om du gillar plattformen, överväg att stödja dess utveckling så att appen förblir privat och gratis.</string>
     <string name="btn_back_to_top">Till toppen</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">Rekommendera inte den här låten</string>
+    <string name="lbl_exclude_album">Rekommendera inte det här albumet</string>
+    <string name="lbl_exclude_artist">Rekommendera inte den här artisten</string>
+    <string name="lbl_allow_in_recommendations">Tillåt i rekommendationer</string>
+    <string name="lbl_remove_from_recent">Ta bort från senaste artister</string>
+    <string name="lbl_view_album">Visa album</string>
+    <string name="lbl_download_album">Ladda ner album</string>
+    <string name="lbl_undo">Ångra</string>
+    <string name="msg_song_excluded">Låt undantagen från rekommendationer</string>
+    <string name="msg_album_excluded">Album undantaget från rekommendationer</string>
+    <string name="msg_artist_excluded">Artist undantagen från rekommendationer</string>
+    <string name="msg_recommendation_restored">Rekommendation återställd</string>
+    <string name="msg_recent_artist_removed">Borttagen från senaste artister</string>
+    <string name="msg_recent_artist_restored">Återställd till senaste artister</string>
+    <string name="lbl_album_details_title">Albumdetaljer</string>
+    <string name="lbl_year">År</string>
+    <string name="lbl_track_count">Spår</string>
+    <string name="lbl_unknown">Okänd</string>
+    <string name="msg_loading_album_details">Läser in albumdetaljer…</string>
+    <string name="err_album_resolve_failed">Kunde inte läsa in albumets spår</string>
+    <string name="err_artist_resolve_failed">Kunde inte läsa in artistens spår</string>
+    <string name="set_excluded_content">Undantaget innehåll</string>
+    <string name="set_excluded_content_empty">Inget undantaget innehåll</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d undantaget objekt</item>
+        <item quantity="other">%d undantagna objekt</item>
+    </plurals>
+    <string name="lbl_restore_all">Återställ alla</string>
+    <string name="lbl_restore_recommendation">Återställ</string>
+    <string name="msg_confirm_restore_all">Tillåta att alla undantagna låtar, album och artister visas i rekommendationer igen?</string>
+    <string name="msg_all_recommendations_restored">Allt undantaget innehåll återställt</string>
+    <string name="lbl_excluded_empty_title">Inget undantaget innehåll</string>
+    <string name="lbl_excluded_empty_desc">Låtar, album och artister som du undantar från rekommendationer visas här.</string>
+    <string name="lbl_excluded_filter_empty">Inga undantagna objekt i den här kategorin</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">Kunde inte spela upp spår i kön</string>
 </resources>

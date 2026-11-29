@@ -308,4 +308,41 @@
     <string name="support_milestone_body">ଯଦି ଆପଣଙ୍କୁ ଏହି ପ୍ଲାଟଫର୍ମ ପସନ୍ଦ ଆସେ, ତେବେ ଏହି ଆପ୍ କୁ ବ୍ୟକ୍ତିଗତ ଏବଂ ମାଗଣା ରଖିବା ପାଇଁ ଏହାର ବିକାଶକୁ ସମର୍ଥନ କରନ୍ତୁ।</string>
     <string name="btn_back_to_top">ଉପରକୁ ଫେରନ୍ତୁ</string>
     <string name="desc_clear_search">ସନ୍ଧାନ ପ୍ରଶ୍ନ ସଫା କରନ୍ତୁ</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">ଏହି ଗୀତକୁ ସୁପାରିଶ କରନ୍ତୁ ନାହିଁ</string>
+    <string name="lbl_exclude_album">ଏହି ଆଲବମକୁ ସୁପାରିଶ କରନ୍ତୁ ନାହିଁ</string>
+    <string name="lbl_exclude_artist">ଏହି କଳାକାରଙ୍କୁ ସୁପାରିଶ କରନ୍ତୁ ନାହିଁ</string>
+    <string name="lbl_allow_in_recommendations">ସୁପାରିଶରେ ଅନୁମତି ଦିଅନ୍ତୁ</string>
+    <string name="lbl_remove_from_recent">ସାମ୍ପ୍ରତିକ କଳାକାରଙ୍କଠାରୁ କାଢ଼ନ୍ତୁ</string>
+    <string name="lbl_view_album">ଆଲବମ୍ ଦେଖନ୍ତୁ</string>
+    <string name="lbl_download_album">ଆଲବମ୍ ଡାଉନଲୋଡ୍ କରନ୍ତୁ</string>
+    <string name="lbl_undo">ପୂର୍ବବତ୍ କରନ୍ତୁ</string>
+    <string name="msg_song_excluded">ଗୀତ ସୁପାରିଶରୁ ବାଦ୍ ଦିଆଗଲା</string>
+    <string name="msg_album_excluded">ଆଲବମ୍ ସୁପାରିଶରୁ ବାଦ୍ ଦିଆଗଲା</string>
+    <string name="msg_artist_excluded">କଳାକାର ସୁପାରିଶରୁ ବାଦ୍ ଦିଆଗଲା</string>
+    <string name="msg_recommendation_restored">ସୁପାରିଶ ପୁନଃସ୍ଥାପିତ ହେଲା</string>
+    <string name="msg_recent_artist_removed">ସାମ୍ପ୍ରତିକ କଳାକାରଙ୍କଠାରୁ କଢ଼ାଗଲା</string>
+    <string name="msg_recent_artist_restored">ସାମ୍ପ୍ରତିକ କଳାକାରଙ୍କୁ ପୁନଃସ୍ଥାପିତ ହେଲା</string>
+    <string name="lbl_album_details_title">ଆଲବମ୍ ବିବରଣୀ</string>
+    <string name="lbl_year">ବର୍ଷ</string>
+    <string name="lbl_track_count">ଟ୍ରାକ୍</string>
+    <string name="lbl_unknown">ଅଜଣା</string>
+    <string name="msg_loading_album_details">ଆଲବମ୍ ବିବରଣୀ ଲୋଡ୍ ହେଉଛି…</string>
+    <string name="err_album_resolve_failed">ଆଲବମ୍ ଟ୍ରାକ୍ ଲୋଡ୍ ହୋଇପାରିଲା ନାହିଁ</string>
+    <string name="err_artist_resolve_failed">କଳାକାରଙ୍କ ଟ୍ରାକ୍ ଲୋଡ୍ ହୋଇପାରିଲା ନାହିଁ</string>
+    <string name="set_excluded_content">ବାଦ୍ ଦିଆଯାଇଥିବା ବିଷୟବସ୍ତୁ</string>
+    <string name="set_excluded_content_empty">କୌଣସି ବାଦ୍ ଦିଆଯାଇଥିବା ବିଷୟବସ୍ତୁ ନାହିଁ</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d ବାଦ୍ ଦିଆଯାଇଥିବା ଆଇଟମ୍</item>
+        <item quantity="other">%d ବାଦ୍ ଦିଆଯାଇଥିବା ଆଇଟମ୍</item>
+    </plurals>
+    <string name="lbl_restore_all">ସବୁ ପୁନଃସ୍ଥାପନ କରନ୍ତୁ</string>
+    <string name="lbl_restore_recommendation">ପୁନଃସ୍ଥାପନ କରନ୍ତୁ</string>
+    <string name="msg_confirm_restore_all">ବାଦ୍ ଦିଆଯାଇଥିବା ସମସ୍ତ ଗୀତ, ଆଲବମ୍ ଏବଂ କଳାକାରଙ୍କୁ ପୁଣି ସୁପାରିଶରେ ଦେଖାଇବାକୁ ଅନୁମତି ଦେବେ କି?</string>
+    <string name="msg_all_recommendations_restored">ସମସ୍ତ ବାଦ୍ ଦିଆଯାଇଥିବା ବିଷୟବସ୍ତୁ ପୁନଃସ୍ଥାପିତ ହେଲା</string>
+    <string name="lbl_excluded_empty_title">କୌଣସି ବାଦ୍ ଦିଆଯାଇଥିବା ବିଷୟବସ୍ତୁ ନାହିଁ</string>
+    <string name="lbl_excluded_empty_desc">ଆପଣ ସୁପାରିଶରୁ ବାଦ୍ ଦେଇଥିବା ଗୀତ, ଆଲବମ୍ ଏବଂ କଳାକାର ଏଠାରେ ଦେଖାଯିବ।</string>
+    <string name="lbl_excluded_filter_empty">ଏହି ବର୍ଗରେ କୌଣସି ବାଦ୍ ଦିଆଯାଇଥିବା ଆଇଟମ୍ ନାହିଁ</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">ଧାଡ଼ିରେ ଥିବା ଟ୍ରାକ୍ ଗୁଡ଼ିକୁ ଚଲାଇ ହେଲା ନାହିଁ</string>
 </resources>

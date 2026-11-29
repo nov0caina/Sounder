@@ -620,4 +620,45 @@
     <string name="fmt_support_milestone_downloads">لقد قمت بتنزيل %1$d أغنية هذا الشهر على Sounder</string>
     <string name="support_milestone_body">إذا أعجبتك المنصة، فكر في دعم تطويرها لإبقاء هذا التطبيق خاصاً ومجانياً.</string>
     <string name="btn_back_to_top">العودة للأعلى</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">عدم اقتراح هذه الأغنية</string>
+    <string name="lbl_exclude_album">عدم اقتراح هذا الألبوم</string>
+    <string name="lbl_exclude_artist">عدم اقتراح هذا الفنان</string>
+    <string name="lbl_allow_in_recommendations">السماح في التوصيات</string>
+    <string name="lbl_remove_from_recent">إزالة من الفنانين الأخيرين</string>
+    <string name="lbl_view_album">عرض الألبوم</string>
+    <string name="lbl_download_album">تنزيل الألبوم</string>
+    <string name="lbl_undo">تراجع</string>
+    <string name="msg_song_excluded">تم استبعاد الأغنية من التوصيات</string>
+    <string name="msg_album_excluded">تم استبعاد الألبوم من التوصيات</string>
+    <string name="msg_artist_excluded">تم استبعاد الفنان من التوصيات</string>
+    <string name="msg_recommendation_restored">تمت استعادة التوصية</string>
+    <string name="msg_recent_artist_removed">تمت الإزالة من الفنانين الأخيرين</string>
+    <string name="msg_recent_artist_restored">تمت الاستعادة إلى الفنانين الأخيرين</string>
+    <string name="lbl_album_details_title">تفاصيل الألبوم</string>
+    <string name="lbl_year">السنة</string>
+    <string name="lbl_track_count">المقاطع</string>
+    <string name="lbl_unknown">غير معروف</string>
+    <string name="msg_loading_album_details">جارٍ تحميل تفاصيل الألبوم…</string>
+    <string name="err_album_resolve_failed">تعذّر تحميل مقاطع الألبوم</string>
+    <string name="err_artist_resolve_failed">تعذّر تحميل مقاطع الفنان</string>
+    <string name="set_excluded_content">المحتوى المستبعد</string>
+    <string name="set_excluded_content_empty">لا يوجد محتوى مستبعد</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="zero">لا توجد عناصر مستبعدة (%d)</item>
+        <item quantity="one">عنصر مستبعد واحد (%d)</item>
+        <item quantity="two">عنصران مستبعدان (%d)</item>
+        <item quantity="few">%d عناصر مستبعدة</item>
+        <item quantity="many">%d عنصراً مستبعداً</item>
+        <item quantity="other">%d عنصر مستبعد</item>
+    </plurals>
+    <string name="lbl_restore_all">استعادة الكل</string>
+    <string name="lbl_restore_recommendation">استعادة</string>
+    <string name="msg_confirm_restore_all">هل تريد السماح بظهور جميع الأغاني والألبومات والفنانين المستبعدين في التوصيات مجدداً؟</string>
+    <string name="msg_all_recommendations_restored">تمت استعادة كل المحتوى المستبعد</string>
+    <string name="lbl_excluded_empty_title">لا يوجد محتوى مستبعد</string>
+    <string name="lbl_excluded_empty_desc">ستظهر هنا الأغاني والألبومات والفنانون الذين تستبعدهم من التوصيات.</string>
+    <string name="lbl_excluded_filter_empty">لا توجد عناصر مستبعدة في هذه الفئة</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">تعذّر تشغيل المقاطع في قائمة الانتظار</string>
 </resources>

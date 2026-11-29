@@ -612,4 +612,43 @@ UWAGA: Zachowaj ostrożność przy korzystaniu z tej opcji. Jeśli ją zamkniesz
     <string name="fmt_support_milestone_downloads">Pobrałeś %1$d utworów w tym miesiącu w Sounder</string>
     <string name="support_milestone_body">Jeśli podoba Ci się ta platforma, rozważ wsparcie jej rozwoju, aby aplikacja pozostała prywatna i darmowa.</string>
     <string name="btn_back_to_top">Na górę</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">Nie polecaj tego utworu</string>
+    <string name="lbl_exclude_album">Nie polecaj tego albumu</string>
+    <string name="lbl_exclude_artist">Nie polecaj tego wykonawcy</string>
+    <string name="lbl_allow_in_recommendations">Zezwalaj w polecanych</string>
+    <string name="lbl_remove_from_recent">Usuń z ostatnich wykonawców</string>
+    <string name="lbl_view_album">Wyświetl album</string>
+    <string name="lbl_download_album">Pobierz album</string>
+    <string name="lbl_undo">Cofnij</string>
+    <string name="msg_song_excluded">Wykluczono utwór z polecanych</string>
+    <string name="msg_album_excluded">Wykluczono album z polecanych</string>
+    <string name="msg_artist_excluded">Wykluczono wykonawcę z polecanych</string>
+    <string name="msg_recommendation_restored">Przywrócono polecenie</string>
+    <string name="msg_recent_artist_removed">Usunięto z ostatnich wykonawców</string>
+    <string name="msg_recent_artist_restored">Przywrócono do ostatnich wykonawców</string>
+    <string name="lbl_album_details_title">Szczegóły albumu</string>
+    <string name="lbl_year">Rok</string>
+    <string name="lbl_track_count">Utwory</string>
+    <string name="lbl_unknown">Nieznany</string>
+    <string name="msg_loading_album_details">Wczytywanie szczegółów albumu…</string>
+    <string name="err_album_resolve_failed">Nie udało się wczytać utworów albumu</string>
+    <string name="err_artist_resolve_failed">Nie udało się wczytać utworów wykonawcy</string>
+    <string name="set_excluded_content">Wykluczone treści</string>
+    <string name="set_excluded_content_empty">Brak wykluczonych treści</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d wykluczony element</item>
+        <item quantity="few">%d wykluczone elementy</item>
+        <item quantity="many">%d wykluczonych elementów</item>
+        <item quantity="other">%d wykluczonego elementu</item>
+    </plurals>
+    <string name="lbl_restore_all">Przywróć wszystko</string>
+    <string name="lbl_restore_recommendation">Przywróć</string>
+    <string name="msg_confirm_restore_all">Zezwolić wszystkim wykluczonym utworom, albumom i wykonawcom na ponowne pojawianie się w polecanych?</string>
+    <string name="msg_all_recommendations_restored">Przywrócono wszystkie wykluczone treści</string>
+    <string name="lbl_excluded_empty_title">Brak wykluczonych treści</string>
+    <string name="lbl_excluded_empty_desc">Utwory, albumy i wykonawcy wykluczeni z polecanych pojawią się tutaj.</string>
+    <string name="lbl_excluded_filter_empty">Brak wykluczonych elementów w tej kategorii</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">Nie można odtworzyć utworów w kolejce</string>
 </resources>

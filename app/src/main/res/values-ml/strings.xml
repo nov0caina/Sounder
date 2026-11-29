@@ -389,4 +389,41 @@
     <string name="fmt_support_milestone_downloads">ഈ മാസം Sounder-ൽ നിങ്ങൾ %1$d പാട്ടുകൾ ഡൗൺലോഡ് ചെയ്തു</string>
     <string name="support_milestone_body">ഈ പ്ലാറ്റ്‌ഫോം ഇഷ്ടപ്പെട്ടെങ്കിൽ, ആപ്പ് സ്വകാര്യവും സൗജന്യവുമായി നിലനിർത്താൻ അതിന്റെ വികസനത്തെ പിന്തുണയ്ക്കുക.</string>
     <string name="btn_back_to_top">മുകളിലേക്ക്</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">ഈ ഗാനം ശുപാർശ ചെയ്യരുത്</string>
+    <string name="lbl_exclude_album">ഈ ആൽബം ശുപാർശ ചെയ്യരുത്</string>
+    <string name="lbl_exclude_artist">ഈ കലാകാരനെ ശുപാർശ ചെയ്യരുത്</string>
+    <string name="lbl_allow_in_recommendations">ശുപാർശകളിൽ അനുവദിക്കുക</string>
+    <string name="lbl_remove_from_recent">സമീപകാല കലാകാരന്മാരിൽ നിന്ന് നീക്കംചെയ്യുക</string>
+    <string name="lbl_view_album">ആൽബം കാണുക</string>
+    <string name="lbl_download_album">ആൽബം ഡൗൺലോഡ് ചെയ്യുക</string>
+    <string name="lbl_undo">പഴയപടിയാക്കുക</string>
+    <string name="msg_song_excluded">ഗാനം ശുപാർശകളിൽ നിന്ന് ഒഴിവാക്കി</string>
+    <string name="msg_album_excluded">ആൽബം ശുപാർശകളിൽ നിന്ന് ഒഴിവാക്കി</string>
+    <string name="msg_artist_excluded">കലാകാരനെ ശുപാർശകളിൽ നിന്ന് ഒഴിവാക്കി</string>
+    <string name="msg_recommendation_restored">ശുപാർശ പുനഃസ്ഥാപിച്ചു</string>
+    <string name="msg_recent_artist_removed">സമീപകാല കലാകാരന്മാരിൽ നിന്ന് നീക്കംചെയ്തു</string>
+    <string name="msg_recent_artist_restored">സമീപകാല കലാകാരന്മാരിലേക്ക് പുനഃസ്ഥാപിച്ചു</string>
+    <string name="lbl_album_details_title">ആൽബം വിശദാംശങ്ങൾ</string>
+    <string name="lbl_year">വർഷം</string>
+    <string name="lbl_track_count">ട്രാക്കുകൾ</string>
+    <string name="lbl_unknown">അജ്ഞാതം</string>
+    <string name="msg_loading_album_details">ആൽബം വിശദാംശങ്ങൾ ലോഡ് ചെയ്യുന്നു…</string>
+    <string name="err_album_resolve_failed">ആൽബത്തിലെ ട്രാക്കുകൾ ലോഡ് ചെയ്യാനായില്ല</string>
+    <string name="err_artist_resolve_failed">കലാകാരന്റെ ട്രാക്കുകൾ ലോഡ് ചെയ്യാനായില്ല</string>
+    <string name="set_excluded_content">ഒഴിവാക്കിയ ഉള്ളടക്കം</string>
+    <string name="set_excluded_content_empty">ഒഴിവാക്കിയ ഉള്ളടക്കമില്ല</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d ഒഴിവാക്കിയ ഇനം</item>
+        <item quantity="other">%d ഒഴിവാക്കിയ ഇനങ്ങൾ</item>
+    </plurals>
+    <string name="lbl_restore_all">എല്ലാം പുനഃസ്ഥാപിക്കുക</string>
+    <string name="lbl_restore_recommendation">പുനഃസ്ഥാപിക്കുക</string>
+    <string name="msg_confirm_restore_all">ഒഴിവാക്കിയ എല്ലാ ഗാനങ്ങളും ആൽബങ്ങളും കലാകാരന്മാരും വീണ്ടും ശുപാർശകളിൽ ദൃശ്യമാകാൻ അനുവദിക്കണോ?</string>
+    <string name="msg_all_recommendations_restored">ഒഴിവാക്കിയ എല്ലാ ഉള്ളടക്കവും പുനഃസ്ഥാപിച്ചു</string>
+    <string name="lbl_excluded_empty_title">ഒഴിവാക്കിയ ഉള്ളടക്കമില്ല</string>
+    <string name="lbl_excluded_empty_desc">ശുപാർശകളിൽ നിന്ന് നിങ്ങൾ ഒഴിവാക്കുന്ന ഗാനങ്ങളും ആൽബങ്ങളും കലാകാരന്മാരും ഇവിടെ ദൃശ്യമാകും.</string>
+    <string name="lbl_excluded_filter_empty">ഈ വിഭാഗത്തിൽ ഒഴിവാക്കിയ ഇനങ്ങൾ ഒന്നുമില്ല</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">ക്യൂവിലെ ട്രാക്കുകൾ പ്ലേ ചെയ്യാനായില്ല</string>
 </resources>

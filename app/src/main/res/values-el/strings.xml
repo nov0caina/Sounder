@@ -415,4 +415,41 @@
     <string name="support_milestone_body">Αν σας αρέσει η πλατφόρμα, σκεφτείτε να στηρίξετε την ανάπτυξή της για να παραμείνει αυτή η εφαρμογή ιδιωτική και δωρεάν.</string>
     <string name="btn_back_to_top">Επιστροφή στην κορυφή</string>
     <string name="desc_clear_search">Εκκαθάριση ερωτήματος αναζήτησης</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">Να μην προτείνεται αυτό το τραγούδι</string>
+    <string name="lbl_exclude_album">Να μην προτείνεται αυτό το άλμπουμ</string>
+    <string name="lbl_exclude_artist">Να μην προτείνεται αυτός ο καλλιτέχνης</string>
+    <string name="lbl_allow_in_recommendations">Να επιτρέπεται στις προτάσεις</string>
+    <string name="lbl_remove_from_recent">Αφαίρεση από πρόσφατους καλλιτέχνες</string>
+    <string name="lbl_view_album">Προβολή άλμπουμ</string>
+    <string name="lbl_download_album">Λήψη άλμπουμ</string>
+    <string name="lbl_undo">Αναίρεση</string>
+    <string name="msg_song_excluded">Το τραγούδι εξαιρέθηκε από τις προτάσεις</string>
+    <string name="msg_album_excluded">Το άλμπουμ εξαιρέθηκε από τις προτάσεις</string>
+    <string name="msg_artist_excluded">Ο καλλιτέχνης εξαιρέθηκε από τις προτάσεις</string>
+    <string name="msg_recommendation_restored">Η πρόταση επαναφέρθηκε</string>
+    <string name="msg_recent_artist_removed">Αφαιρέθηκε από πρόσφατους καλλιτέχνες</string>
+    <string name="msg_recent_artist_restored">Επαναφέρθηκε στους πρόσφατους καλλιτέχνες</string>
+    <string name="lbl_album_details_title">Λεπτομέρειες άλμπουμ</string>
+    <string name="lbl_year">Έτος</string>
+    <string name="lbl_track_count">Κομμάτια</string>
+    <string name="lbl_unknown">Άγνωστο</string>
+    <string name="msg_loading_album_details">Φόρτωση λεπτομερειών άλμπουμ…</string>
+    <string name="err_album_resolve_failed">Αδυναμία φόρτωσης κομματιών άλμπουμ</string>
+    <string name="err_artist_resolve_failed">Αδυναμία φόρτωσης κομματιών καλλιτέχνη</string>
+    <string name="set_excluded_content">Εξαιρεθέν περιεχόμενο</string>
+    <string name="set_excluded_content_empty">Κανένα εξαιρεθέν περιεχόμενο</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d εξαιρεθέν στοιχείο</item>
+        <item quantity="other">%d εξαιρεθέντα στοιχεία</item>
+    </plurals>
+    <string name="lbl_restore_all">Επαναφορά όλων</string>
+    <string name="lbl_restore_recommendation">Επαναφορά</string>
+    <string name="msg_confirm_restore_all">Να επιτραπεί σε όλα τα εξαιρεθέντα τραγούδια, άλμπουμ και καλλιτέχνες να εμφανίζονται ξανά στις προτάσεις;</string>
+    <string name="msg_all_recommendations_restored">Όλο το εξαιρεθέν περιεχόμενο επαναφέρθηκε</string>
+    <string name="lbl_excluded_empty_title">Κανένα εξαιρεθέν περιεχόμενο</string>
+    <string name="lbl_excluded_empty_desc">Τα τραγούδια, τα άλμπουμ και οι καλλιτέχνες που εξαιρείτε από τις προτάσεις θα εμφανίζονται εδώ.</string>
+    <string name="lbl_excluded_filter_empty">Δεν υπάρχουν εξαιρεθέντα στοιχεία σε αυτή την κατηγορία</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">Αδυναμία αναπαραγωγής κομματιών στην ουρά</string>
 </resources>

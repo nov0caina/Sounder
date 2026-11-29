@@ -407,4 +407,43 @@
     <string name="support_milestone_body">Ak sa vám platforma páči, zvážte podporu jej vývoja, aby aplikácia zostala súkromná a zadarmo.</string>
     <string name="btn_back_to_top">Hore</string>
     <string name="desc_clear_search">Vymazať vyhľadávací dopyt</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">Neodporúčať túto skladbu</string>
+    <string name="lbl_exclude_album">Neodporúčať tento album</string>
+    <string name="lbl_exclude_artist">Neodporúčať tohto interpreta</string>
+    <string name="lbl_allow_in_recommendations">Povoliť v odporúčaniach</string>
+    <string name="lbl_remove_from_recent">Odstrániť z nedávnych interpretov</string>
+    <string name="lbl_view_album">Zobraziť album</string>
+    <string name="lbl_download_album">Stiahnuť album</string>
+    <string name="lbl_undo">Späť</string>
+    <string name="msg_song_excluded">Skladba vylúčená z odporúčaní</string>
+    <string name="msg_album_excluded">Album vylúčený z odporúčaní</string>
+    <string name="msg_artist_excluded">Interpret vylúčený z odporúčaní</string>
+    <string name="msg_recommendation_restored">Odporúčanie obnovené</string>
+    <string name="msg_recent_artist_removed">Odstránené z nedávnych interpretov</string>
+    <string name="msg_recent_artist_restored">Obnovené do nedávnych interpretov</string>
+    <string name="lbl_album_details_title">Podrobnosti o albume</string>
+    <string name="lbl_year">Rok</string>
+    <string name="lbl_track_count">Skladby</string>
+    <string name="lbl_unknown">Neznáme</string>
+    <string name="msg_loading_album_details">Načítavajú sa podrobnosti o albume…</string>
+    <string name="err_album_resolve_failed">Nepodarilo sa načítať skladby albumu</string>
+    <string name="err_artist_resolve_failed">Nepodarilo sa načítať skladby interpreta</string>
+    <string name="set_excluded_content">Vylúčený obsah</string>
+    <string name="set_excluded_content_empty">Žiadny vylúčený obsah</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d vylúčená položka</item>
+        <item quantity="few">%d vylúčené položky</item>
+        <item quantity="many">%d vylúčenej položky</item>
+        <item quantity="other">%d vylúčených položiek</item>
+    </plurals>
+    <string name="lbl_restore_all">Obnoviť všetko</string>
+    <string name="lbl_restore_recommendation">Obnoviť</string>
+    <string name="msg_confirm_restore_all">Povoliť všetkým vylúčeným skladbám, albumom a interpretom znova sa zobrazovať v odporúčaniach?</string>
+    <string name="msg_all_recommendations_restored">Všetok vylúčený obsah bol obnovený</string>
+    <string name="lbl_excluded_empty_title">Žiadny vylúčený obsah</string>
+    <string name="lbl_excluded_empty_desc">Tu sa zobrazia skladby, albumy a interpreti, ktorých vylúčite z odporúčaní.</string>
+    <string name="lbl_excluded_filter_empty">V tejto kategórii nie sú žiadne vylúčené položky</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">Nepodarilo sa prehrať skladby v rade</string>
 </resources>

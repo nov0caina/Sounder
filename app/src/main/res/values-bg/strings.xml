@@ -604,4 +604,41 @@
     <string name="fmt_support_milestone_downloads">Изтеглихте %1$d песни този месец в Sounder</string>
     <string name="support_milestone_body">Ако харесвате платформата, подкрепете разработката ѝ, за да остане това приложение поверително и безплатно.</string>
     <string name="btn_back_to_top">Нагоре</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">Не препоръчвай тази песен</string>
+    <string name="lbl_exclude_album">Не препоръчвай този албум</string>
+    <string name="lbl_exclude_artist">Не препоръчвай този изпълнител</string>
+    <string name="lbl_allow_in_recommendations">Разреши в препоръките</string>
+    <string name="lbl_remove_from_recent">Премахни от скорошните изпълнители</string>
+    <string name="lbl_view_album">Преглед на албума</string>
+    <string name="lbl_download_album">Изтегли албума</string>
+    <string name="lbl_undo">Отмени</string>
+    <string name="msg_song_excluded">Песента е изключена от препоръките</string>
+    <string name="msg_album_excluded">Албумът е изключен от препоръките</string>
+    <string name="msg_artist_excluded">Изпълнителят е изключен от препоръките</string>
+    <string name="msg_recommendation_restored">Препоръката е възстановена</string>
+    <string name="msg_recent_artist_removed">Премахнат от скорошните изпълнители</string>
+    <string name="msg_recent_artist_restored">Възстановен в скорошните изпълнители</string>
+    <string name="lbl_album_details_title">Подробности за албума</string>
+    <string name="lbl_year">Година</string>
+    <string name="lbl_track_count">Песни</string>
+    <string name="lbl_unknown">Неизвестно</string>
+    <string name="msg_loading_album_details">Зареждане на подробности за албума…</string>
+    <string name="err_album_resolve_failed">Неуспешно зареждане на песните от албума</string>
+    <string name="err_artist_resolve_failed">Неуспешно зареждане на песните от изпълнителя</string>
+    <string name="set_excluded_content">Изключено съдържание</string>
+    <string name="set_excluded_content_empty">Няма изключено съдържание</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d изключен елемент</item>
+        <item quantity="other">%d изключени елемента</item>
+    </plurals>
+    <string name="lbl_restore_all">Възстанови всички</string>
+    <string name="lbl_restore_recommendation">Възстанови</string>
+    <string name="msg_confirm_restore_all">Да се позволи ли на всички изключени песни, албуми и изпълнители отново да се появяват в препоръките?</string>
+    <string name="msg_all_recommendations_restored">Цялото изключено съдържание е възстановено</string>
+    <string name="lbl_excluded_empty_title">Няма изключено съдържание</string>
+    <string name="lbl_excluded_empty_desc">Песните, албумите и изпълнителите, които изключите от препоръките, ще се показват тук.</string>
+    <string name="lbl_excluded_filter_empty">Няма изключени елементи в тази категория</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">Неуспешно възпроизвеждане на песните в опашката</string>
 </resources>

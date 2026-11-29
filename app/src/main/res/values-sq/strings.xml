@@ -595,4 +595,41 @@ KUJDES: Kini kujdes kur kontrolloni këtë shërbim; nëse e mbyllni dhe pastaj 
     <string name="fmt_support_milestone_downloads">Ke shkarkuar %1$d këngë këtë muaj në Sounder</string>
     <string name="support_milestone_body">Nëse të pëlqen platforma, konsidero të mbështesësh zhvillimin për ta mbajtur këtë aplikacion privat dhe falas.</string>
     <string name="btn_back_to_top">Kthehu lart</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">Mos e rekomando këtë këngë</string>
+    <string name="lbl_exclude_album">Mos e rekomando këtë album</string>
+    <string name="lbl_exclude_artist">Mos e rekomando këtë artist</string>
+    <string name="lbl_allow_in_recommendations">Lejo në rekomandime</string>
+    <string name="lbl_remove_from_recent">Hiq nga artistët e fundit</string>
+    <string name="lbl_view_album">Shiko albumin</string>
+    <string name="lbl_download_album">Shkarko albumin</string>
+    <string name="lbl_undo">Zhbëj</string>
+    <string name="msg_song_excluded">Kënga u përjashtua nga rekomandimet</string>
+    <string name="msg_album_excluded">Albumi u përjashtua nga rekomandimet</string>
+    <string name="msg_artist_excluded">Artisti u përjashtua nga rekomandimet</string>
+    <string name="msg_recommendation_restored">Rekomandimi u rikthye</string>
+    <string name="msg_recent_artist_removed">U hoq nga artistët e fundit</string>
+    <string name="msg_recent_artist_restored">U rikthye te artistët e fundit</string>
+    <string name="lbl_album_details_title">Detajet e albumit</string>
+    <string name="lbl_year">Viti</string>
+    <string name="lbl_track_count">Këngët</string>
+    <string name="lbl_unknown">E panjohur</string>
+    <string name="msg_loading_album_details">Po ngarkohen detajet e albumit…</string>
+    <string name="err_album_resolve_failed">Nuk mund të ngarkoheshin këngët e albumit</string>
+    <string name="err_artist_resolve_failed">Nuk mund të ngarkoheshin këngët e artistit</string>
+    <string name="set_excluded_content">Përmbajtja e përjashtuar</string>
+    <string name="set_excluded_content_empty">Asnjë përmbajtje e përjashtuar</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d artikull i përjashtuar</item>
+        <item quantity="other">%d artikuj të përjashtuar</item>
+    </plurals>
+    <string name="lbl_restore_all">Rikthe të gjitha</string>
+    <string name="lbl_restore_recommendation">Rikthe</string>
+    <string name="msg_confirm_restore_all">Të lejohen të gjitha këngët, albumet dhe artistët e përjashtuar të shfaqen sërish në rekomandime?</string>
+    <string name="msg_all_recommendations_restored">E gjithë përmbajtja e përjashtuar u rikthye</string>
+    <string name="lbl_excluded_empty_title">Asnjë përmbajtje e përjashtuar</string>
+    <string name="lbl_excluded_empty_desc">Këngët, albumet dhe artistët që përjashtoni nga rekomandimet do të shfaqen këtu.</string>
+    <string name="lbl_excluded_filter_empty">Asnjë artikull i përjashtuar në këtë kategori</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">Nuk mund të luhen këngët në radhë</string>
 </resources>

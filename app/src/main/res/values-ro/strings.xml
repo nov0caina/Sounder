@@ -539,4 +539,42 @@
     <string name="support_milestone_body">Dacă îți place platforma, ia în considerare susținerea dezvoltării ei pentru a păstra această aplicație privată și gratuită.</string>
     <string name="btn_back_to_top">Înapoi sus</string>
     <string name="desc_clear_search">Șterge interogarea de căutare</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">Nu recomanda această melodie</string>
+    <string name="lbl_exclude_album">Nu recomanda acest album</string>
+    <string name="lbl_exclude_artist">Nu recomanda acest artist</string>
+    <string name="lbl_allow_in_recommendations">Permite în recomandări</string>
+    <string name="lbl_remove_from_recent">Elimină din artiștii recenți</string>
+    <string name="lbl_view_album">Vezi albumul</string>
+    <string name="lbl_download_album">Descarcă albumul</string>
+    <string name="lbl_undo">Anulează</string>
+    <string name="msg_song_excluded">Melodie exclusă din recomandări</string>
+    <string name="msg_album_excluded">Album exclus din recomandări</string>
+    <string name="msg_artist_excluded">Artist exclus din recomandări</string>
+    <string name="msg_recommendation_restored">Recomandare restabilită</string>
+    <string name="msg_recent_artist_removed">Eliminat din artiștii recenți</string>
+    <string name="msg_recent_artist_restored">Restabilit la artiștii recenți</string>
+    <string name="lbl_album_details_title">Detalii album</string>
+    <string name="lbl_year">An</string>
+    <string name="lbl_track_count">Piese</string>
+    <string name="lbl_unknown">Necunoscut</string>
+    <string name="msg_loading_album_details">Se încarcă detaliile albumului…</string>
+    <string name="err_album_resolve_failed">Nu s-au putut încărca piesele albumului</string>
+    <string name="err_artist_resolve_failed">Nu s-au putut încărca piesele artistului</string>
+    <string name="set_excluded_content">Conținut exclus</string>
+    <string name="set_excluded_content_empty">Niciun conținut exclus</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d element exclus</item>
+        <item quantity="few">%d elemente excluse</item>
+        <item quantity="other">%d de elemente excluse</item>
+    </plurals>
+    <string name="lbl_restore_all">Restabilește tot</string>
+    <string name="lbl_restore_recommendation">Restabilește</string>
+    <string name="msg_confirm_restore_all">Permiteți tuturor melodiilor, albumelor și artiștilor excluși să apară din nou în recomandări?</string>
+    <string name="msg_all_recommendations_restored">Tot conținutul exclus a fost restabilit</string>
+    <string name="lbl_excluded_empty_title">Niciun conținut exclus</string>
+    <string name="lbl_excluded_empty_desc">Melodiile, albumele și artiștii pe care îi excludeți din recomandări vor apărea aici.</string>
+    <string name="lbl_excluded_filter_empty">Niciun element exclus în această categorie</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">Nu s-au putut reda piesele din coadă</string>
 </resources>

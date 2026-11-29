@@ -601,4 +601,40 @@
     <string name="fmt_support_milestone_downloads">本月您已在 Sounder 下載了 %1$d 首歌曲</string>
     <string name="support_milestone_body">如果您喜歡此平台，請考慮支持其開發，以保持此應用程式私密且免費。</string>
     <string name="btn_back_to_top">回到頂部</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">不再推薦此歌曲</string>
+    <string name="lbl_exclude_album">不再推薦此專輯</string>
+    <string name="lbl_exclude_artist">不再推薦此藝人</string>
+    <string name="lbl_allow_in_recommendations">允許出現在推薦中</string>
+    <string name="lbl_remove_from_recent">從最近藝人中移除</string>
+    <string name="lbl_view_album">檢視專輯</string>
+    <string name="lbl_download_album">下載專輯</string>
+    <string name="lbl_undo">復原</string>
+    <string name="msg_song_excluded">已將歌曲從推薦中排除</string>
+    <string name="msg_album_excluded">已將專輯從推薦中排除</string>
+    <string name="msg_artist_excluded">已將藝人從推薦中排除</string>
+    <string name="msg_recommendation_restored">已還原推薦</string>
+    <string name="msg_recent_artist_removed">已從最近藝人中移除</string>
+    <string name="msg_recent_artist_restored">已還原至最近藝人</string>
+    <string name="lbl_album_details_title">專輯詳細資料</string>
+    <string name="lbl_year">年份</string>
+    <string name="lbl_track_count">曲目</string>
+    <string name="lbl_unknown">未知</string>
+    <string name="msg_loading_album_details">正在載入專輯詳細資料…</string>
+    <string name="err_album_resolve_failed">無法載入專輯曲目</string>
+    <string name="err_artist_resolve_failed">無法載入藝人曲目</string>
+    <string name="set_excluded_content">已排除的內容</string>
+    <string name="set_excluded_content_empty">沒有已排除的內容</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="other">%d 個已排除項目</item>
+    </plurals>
+    <string name="lbl_restore_all">全部還原</string>
+    <string name="lbl_restore_recommendation">還原</string>
+    <string name="msg_confirm_restore_all">允許所有已排除的歌曲、專輯與藝人再次出現在推薦中嗎？</string>
+    <string name="msg_all_recommendations_restored">已還原所有排除的內容</string>
+    <string name="lbl_excluded_empty_title">沒有已排除的內容</string>
+    <string name="lbl_excluded_empty_desc">您從推薦中排除的歌曲、專輯與藝人將會顯示於此。</string>
+    <string name="lbl_excluded_filter_empty">此類別中沒有已排除的項目</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">無法播放佇列中的曲目</string>
 </resources>

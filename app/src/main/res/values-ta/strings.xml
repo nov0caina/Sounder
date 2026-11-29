@@ -602,4 +602,41 @@
     <string name="fmt_support_milestone_downloads">இந்த மாதம் Sounder-இல் %1$d பாடல்களைப் பதிவிறக்கியுள்ளீர்கள்</string>
     <string name="support_milestone_body">இந்த தளம் உங்களுக்குப் பிடித்திருந்தால், இந்த செயலியை தனிப்பட்டதாகவும் இலவசமாகவும் வைத்திருக்க அதன் வளர்ச்சியை ஆதரிக்கவும்.</string>
     <string name="btn_back_to_top">மேலே செல்</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">இந்தப் பாடலைப் பரிந்துரைக்க வேண்டாம்</string>
+    <string name="lbl_exclude_album">இந்த ஆல்பத்தைப் பரிந்துரைக்க வேண்டாம்</string>
+    <string name="lbl_exclude_artist">இந்தக் கலைஞரைப் பரிந்துரைக்க வேண்டாம்</string>
+    <string name="lbl_allow_in_recommendations">பரிந்துரைகளில் அனுமதி</string>
+    <string name="lbl_remove_from_recent">சமீபத்திய கலைஞர்களில் இருந்து அகற்று</string>
+    <string name="lbl_view_album">ஆல்பத்தைக் காண்க</string>
+    <string name="lbl_download_album">ஆல்பத்தைப் பதிவிறக்கு</string>
+    <string name="lbl_undo">செயல்தவிர்</string>
+    <string name="msg_song_excluded">பாடல் பரிந்துரைகளிலிருந்து விலக்கப்பட்டது</string>
+    <string name="msg_album_excluded">ஆல்பம் பரிந்துரைகளிலிருந்து விலக்கப்பட்டது</string>
+    <string name="msg_artist_excluded">கலைஞர் பரிந்துரைகளிலிருந்து விலக்கப்பட்டார்</string>
+    <string name="msg_recommendation_restored">பரிந்துரை மீட்டெடுக்கப்பட்டது</string>
+    <string name="msg_recent_artist_removed">சமீபத்திய கலைஞர்களில் இருந்து அகற்றப்பட்டது</string>
+    <string name="msg_recent_artist_restored">சமீபத்திய கலைஞர்களுக்கு மீட்டெடுக்கப்பட்டது</string>
+    <string name="lbl_album_details_title">ஆல்பம் விவரங்கள்</string>
+    <string name="lbl_year">ஆண்டு</string>
+    <string name="lbl_track_count">தடங்கள்</string>
+    <string name="lbl_unknown">தெரியாதது</string>
+    <string name="msg_loading_album_details">ஆல்பம் விவரங்கள் ஏற்றப்படுகின்றன…</string>
+    <string name="err_album_resolve_failed">ஆல்பத்தின் தடங்களை ஏற்ற முடியவில்லை</string>
+    <string name="err_artist_resolve_failed">கலைஞரின் தடங்களை ஏற்ற முடியவில்லை</string>
+    <string name="set_excluded_content">விலக்கப்பட்ட உள்ளடக்கம்</string>
+    <string name="set_excluded_content_empty">விலக்கப்பட்ட உள்ளடக்கம் இல்லை</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d விலக்கப்பட்ட உருப்படி</item>
+        <item quantity="other">%d விலக்கப்பட்ட உருப்படிகள்</item>
+    </plurals>
+    <string name="lbl_restore_all">அனைத்தையும் மீட்டெடு</string>
+    <string name="lbl_restore_recommendation">மீட்டெடு</string>
+    <string name="msg_confirm_restore_all">விலக்கப்பட்ட அனைத்து பாடல்கள், ஆல்பங்கள் மற்றும் கலைஞர்கள் மீண்டும் பரிந்துரைகளில் தோன்ற அனுமதிக்கவா?</string>
+    <string name="msg_all_recommendations_restored">விலக்கப்பட்ட அனைத்து உள்ளடக்கமும் மீட்டெடுக்கப்பட்டது</string>
+    <string name="lbl_excluded_empty_title">விலக்கப்பட்ட உள்ளடக்கம் இல்லை</string>
+    <string name="lbl_excluded_empty_desc">பரிந்துரைகளில் இருந்து நீங்கள் விலக்கும் பாடல்கள், ஆல்பங்கள் மற்றும் கலைஞர்கள் இங்கே தோன்றும்.</string>
+    <string name="lbl_excluded_filter_empty">இந்த வகையில் விலக்கப்பட்ட உருப்படிகள் இல்லை</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">வரிசையில் உள்ள பாடல்களை இயக்க முடியவில்லை</string>
 </resources>

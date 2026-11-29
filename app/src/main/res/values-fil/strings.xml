@@ -387,4 +387,41 @@
     <string name="support_milestone_body">Kung gusto mo ang platform na ito, suportahan ang pag-develop nito upang manatiling pribado at libre ang app.</string>
     <string name="btn_back_to_top">Bumalik sa itaas</string>
     <string name="desc_clear_search">I-clear ang query sa paghahanap</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">Huwag irekomenda ang kantang ito</string>
+    <string name="lbl_exclude_album">Huwag irekomenda ang album na ito</string>
+    <string name="lbl_exclude_artist">Huwag irekomenda ang artist na ito</string>
+    <string name="lbl_allow_in_recommendations">Payagan sa mga rekomendasyon</string>
+    <string name="lbl_remove_from_recent">Alisin sa mga kamakailang artist</string>
+    <string name="lbl_view_album">Tingnan ang album</string>
+    <string name="lbl_download_album">I-download ang album</string>
+    <string name="lbl_undo">I-undo</string>
+    <string name="msg_song_excluded">Ibinukod ang kanta mula sa mga rekomendasyon</string>
+    <string name="msg_album_excluded">Ibinukod ang album mula sa mga rekomendasyon</string>
+    <string name="msg_artist_excluded">Ibinukod ang artist mula sa mga rekomendasyon</string>
+    <string name="msg_recommendation_restored">Naibalik ang rekomendasyon</string>
+    <string name="msg_recent_artist_removed">Inalis sa mga kamakailang artist</string>
+    <string name="msg_recent_artist_restored">Naibalik sa mga kamakailang artist</string>
+    <string name="lbl_album_details_title">Mga detalye ng album</string>
+    <string name="lbl_year">Taon</string>
+    <string name="lbl_track_count">Mga track</string>
+    <string name="lbl_unknown">Hindi alam</string>
+    <string name="msg_loading_album_details">Nilo-load ang mga detalye ng album…</string>
+    <string name="err_album_resolve_failed">Hindi ma-load ang mga track ng album</string>
+    <string name="err_artist_resolve_failed">Hindi ma-load ang mga track ng artist</string>
+    <string name="set_excluded_content">Ibinukod na nilalaman</string>
+    <string name="set_excluded_content_empty">Walang ibinukod na nilalaman</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d ibinukod na item</item>
+        <item quantity="other">%d ibinukod na item</item>
+    </plurals>
+    <string name="lbl_restore_all">Ibalik lahat</string>
+    <string name="lbl_restore_recommendation">Ibalik</string>
+    <string name="msg_confirm_restore_all">Payagan ang lahat ng ibinukod na kanta, album, at artist na lumabas muli sa mga rekomendasyon?</string>
+    <string name="msg_all_recommendations_restored">Naibalik ang lahat ng ibinukod na nilalaman</string>
+    <string name="lbl_excluded_empty_title">Walang ibinukod na nilalaman</string>
+    <string name="lbl_excluded_empty_desc">Lalabas dito ang mga kanta, album, at artist na ibinukod mo mula sa mga rekomendasyon.</string>
+    <string name="lbl_excluded_filter_empty">Walang ibinukod na item sa kategoryang ito</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">Hindi ma-play ang mga track sa queue</string>
 </resources>

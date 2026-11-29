@@ -608,4 +608,42 @@ AVISO: Tenha cuidado ao controlar este serviço, se você fechá-lo e tentar us�
     <string name="fmt_support_milestone_downloads">Você baixou %1$d músicas este mês no Sounder</string>
     <string name="support_milestone_body">Se você gosta da plataforma, considere apoiar o desenvolvimento para manter este aplicativo privado e gratuito.</string>
     <string name="btn_back_to_top">Voltar ao topo</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">Não recomendar esta música</string>
+    <string name="lbl_exclude_album">Não recomendar este álbum</string>
+    <string name="lbl_exclude_artist">Não recomendar este artista</string>
+    <string name="lbl_allow_in_recommendations">Permitir nas recomendações</string>
+    <string name="lbl_remove_from_recent">Remover dos artistas recentes</string>
+    <string name="lbl_view_album">Ver álbum</string>
+    <string name="lbl_download_album">Transferir álbum</string>
+    <string name="lbl_undo">Desfazer</string>
+    <string name="msg_song_excluded">Música excluída das recomendações</string>
+    <string name="msg_album_excluded">Álbum excluído das recomendações</string>
+    <string name="msg_artist_excluded">Artista excluído das recomendações</string>
+    <string name="msg_recommendation_restored">Recomendação restaurada</string>
+    <string name="msg_recent_artist_removed">Removido dos artistas recentes</string>
+    <string name="msg_recent_artist_restored">Restaurado aos artistas recentes</string>
+    <string name="lbl_album_details_title">Detalhes do álbum</string>
+    <string name="lbl_year">Ano</string>
+    <string name="lbl_track_count">Faixas</string>
+    <string name="lbl_unknown">Desconhecido</string>
+    <string name="msg_loading_album_details">A carregar detalhes do álbum…</string>
+    <string name="err_album_resolve_failed">Não foi possível carregar as faixas do álbum</string>
+    <string name="err_artist_resolve_failed">Não foi possível carregar as faixas do artista</string>
+    <string name="set_excluded_content">Conteúdo excluído</string>
+    <string name="set_excluded_content_empty">Sem conteúdo excluído</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d item excluído</item>
+        <item quantity="many">%d itens excluídos</item>
+        <item quantity="other">%d itens excluídos</item>
+    </plurals>
+    <string name="lbl_restore_all">Restaurar tudo</string>
+    <string name="lbl_restore_recommendation">Restaurar</string>
+    <string name="msg_confirm_restore_all">Permitir que todas as músicas, álbuns e artistas excluídos voltem a aparecer nas recomendações?</string>
+    <string name="msg_all_recommendations_restored">Todo o conteúdo excluído foi restaurado</string>
+    <string name="lbl_excluded_empty_title">Sem conteúdo excluído</string>
+    <string name="lbl_excluded_empty_desc">As músicas, álbuns e artistas que excluir das recomendações aparecerão aqui.</string>
+    <string name="lbl_excluded_filter_empty">Nenhum item excluído nesta categoria</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">Não foi possível reproduzir as faixas da fila</string>
 </resources>

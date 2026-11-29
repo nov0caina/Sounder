@@ -303,4 +303,40 @@
     <string name="support_milestone_body">Nếu bạn yêu thích nền tảng này, hãy cân nhắc ủng hộ phát triển để giữ ứng dụng này riêng tư và miễn phí.</string>
     <string name="btn_back_to_top">Lên đầu trang</string>
     <string name="desc_clear_search">Xóa truy vấn tìm kiếm</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">Không đề xuất bài hát này</string>
+    <string name="lbl_exclude_album">Không đề xuất album này</string>
+    <string name="lbl_exclude_artist">Không đề xuất nghệ sĩ này</string>
+    <string name="lbl_allow_in_recommendations">Cho phép trong đề xuất</string>
+    <string name="lbl_remove_from_recent">Xóa khỏi nghệ sĩ gần đây</string>
+    <string name="lbl_view_album">Xem album</string>
+    <string name="lbl_download_album">Tải xuống album</string>
+    <string name="lbl_undo">Hoàn tác</string>
+    <string name="msg_song_excluded">Đã loại trừ bài hát khỏi đề xuất</string>
+    <string name="msg_album_excluded">Đã loại trừ album khỏi đề xuất</string>
+    <string name="msg_artist_excluded">Đã loại trừ nghệ sĩ khỏi đề xuất</string>
+    <string name="msg_recommendation_restored">Đã khôi phục đề xuất</string>
+    <string name="msg_recent_artist_removed">Đã xóa khỏi nghệ sĩ gần đây</string>
+    <string name="msg_recent_artist_restored">Đã khôi phục về nghệ sĩ gần đây</string>
+    <string name="lbl_album_details_title">Chi tiết album</string>
+    <string name="lbl_year">Năm</string>
+    <string name="lbl_track_count">Bản nhạc</string>
+    <string name="lbl_unknown">Không rõ</string>
+    <string name="msg_loading_album_details">Đang tải chi tiết album…</string>
+    <string name="err_album_resolve_failed">Không thể tải bản nhạc của album</string>
+    <string name="err_artist_resolve_failed">Không thể tải bản nhạc của nghệ sĩ</string>
+    <string name="set_excluded_content">Nội dung bị loại trừ</string>
+    <string name="set_excluded_content_empty">Không có nội dung bị loại trừ</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="other">%d mục bị loại trừ</item>
+    </plurals>
+    <string name="lbl_restore_all">Khôi phục tất cả</string>
+    <string name="lbl_restore_recommendation">Khôi phục</string>
+    <string name="msg_confirm_restore_all">Cho phép tất cả bài hát, album và nghệ sĩ bị loại trừ xuất hiện lại trong đề xuất?</string>
+    <string name="msg_all_recommendations_restored">Đã khôi phục tất cả nội dung bị loại trừ</string>
+    <string name="lbl_excluded_empty_title">Không có nội dung bị loại trừ</string>
+    <string name="lbl_excluded_empty_desc">Bài hát, album và nghệ sĩ bạn loại trừ khỏi đề xuất sẽ xuất hiện tại đây.</string>
+    <string name="lbl_excluded_filter_empty">Không có mục bị loại trừ nào trong danh mục này</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">Không thể phát các bài hát trong hàng đợi</string>
 </resources>

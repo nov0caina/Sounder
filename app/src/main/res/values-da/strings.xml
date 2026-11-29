@@ -396,4 +396,41 @@
     <string name="support_milestone_body">Hvis du kan lide platformen, så overvej at støtte dens udvikling for at holde denne app privat og gratis.</string>
     <string name="btn_back_to_top">Tilbage til toppen</string>
     <string name="desc_clear_search">Ryd søgeforespørgsel</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">Anbefal ikke denne sang</string>
+    <string name="lbl_exclude_album">Anbefal ikke dette album</string>
+    <string name="lbl_exclude_artist">Anbefal ikke denne kunstner</string>
+    <string name="lbl_allow_in_recommendations">Tillad i anbefalinger</string>
+    <string name="lbl_remove_from_recent">Fjern fra seneste kunstnere</string>
+    <string name="lbl_view_album">Vis album</string>
+    <string name="lbl_download_album">Download album</string>
+    <string name="lbl_undo">Fortryd</string>
+    <string name="msg_song_excluded">Sang udelukket fra anbefalinger</string>
+    <string name="msg_album_excluded">Album udelukket fra anbefalinger</string>
+    <string name="msg_artist_excluded">Kunstner udelukket fra anbefalinger</string>
+    <string name="msg_recommendation_restored">Anbefaling gendannet</string>
+    <string name="msg_recent_artist_removed">Fjernet fra seneste kunstnere</string>
+    <string name="msg_recent_artist_restored">Gendannet til seneste kunstnere</string>
+    <string name="lbl_album_details_title">Albumdetaljer</string>
+    <string name="lbl_year">År</string>
+    <string name="lbl_track_count">Numre</string>
+    <string name="lbl_unknown">Ukendt</string>
+    <string name="msg_loading_album_details">Indlæser albumdetaljer…</string>
+    <string name="err_album_resolve_failed">Kunne ikke indlæse albumnumre</string>
+    <string name="err_artist_resolve_failed">Kunne ikke indlæse kunstnerens numre</string>
+    <string name="set_excluded_content">Udelukket indhold</string>
+    <string name="set_excluded_content_empty">Intet udelukket indhold</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d udelukket element</item>
+        <item quantity="other">%d udelukkede elementer</item>
+    </plurals>
+    <string name="lbl_restore_all">Gendan alle</string>
+    <string name="lbl_restore_recommendation">Gendan</string>
+    <string name="msg_confirm_restore_all">Tillad alle udelukkede sange, album og kunstnere at blive vist i anbefalinger igen?</string>
+    <string name="msg_all_recommendations_restored">Alt udelukket indhold er gendannet</string>
+    <string name="lbl_excluded_empty_title">Intet udelukket indhold</string>
+    <string name="lbl_excluded_empty_desc">Sange, album og kunstnere, du udelukker fra anbefalinger, vises her.</string>
+    <string name="lbl_excluded_filter_empty">Ingen udelukkede elementer i denne kategori</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">Kunne ikke afspille numrene i køen</string>
 </resources>

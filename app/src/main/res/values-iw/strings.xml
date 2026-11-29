@@ -594,4 +594,42 @@
     <string name="fmt_support_milestone_downloads">הורדת %1$d שירים החודש ב-Sounder</string>
     <string name="support_milestone_body">אם הפלטפורמה מוצאת חן בעיניך, שקול לתמוך בפיתוחה כדי לשמור על האפליקציה פרטית וחינמית.</string>
     <string name="btn_back_to_top">חזרה למעלה</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">אל תמליץ על שיר זה</string>
+    <string name="lbl_exclude_album">אל תמליץ על אלבום זה</string>
+    <string name="lbl_exclude_artist">אל תמליץ על אמן זה</string>
+    <string name="lbl_allow_in_recommendations">אפשר בהמלצות</string>
+    <string name="lbl_remove_from_recent">הסר מאמנים אחרונים</string>
+    <string name="lbl_view_album">הצג אלבום</string>
+    <string name="lbl_download_album">הורד אלבום</string>
+    <string name="lbl_undo">בטל</string>
+    <string name="msg_song_excluded">השיר הוחרג מההמלצות</string>
+    <string name="msg_album_excluded">האלבום הוחרג מההמלצות</string>
+    <string name="msg_artist_excluded">האמן הוחרג מההמלצות</string>
+    <string name="msg_recommendation_restored">ההמלצה שוחזרה</string>
+    <string name="msg_recent_artist_removed">הוסר מאמנים אחרונים</string>
+    <string name="msg_recent_artist_restored">שוחזר לאמנים אחרונים</string>
+    <string name="lbl_album_details_title">פרטי האלבום</string>
+    <string name="lbl_year">שנה</string>
+    <string name="lbl_track_count">רצועות</string>
+    <string name="lbl_unknown">לא ידוע</string>
+    <string name="msg_loading_album_details">טוען את פרטי האלבום…</string>
+    <string name="err_album_resolve_failed">לא ניתן לטעון את רצועות האלבום</string>
+    <string name="err_artist_resolve_failed">לא ניתן לטעון את רצועות האמן</string>
+    <string name="set_excluded_content">תוכן מוחרג</string>
+    <string name="set_excluded_content_empty">אין תוכן מוחרג</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">פריט מוחרג אחד (%d)</item>
+        <item quantity="two">%d פריטים מוחרגים</item>
+        <item quantity="other">%d פריטים מוחרגים</item>
+    </plurals>
+    <string name="lbl_restore_all">שחזר הכול</string>
+    <string name="lbl_restore_recommendation">שחזר</string>
+    <string name="msg_confirm_restore_all">לאפשר לכל השירים, האלבומים והאמנים שהוחרגו להופיע שוב בהמלצות?</string>
+    <string name="msg_all_recommendations_restored">כל התוכן המוחרג שוחזר</string>
+    <string name="lbl_excluded_empty_title">אין תוכן מוחרג</string>
+    <string name="lbl_excluded_empty_desc">שירים, אלבומים ואמנים שתחריגו מההמלצות יופיעו כאן.</string>
+    <string name="lbl_excluded_filter_empty">אין פריטים מוחרגים בקטגוריה זו</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">לא ניתן לנגן רצועות בתור</string>
 </resources>

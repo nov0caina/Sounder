@@ -610,4 +610,41 @@ UYARI: Bu servisi kullanırken dikkatli olun. Kapatırsanız ve sonra tekrar kul
     <string name="fmt_support_milestone_downloads">Bu ay Sounder\'da %1$d şarkı indirdiniz</string>
     <string name="support_milestone_body">Platformu beğeniyorsanız, bu uygulamayı gizli ve ücretsiz tutmak için geliştirmeyi desteklemeyi düşünün.</string>
     <string name="btn_back_to_top">Başa dön</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">Bu şarkıyı önerme</string>
+    <string name="lbl_exclude_album">Bu albümü önerme</string>
+    <string name="lbl_exclude_artist">Bu sanatçıyı önerme</string>
+    <string name="lbl_allow_in_recommendations">Önerilerde izin ver</string>
+    <string name="lbl_remove_from_recent">Son sanatçılardan kaldır</string>
+    <string name="lbl_view_album">Albümü görüntüle</string>
+    <string name="lbl_download_album">Albümü indir</string>
+    <string name="lbl_undo">Geri al</string>
+    <string name="msg_song_excluded">Şarkı önerilerden hariç tutuldu</string>
+    <string name="msg_album_excluded">Albüm önerilerden hariç tutuldu</string>
+    <string name="msg_artist_excluded">Sanatçı önerilerden hariç tutuldu</string>
+    <string name="msg_recommendation_restored">Öneri geri yüklendi</string>
+    <string name="msg_recent_artist_removed">Son sanatçılardan kaldırıldı</string>
+    <string name="msg_recent_artist_restored">Son sanatçılara geri yüklendi</string>
+    <string name="lbl_album_details_title">Albüm ayrıntıları</string>
+    <string name="lbl_year">Yıl</string>
+    <string name="lbl_track_count">Parçalar</string>
+    <string name="lbl_unknown">Bilinmiyor</string>
+    <string name="msg_loading_album_details">Albüm ayrıntıları yükleniyor…</string>
+    <string name="err_album_resolve_failed">Albüm parçaları yüklenemedi</string>
+    <string name="err_artist_resolve_failed">Sanatçı parçaları yüklenemedi</string>
+    <string name="set_excluded_content">Hariç tutulan içerik</string>
+    <string name="set_excluded_content_empty">Hariç tutulan içerik yok</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d hariç tutulan öğe</item>
+        <item quantity="other">%d hariç tutulan öğe</item>
+    </plurals>
+    <string name="lbl_restore_all">Tümünü geri yükle</string>
+    <string name="lbl_restore_recommendation">Geri yükle</string>
+    <string name="msg_confirm_restore_all">Hariç tutulan tüm şarkıların, albümlerin ve sanatçıların tekrar önerilerde görünmesine izin verilsin mi?</string>
+    <string name="msg_all_recommendations_restored">Hariç tutulan tüm içerik geri yüklendi</string>
+    <string name="lbl_excluded_empty_title">Hariç tutulan içerik yok</string>
+    <string name="lbl_excluded_empty_desc">Önerilerden hariç tuttuğunuz şarkılar, albümler ve sanatçılar burada görünür.</string>
+    <string name="lbl_excluded_filter_empty">Bu kategoride hariç tutulan öğe yok</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">Sıradaki parçalar oynatılamadı</string>
 </resources>

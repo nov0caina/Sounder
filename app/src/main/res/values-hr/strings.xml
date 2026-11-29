@@ -608,4 +608,42 @@ UPOZORENJE: Oprez pri upravljanju ovom uslugom. Ako je zatvoriš i zatim je poku
     <string name="fmt_support_milestone_downloads">Ovaj mjesec preuzeli ste %1$d pjesama na Sounderu</string>
     <string name="support_milestone_body">Ako vam se platforma sviđa, razmislite o podršci njezinu razvoju kako bi ova aplikacija ostala privatna i besplatna.</string>
     <string name="btn_back_to_top">Povratak na vrh</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">Ne preporučuj ovu pjesmu</string>
+    <string name="lbl_exclude_album">Ne preporučuj ovaj album</string>
+    <string name="lbl_exclude_artist">Ne preporučuj ovog izvođača</string>
+    <string name="lbl_allow_in_recommendations">Dopusti u preporukama</string>
+    <string name="lbl_remove_from_recent">Ukloni iz nedavnih izvođača</string>
+    <string name="lbl_view_album">Prikaži album</string>
+    <string name="lbl_download_album">Preuzmi album</string>
+    <string name="lbl_undo">Poništi</string>
+    <string name="msg_song_excluded">Pjesma je izuzeta iz preporuka</string>
+    <string name="msg_album_excluded">Album je izuzet iz preporuka</string>
+    <string name="msg_artist_excluded">Izvođač je izuzet iz preporuka</string>
+    <string name="msg_recommendation_restored">Preporuka je vraćena</string>
+    <string name="msg_recent_artist_removed">Uklonjeno iz nedavnih izvođača</string>
+    <string name="msg_recent_artist_restored">Vraćeno u nedavne izvođače</string>
+    <string name="lbl_album_details_title">Pojedinosti o albumu</string>
+    <string name="lbl_year">Godina</string>
+    <string name="lbl_track_count">Pjesme</string>
+    <string name="lbl_unknown">Nepoznato</string>
+    <string name="msg_loading_album_details">Učitavanje pojedinosti o albumu…</string>
+    <string name="err_album_resolve_failed">Nije moguće učitati pjesme albuma</string>
+    <string name="err_artist_resolve_failed">Nije moguće učitati pjesme izvođača</string>
+    <string name="set_excluded_content">Izuzeti sadržaj</string>
+    <string name="set_excluded_content_empty">Nema izuzetog sadržaja</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d izuzeta stavka</item>
+        <item quantity="few">%d izuzete stavke</item>
+        <item quantity="other">%d izuzetih stavki</item>
+    </plurals>
+    <string name="lbl_restore_all">Vrati sve</string>
+    <string name="lbl_restore_recommendation">Vrati</string>
+    <string name="msg_confirm_restore_all">Dopustiti da se sve izuzete pjesme, albumi i izvođači ponovno prikazuju u preporukama?</string>
+    <string name="msg_all_recommendations_restored">Sav izuzeti sadržaj je vraćen</string>
+    <string name="lbl_excluded_empty_title">Nema izuzetog sadržaja</string>
+    <string name="lbl_excluded_empty_desc">Ovdje će se prikazivati pjesme, albumi i izvođači koje izuzmete iz preporuka.</string>
+    <string name="lbl_excluded_filter_empty">Nema izuzetih stavki u ovoj kategoriji</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">Nije moguće reproducirati pjesme u redu čekanja</string>
 </resources>

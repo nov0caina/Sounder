@@ -604,4 +604,41 @@ HOIATUS: Ole selle teenuse kasutamisel hoolikas - kui sa ta sulged ja siis proov
     <string name="fmt_support_milestone_downloads">Oled sel kuul Sounderis alla laadinud %1$d lugu</string>
     <string name="support_milestone_body">Kui see platvorm sulle meeldib, kaalu selle arenduse toetamist, et hoida rakendus privaatsena ja tasuta.</string>
     <string name="btn_back_to_top">Tagasi üles</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">Ära soovita seda lugu</string>
+    <string name="lbl_exclude_album">Ära soovita seda albumit</string>
+    <string name="lbl_exclude_artist">Ära soovita seda esitajat</string>
+    <string name="lbl_allow_in_recommendations">Luba soovitustes</string>
+    <string name="lbl_remove_from_recent">Eemalda hiljutistest esitajatest</string>
+    <string name="lbl_view_album">Kuva album</string>
+    <string name="lbl_download_album">Laadi album alla</string>
+    <string name="lbl_undo">Võta tagasi</string>
+    <string name="msg_song_excluded">Lugu välistati soovitustest</string>
+    <string name="msg_album_excluded">Album välistati soovitustest</string>
+    <string name="msg_artist_excluded">Esitaja välistati soovitustest</string>
+    <string name="msg_recommendation_restored">Soovitus taastatud</string>
+    <string name="msg_recent_artist_removed">Eemaldatud hiljutistest esitajatest</string>
+    <string name="msg_recent_artist_restored">Taastatud hiljutistesse esitajatesse</string>
+    <string name="lbl_album_details_title">Albumi üksikasjad</string>
+    <string name="lbl_year">Aasta</string>
+    <string name="lbl_track_count">Lood</string>
+    <string name="lbl_unknown">Teadmata</string>
+    <string name="msg_loading_album_details">Albumi üksikasjade laadimine…</string>
+    <string name="err_album_resolve_failed">Albumi lugude laadimine ebaõnnestus</string>
+    <string name="err_artist_resolve_failed">Esitaja lugude laadimine ebaõnnestus</string>
+    <string name="set_excluded_content">Välistatud sisu</string>
+    <string name="set_excluded_content_empty">Välistatud sisu puudub</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d välistatud üksus</item>
+        <item quantity="other">%d välistatud üksust</item>
+    </plurals>
+    <string name="lbl_restore_all">Taasta kõik</string>
+    <string name="lbl_restore_recommendation">Taasta</string>
+    <string name="msg_confirm_restore_all">Kas lubada kõigil välistatud lugudel, albumitel ja esitajatel uuesti soovitustes ilmuda?</string>
+    <string name="msg_all_recommendations_restored">Kogu välistatud sisu taastati</string>
+    <string name="lbl_excluded_empty_title">Välistatud sisu puudub</string>
+    <string name="lbl_excluded_empty_desc">Siia kuvatakse lood, albumid ja esitajad, mille olete soovitustest välistanud.</string>
+    <string name="lbl_excluded_filter_empty">Selles kategoorias pole välistatud üksusi</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">Järjekorras olevate lugude esitamine ebaõnnestus</string>
 </resources>

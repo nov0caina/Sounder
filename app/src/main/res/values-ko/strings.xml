@@ -594,4 +594,40 @@
     <string name="fmt_support_milestone_downloads">이번 달 Sounder에서 %1$d곡을 다운로드했습니다</string>
     <string name="support_milestone_body">플랫폼이 마음에 드신다면 이 앱을 프라이빗하고 무료로 유지할 수 있도록 개발 후원을 고려해 주세요.</string>
     <string name="btn_back_to_top">맨 위로</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">이 노래 추천 안 함</string>
+    <string name="lbl_exclude_album">이 앨범 추천 안 함</string>
+    <string name="lbl_exclude_artist">이 아티스트 추천 안 함</string>
+    <string name="lbl_allow_in_recommendations">추천에 허용</string>
+    <string name="lbl_remove_from_recent">최근 아티스트에서 제거</string>
+    <string name="lbl_view_album">앨범 보기</string>
+    <string name="lbl_download_album">앨범 다운로드</string>
+    <string name="lbl_undo">실행 취소</string>
+    <string name="msg_song_excluded">노래가 추천에서 제외되었습니다</string>
+    <string name="msg_album_excluded">앨범이 추천에서 제외되었습니다</string>
+    <string name="msg_artist_excluded">아티스트가 추천에서 제외되었습니다</string>
+    <string name="msg_recommendation_restored">추천이 복원되었습니다</string>
+    <string name="msg_recent_artist_removed">최근 아티스트에서 제거되었습니다</string>
+    <string name="msg_recent_artist_restored">최근 아티스트에 복원되었습니다</string>
+    <string name="lbl_album_details_title">앨범 세부정보</string>
+    <string name="lbl_year">연도</string>
+    <string name="lbl_track_count">트랙</string>
+    <string name="lbl_unknown">알 수 없음</string>
+    <string name="msg_loading_album_details">앨범 세부정보를 불러오는 중…</string>
+    <string name="err_album_resolve_failed">앨범 트랙을 불러올 수 없습니다</string>
+    <string name="err_artist_resolve_failed">아티스트 트랙을 불러올 수 없습니다</string>
+    <string name="set_excluded_content">제외된 콘텐츠</string>
+    <string name="set_excluded_content_empty">제외된 콘텐츠 없음</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="other">제외된 항목 %d개</item>
+    </plurals>
+    <string name="lbl_restore_all">모두 복원</string>
+    <string name="lbl_restore_recommendation">복원</string>
+    <string name="msg_confirm_restore_all">제외된 모든 노래, 앨범 및 아티스트가 추천에 다시 표시되도록 허용할까요?</string>
+    <string name="msg_all_recommendations_restored">제외된 모든 콘텐츠가 복원되었습니다</string>
+    <string name="lbl_excluded_empty_title">제외된 콘텐츠 없음</string>
+    <string name="lbl_excluded_empty_desc">추천에서 제외한 노래, 앨범 및 아티스트가 여기에 표시됩니다.</string>
+    <string name="lbl_excluded_filter_empty">이 카테고리에 제외된 항목이 없습니다</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">대기열의 트랙을 재생할 수 없습니다</string>
 </resources>

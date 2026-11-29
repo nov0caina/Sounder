@@ -600,4 +600,40 @@
     <string name="fmt_support_milestone_downloads">本月您已在 Sounder 下载了 %1$d 首歌曲</string>
     <string name="support_milestone_body">如果您喜欢本平台，请考虑支持其开发，以保持此应用私密且免费。</string>
     <string name="btn_back_to_top">返回顶部</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">不再推荐此歌曲</string>
+    <string name="lbl_exclude_album">不再推荐此专辑</string>
+    <string name="lbl_exclude_artist">不再推荐此艺人</string>
+    <string name="lbl_allow_in_recommendations">允许出现在推荐中</string>
+    <string name="lbl_remove_from_recent">从最近艺人的记录中移除</string>
+    <string name="lbl_view_album">查看专辑</string>
+    <string name="lbl_download_album">下载专辑</string>
+    <string name="lbl_undo">撤销</string>
+    <string name="msg_song_excluded">已将歌曲从推荐中排除</string>
+    <string name="msg_album_excluded">已将专辑从推荐中排除</string>
+    <string name="msg_artist_excluded">已将艺人从推荐中排除</string>
+    <string name="msg_recommendation_restored">已恢复推荐</string>
+    <string name="msg_recent_artist_removed">已从最近艺人中移除</string>
+    <string name="msg_recent_artist_restored">已恢复至最近艺人</string>
+    <string name="lbl_album_details_title">专辑详情</string>
+    <string name="lbl_year">年份</string>
+    <string name="lbl_track_count">音轨</string>
+    <string name="lbl_unknown">未知</string>
+    <string name="msg_loading_album_details">正在加载专辑详情…</string>
+    <string name="err_album_resolve_failed">无法加载专辑音轨</string>
+    <string name="err_artist_resolve_failed">无法加载艺人音轨</string>
+    <string name="set_excluded_content">已排除的内容</string>
+    <string name="set_excluded_content_empty">没有已排除的内容</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="other">%d 个已排除项</item>
+    </plurals>
+    <string name="lbl_restore_all">全部恢复</string>
+    <string name="lbl_restore_recommendation">恢复</string>
+    <string name="msg_confirm_restore_all">允许所有已排除的歌曲、专辑和艺人再次出现在推荐中吗？</string>
+    <string name="msg_all_recommendations_restored">已恢复所有排除的内容</string>
+    <string name="lbl_excluded_empty_title">没有已排除的内容</string>
+    <string name="lbl_excluded_empty_desc">您从推荐中排除的歌曲、专辑和艺人将显示在这里。</string>
+    <string name="lbl_excluded_filter_empty">此类别中没有已排除的项目</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">无法播放队列中的曲目</string>
 </resources>

@@ -491,4 +491,41 @@
     <string name="fmt_support_milestone_downloads">Tu ha discargate %1$d cantos iste mense in Sounder</string>
     <string name="support_milestone_body">Si tu apprecia le platteforma, considera supportar su disveloppamento pro mantener iste app private e gratuite.</string>
     <string name="btn_back_to_top">Retornar al culmine</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">Non recommandar iste canto</string>
+    <string name="lbl_exclude_album">Non recommandar iste album</string>
+    <string name="lbl_exclude_artist">Non recommandar iste artista</string>
+    <string name="lbl_allow_in_recommendations">Permitter in recommendationes</string>
+    <string name="lbl_remove_from_recent">Remover del artistas recente</string>
+    <string name="lbl_view_album">Vider album</string>
+    <string name="lbl_download_album">Discargar album</string>
+    <string name="lbl_undo">Disfacer</string>
+    <string name="msg_song_excluded">Canto excludite del recommendationes</string>
+    <string name="msg_album_excluded">Album excludite del recommendationes</string>
+    <string name="msg_artist_excluded">Artista excludite del recommendationes</string>
+    <string name="msg_recommendation_restored">Recommendation restaurate</string>
+    <string name="msg_recent_artist_removed">Removite del artistas recente</string>
+    <string name="msg_recent_artist_restored">Restaurate al artistas recente</string>
+    <string name="lbl_album_details_title">Detalios del album</string>
+    <string name="lbl_year">Anno</string>
+    <string name="lbl_track_count">Pistas</string>
+    <string name="lbl_unknown">Incognite</string>
+    <string name="msg_loading_album_details">Cargante detalios del album…</string>
+    <string name="err_album_resolve_failed">Impossibile cargar le pistas del album</string>
+    <string name="err_artist_resolve_failed">Impossibile cargar le pistas del artista</string>
+    <string name="set_excluded_content">Contento excludite</string>
+    <string name="set_excluded_content_empty">Nulle contento excludite</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d elemento excludite</item>
+        <item quantity="other">%d elementos excludite</item>
+    </plurals>
+    <string name="lbl_restore_all">Restaurar toto</string>
+    <string name="lbl_restore_recommendation">Restaurar</string>
+    <string name="msg_confirm_restore_all">Permitter que tote le cantos, albumes e artistas excludite reapparea in recommendationes?</string>
+    <string name="msg_all_recommendations_restored">Tote le contento excludite restaurate</string>
+    <string name="lbl_excluded_empty_title">Nulle contento excludite</string>
+    <string name="lbl_excluded_empty_desc">Cantos, albumes e artistas que tu exclude del recommendationes apparera ci.</string>
+    <string name="lbl_excluded_filter_empty">Nulle elemento excludite in iste categoria</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">Non esseva possibile reproducer le tracias in le cauda</string>
 </resources>

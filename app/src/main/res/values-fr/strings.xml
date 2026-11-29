@@ -608,4 +608,42 @@ ATTENTION : Faites attention en contrôlant ce service, si vous le fermez puis e
     <string name="fmt_support_milestone_downloads">Vous avez téléchargé %1$d titres ce mois-ci sur Sounder</string>
     <string name="support_milestone_body">Si vous appréciez la plateforme, pensez à soutenir son développement pour garder cette application privée et gratuite.</string>
     <string name="btn_back_to_top">Haut de page</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">Ne pas recommander ce titre</string>
+    <string name="lbl_exclude_album">Ne pas recommander cet album</string>
+    <string name="lbl_exclude_artist">Ne pas recommander cet artiste</string>
+    <string name="lbl_allow_in_recommendations">Autoriser dans les recommandations</string>
+    <string name="lbl_remove_from_recent">Retirer des artistes récents</string>
+    <string name="lbl_view_album">Voir l\'album</string>
+    <string name="lbl_download_album">Télécharger l\'album</string>
+    <string name="lbl_undo">Annuler</string>
+    <string name="msg_song_excluded">Titre exclu des recommandations</string>
+    <string name="msg_album_excluded">Album exclu des recommandations</string>
+    <string name="msg_artist_excluded">Artiste exclu des recommandations</string>
+    <string name="msg_recommendation_restored">Recommandation restaurée</string>
+    <string name="msg_recent_artist_removed">Retiré des artistes récents</string>
+    <string name="msg_recent_artist_restored">Restauré dans les artistes récents</string>
+    <string name="lbl_album_details_title">Détails de l\'album</string>
+    <string name="lbl_year">Année</string>
+    <string name="lbl_track_count">Pistes</string>
+    <string name="lbl_unknown">Inconnu</string>
+    <string name="msg_loading_album_details">Chargement des détails de l\'album…</string>
+    <string name="err_album_resolve_failed">Impossible de charger les pistes de l\'album</string>
+    <string name="err_artist_resolve_failed">Impossible de charger les pistes de l\'artiste</string>
+    <string name="set_excluded_content">Contenu exclu</string>
+    <string name="set_excluded_content_empty">Aucun contenu exclu</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d élément exclu</item>
+        <item quantity="many">%d éléments exclus</item>
+        <item quantity="other">%d éléments exclus</item>
+    </plurals>
+    <string name="lbl_restore_all">Tout restaurer</string>
+    <string name="lbl_restore_recommendation">Restaurer</string>
+    <string name="msg_confirm_restore_all">Autoriser tous les titres, albums et artistes exclus à réapparaître dans les recommandations ?</string>
+    <string name="msg_all_recommendations_restored">Tout le contenu exclu a été restauré</string>
+    <string name="lbl_excluded_empty_title">Aucun contenu exclu</string>
+    <string name="lbl_excluded_empty_desc">Les titres, albums et artistes que vous excluez des recommandations apparaîtront ici.</string>
+    <string name="lbl_excluded_filter_empty">Aucun élément exclu dans cette catégorie</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">Impossible de lire les titres de la file d\'attente</string>
 </resources>

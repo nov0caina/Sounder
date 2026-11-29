@@ -604,4 +604,41 @@ XƏBƏRDARLIQ: Bu xidmətdən istifadə edərkən diqqətli olun, onu bağlasan�
     <string name="fmt_support_milestone_downloads">Bu ay Sounder-də %1$d mahnı yükləmisiniz</string>
     <string name="support_milestone_body">Platformanı bəyənirsinizsə, bu tətbiqi məxfi və pulsuz saxlamaq üçün inkişafını dəstəkləyin.</string>
     <string name="btn_back_to_top">Yuxarı qayıt</string>
+    <!-- Recommendation Exclusions & Online Context Menus -->
+    <string name="lbl_exclude_song">Bu mahnını tövsiyə etmə</string>
+    <string name="lbl_exclude_album">Bu albomu tövsiyə etmə</string>
+    <string name="lbl_exclude_artist">Bu sənətçini tövsiyə etmə</string>
+    <string name="lbl_allow_in_recommendations">Tövsiyələrdə icazə ver</string>
+    <string name="lbl_remove_from_recent">Son sənətçilərdən sil</string>
+    <string name="lbl_view_album">Alboma bax</string>
+    <string name="lbl_download_album">Albomu endir</string>
+    <string name="lbl_undo">Geri qaytar</string>
+    <string name="msg_song_excluded">Mahnı tövsiyələrdən çıxarıldı</string>
+    <string name="msg_album_excluded">Albom tövsiyələrdən çıxarıldı</string>
+    <string name="msg_artist_excluded">Sənətçi tövsiyələrdən çıxarıldı</string>
+    <string name="msg_recommendation_restored">Tövsiyə bərpa edildi</string>
+    <string name="msg_recent_artist_removed">Son sənətçilərdən silindi</string>
+    <string name="msg_recent_artist_restored">Son sənətçilərə bərpa edildi</string>
+    <string name="lbl_album_details_title">Albom təfərrüatları</string>
+    <string name="lbl_year">İl</string>
+    <string name="lbl_track_count">Treklər</string>
+    <string name="lbl_unknown">Naməlum</string>
+    <string name="msg_loading_album_details">Albom təfərrüatları yüklənir…</string>
+    <string name="err_album_resolve_failed">Albom trekləri yüklənə bilmədi</string>
+    <string name="err_artist_resolve_failed">Sənətçi trekləri yüklənə bilmədi</string>
+    <string name="set_excluded_content">Çıxarılan məzmun</string>
+    <string name="set_excluded_content_empty">Çıxarılan məzmun yoxdur</string>
+    <plurals name="fmt_excluded_count">
+        <item quantity="one">%d çıxarılan element</item>
+        <item quantity="other">%d çıxarılan element</item>
+    </plurals>
+    <string name="lbl_restore_all">Hamısını bərpa et</string>
+    <string name="lbl_restore_recommendation">Bərpa et</string>
+    <string name="msg_confirm_restore_all">Çıxarılan bütün mahnıların, albomların və sənətçilərin yenidən tövsiyələrdə görünməsinə icazə verilsin?</string>
+    <string name="msg_all_recommendations_restored">Bütün çıxarılan məzmun bərpa edildi</string>
+    <string name="lbl_excluded_empty_title">Çıxarılan məzmun yoxdur</string>
+    <string name="lbl_excluded_empty_desc">Tövsiyələrdən çıxardığınız mahnılar, albomlar və sənətçilər burada görünəcək.</string>
+    <string name="lbl_excluded_filter_empty">Bu kateqoriyada çıxarılan element yoxdur</string>
+    <string name="fmt_chip_with_count">%1$s (%2$d)</string>
+    <string name="err_playback_unplayable_queue">Növbədəki trekləri oxutmaq mümkün olmadı</string>
 </resources>
