@@ -49,7 +49,9 @@ import org.nov0caina.sounder.music.resolve
 import org.nov0caina.sounder.music.resolveName
 import org.nov0caina.sounder.music.resolveNames
 import org.nov0caina.sounder.online.download.DownloadManager
+import org.nov0caina.sounder.online.exclusion.RecommendationExclusionManager
 import org.nov0caina.sounder.online.model.OnlineSong
+import org.nov0caina.sounder.online.ui.UndoSnackbarHelper
 import org.nov0caina.sounder.playback.PlaybackViewModel
 import org.nov0caina.sounder.playback.formatDurationMs
 import org.nov0caina.sounder.ui.BottomNavTabPolicy
@@ -82,6 +84,7 @@ class SongMenuDialogFragment : MenuDialogFragment<Menu.ForSong>() {
     private val args: SongMenuDialogFragmentArgs by navArgs()
 
     @Inject lateinit var downloadManager: DownloadManager
+    @Inject lateinit var exclusionManager: RecommendationExclusionManager
 
     override val parcel
         get() = args.parcel
@@ -115,6 +118,21 @@ class SongMenuDialogFragment : MenuDialogFragment<Menu.ForSong>() {
 
         val removePlaylistItem = builder.findItem(R.id.action_remove_from_playlist)
         removePlaylistItem?.isVisible = (detailModel.currentPlaylist.value != null)
+
+        val excludeItem = builder.findItem(R.id.action_exclude_recommendation)
+        if (menu.song is OnlineSong) {
+            excludeItem?.isVisible = true
+            val isExcluded =
+                exclusionManager.filter.value.findDirectSongExclusion(menu.song.onlineTrack) != null
+            excludeItem?.setTitle(
+                if (isExcluded) R.string.lbl_allow_in_recommendations else R.string.lbl_exclude_song
+            )
+            excludeItem?.setIcon(
+                if (isExcluded) R.drawable.ic_restore_24 else R.drawable.ic_block_24
+            )
+        } else {
+            excludeItem?.isVisible = false
+        }
     }
 
     override fun updateMenu(binding: DialogMenuBinding, menu: Menu.ForSong) {
@@ -172,10 +190,8 @@ class SongMenuDialogFragment : MenuDialogFragment<Menu.ForSong>() {
                     MaterialAlertDialogBuilder(act)
                         .setMessage(R.string.msg_confirm_delete_song)
                         .setPositiveButton(R.string.btn_delete) { _, _ ->
-                            val currentUid = playback.song.value?.uid
-                            if (currentUid == menu.song.uid || (targetSong != null && currentUid == targetSong.uid)) {
-                                playback.endSession()
-                            }
+                            val deletedUids = setOfNotNull(menu.song.uid, targetSong?.uid)
+                            playback.removeSongsFromQueue(deletedUids)
                             CoroutineScope(Dispatchers.IO).launch {
                                 var success = false
                                 if (targetSong != null) {
@@ -199,10 +215,13 @@ class SongMenuDialogFragment : MenuDialogFragment<Menu.ForSong>() {
                                 }
                                 if (trackIdToClean != null) {
                                     downloadManager.removeDownload(trackIdToClean)
+                                } else if (success && targetSong != null) {
+                                    downloadManager.removeDownloadsForSongs(listOf(targetSong))
                                 }
                                 withContext(Dispatchers.Main) {
                                     if (success) {
-                                        music.rescan()
+                                        music.pruneDeletedSongs(deletedUids)
+                                        music.refreshDebounced()
                                         appContext.showToast(R.string.lbl_delete_download)
                                     } else {
                                         appContext.showToast(R.string.err_delete_failed)
@@ -216,38 +235,48 @@ class SongMenuDialogFragment : MenuDialogFragment<Menu.ForSong>() {
                     val mainAct = act as? MainActivity
                     val targetUri = targetSong?.uri
                     if (mainAct != null && targetUri != null) {
-                        val preResolvedTitle = targetSong.name.resolve(appContext)
-                        val preResolvedFiles = MediaDeletionUtil.getCandidateSongFiles(appContext, targetSong)
-                            .filter { it.parentFile?.exists() == true }
-                        try {
-                            val pi = MediaStore.createDeleteRequest(act.contentResolver, listOf(targetUri))
-                            mainAct.requestMediaDeletion(pi.intentSender) { granted ->
-                                if (granted) {
-                                    val currentUid = playback.song.value?.uid
-                                    if (currentUid == menu.song.uid || currentUid == targetSong.uid) {
-                                        playback.endSession()
-                                    }
-                                    CoroutineScope(Dispatchers.IO).launch {
-                                        if (preResolvedFiles.isNotEmpty()) {
-                                            MediaDeletionUtil.cleanPostMediaStoreDeletion(
-                                                appContext,
-                                                preResolvedFiles.map { it to preResolvedTitle }
-                                            )
-                                        }
-                                        MediaDeletionUtil.cleanPostMediaStoreSongDeletion(appContext, targetSong)
-                                        if (trackIdToClean != null) {
-                                            downloadManager.removeDownload(trackIdToClean)
-                                        }
-                                        withContext(Dispatchers.Main) {
-                                            music.rescan()
-                                            appContext.showToast(R.string.lbl_delete_download)
+                        CoroutineScope(Dispatchers.IO).launch {
+                            val preResolvedTitle = targetSong.name.resolve(appContext)
+                            val preResolvedFiles = MediaDeletionUtil.getCandidateSongFiles(appContext, targetSong)
+                                .filter { it.parentFile?.exists() == true }
+                            val intentSender = try {
+                                MediaStore.createDeleteRequest(appContext.contentResolver, listOf(targetUri)).intentSender
+                            } catch (t: Throwable) {
+                                L.e(t, "Failed to launch MediaStore.createDeleteRequest for song")
+                                null
+                            }
+                            withContext(Dispatchers.Main) {
+                                if (intentSender == null) {
+                                    appContext.showToast(R.string.err_delete_failed)
+                                    return@withContext
+                                }
+                                if (act.isFinishing || act.isDestroyed) return@withContext
+                                mainAct.requestMediaDeletion(intentSender) { granted ->
+                                    if (granted) {
+                                        val deletedUids = setOfNotNull(menu.song.uid, targetSong.uid)
+                                        playback.removeSongsFromQueue(deletedUids)
+                                        music.pruneDeletedSongs(deletedUids)
+                                        CoroutineScope(Dispatchers.IO).launch {
+                                            if (preResolvedFiles.isNotEmpty()) {
+                                                MediaDeletionUtil.cleanPostMediaStoreDeletion(
+                                                    appContext,
+                                                    preResolvedFiles.map { it to preResolvedTitle }
+                                                )
+                                            }
+                                            MediaDeletionUtil.cleanPostMediaStoreSongDeletion(appContext, targetSong)
+                                            if (trackIdToClean != null) {
+                                                downloadManager.removeDownload(trackIdToClean)
+                                            } else {
+                                                downloadManager.removeDownloadsForSongs(listOf(targetSong))
+                                            }
+                                            withContext(Dispatchers.Main) {
+                                                music.refreshDebounced()
+                                                appContext.showToast(R.string.lbl_delete_download)
+                                            }
                                         }
                                     }
                                 }
                             }
-                        } catch (t: Throwable) {
-                            L.e(t, "Failed to launch MediaStore.createDeleteRequest for song")
-                            appContext.showToast(R.string.err_delete_failed)
                         }
                     } else {
                         CoroutineScope(Dispatchers.IO).launch {
@@ -274,7 +303,8 @@ class SongMenuDialogFragment : MenuDialogFragment<Menu.ForSong>() {
                             }
                             withContext(Dispatchers.Main) {
                                 if (success) {
-                                    music.rescan()
+                                    music.pruneDeletedSongs(setOfNotNull(menu.song.uid, targetSong?.uid))
+                                    music.refreshDebounced()
                                     appContext.showToast(R.string.lbl_delete_download)
                                 } else {
                                     appContext.showToast(R.string.err_delete_failed)
@@ -353,6 +383,20 @@ class SongMenuDialogFragment : MenuDialogFragment<Menu.ForSong>() {
             }
             R.id.action_share -> requireContext().share(menu.song)
             R.id.action_detail -> detailModel.showSong(menu.song)
+            R.id.action_exclude_recommendation -> {
+                val track = (menu.song as? OnlineSong)?.onlineTrack ?: return
+                val act = activity ?: return
+                exclusionManager.toggleTrackExclusionAsync(track) { isNowExcluded, entity ->
+                    val msgRes = if (isNowExcluded) {
+                        R.string.msg_song_excluded
+                    } else {
+                        R.string.msg_recommendation_restored
+                    }
+                    UndoSnackbarHelper.show(act, msgRes) {
+                        exclusionManager.revertToggleAsync(isNowExcluded, entity)
+                    }
+                }
+            }
             else -> error("Unexpected menu item selected $item")
         }
     }
@@ -371,6 +415,8 @@ class AlbumMenuDialogFragment : MenuDialogFragment<Menu.ForAlbum>() {
     private val musicModel: MusicViewModel by activityViewModels()
     private val playbackModel: PlaybackViewModel by activityViewModels()
     private val args: AlbumMenuDialogFragmentArgs by navArgs()
+
+    @Inject lateinit var downloadManager: DownloadManager
 
     override val parcel
         get() = args.parcel
@@ -452,22 +498,27 @@ class AlbumMenuDialogFragment : MenuDialogFragment<Menu.ForAlbum>() {
                 val appContext = act.applicationContext
                 val playback = ViewModelProvider(act)[PlaybackViewModel::class.java]
                 val music = ViewModelProvider(act)[MusicViewModel::class.java]
+                val detail = ViewModelProvider(act)[DetailViewModel::class.java]
+                val dlManager = downloadManager
                 val localSongs = menu.album.songs.filter { it !is OnlineSong }
                 if (localSongs.isEmpty()) return
+                val deletedUids = localSongs.mapTo(mutableSetOf()) { it.uid }
 
                 if (StoragePermissionHelper.hasAllFilesAccess(act)) {
                     MaterialAlertDialogBuilder(act)
                         .setMessage(R.string.msg_confirm_delete_album)
                         .setPositiveButton(R.string.btn_delete) { _, _ ->
-                            val currentSong = playback.song.value
-                            if (currentSong != null && menu.album.songs.any { it.uid == currentSong.uid }) {
-                                playback.endSession()
-                            }
+                            playback.removeSongsFromQueue(deletedUids)
                             CoroutineScope(Dispatchers.IO).launch {
                                 val count = MediaDeletionUtil.deleteAlbumFiles(appContext, menu.album)
+                                if (count > 0) {
+                                    dlManager.removeDownloadsForSongs(localSongs)
+                                }
                                 withContext(Dispatchers.Main) {
                                     if (count > 0) {
-                                        music.rescan()
+                                        detail.onAlbumDeleted(menu.album.uid)
+                                        music.pruneDeletedSongs(deletedUids)
+                                        music.refreshDebounced()
                                         appContext.showToast(R.string.lbl_delete_download_album)
                                     } else {
                                         appContext.showToast(R.string.err_delete_failed)
@@ -480,36 +531,46 @@ class AlbumMenuDialogFragment : MenuDialogFragment<Menu.ForAlbum>() {
                 } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     val mainAct = act as? MainActivity
                     if (mainAct != null) {
-                        val preResolvedItems = localSongs.flatMap { song ->
-                            val title = song.name.resolve(appContext)
-                            MediaDeletionUtil.getCandidateSongFiles(appContext, song)
-                                .filter { it.parentFile?.exists() == true }
-                                .map { it to title }
-                        }
-                        try {
-                            val uris = localSongs.map { it.uri }
-                            val pi = MediaStore.createDeleteRequest(act.contentResolver, uris)
-                            mainAct.requestMediaDeletion(pi.intentSender) { granted ->
-                                if (granted) {
-                                    val currentSong = playback.song.value
-                                    if (currentSong != null && menu.album.songs.any { it.uid == currentSong.uid }) {
-                                        playback.endSession()
-                                    }
-                                    CoroutineScope(Dispatchers.IO).launch {
-                                        if (preResolvedItems.isNotEmpty()) {
-                                            MediaDeletionUtil.cleanPostMediaStoreDeletion(appContext, preResolvedItems)
-                                        }
-                                        MediaDeletionUtil.cleanPostMediaStoreAlbumDeletion(appContext, menu.album)
-                                        withContext(Dispatchers.Main) {
-                                            music.rescan()
-                                            appContext.showToast(R.string.lbl_delete_download_album)
+                        CoroutineScope(Dispatchers.IO).launch {
+                            val preResolvedItems = localSongs.flatMap { song ->
+                                val title = song.name.resolve(appContext)
+                                MediaDeletionUtil.getCandidateSongFiles(appContext, song)
+                                    .filter { it.parentFile?.exists() == true }
+                                    .map { it to title }
+                            }
+                            val intentSender = try {
+                                val uris = localSongs.map { it.uri }
+                                MediaStore.createDeleteRequest(appContext.contentResolver, uris).intentSender
+                            } catch (t: Throwable) {
+                                L.e(t, "Failed to launch MediaStore.createDeleteRequest for album")
+                                null
+                            }
+                            withContext(Dispatchers.Main) {
+                                if (intentSender == null) {
+                                    appContext.showToast(R.string.err_delete_failed)
+                                    return@withContext
+                                }
+                                if (act.isFinishing || act.isDestroyed) return@withContext
+                                mainAct.requestMediaDeletion(intentSender) { granted ->
+                                    if (granted) {
+                                        playback.removeSongsFromQueue(deletedUids)
+                                        detail.onAlbumDeleted(menu.album.uid)
+                                        music.pruneDeletedSongs(deletedUids)
+                                        CoroutineScope(Dispatchers.IO).launch {
+                                            if (preResolvedItems.isNotEmpty()) {
+                                                MediaDeletionUtil.cleanPostMediaStoreDeletion(appContext, preResolvedItems)
+                                            } else {
+                                                MediaDeletionUtil.cleanPostMediaStoreAlbumDeletion(appContext, menu.album)
+                                            }
+                                            dlManager.removeDownloadsForSongs(localSongs)
+                                            withContext(Dispatchers.Main) {
+                                                music.refreshDebounced()
+                                                appContext.showToast(R.string.lbl_delete_download_album)
+                                            }
                                         }
                                     }
                                 }
                             }
-                        } catch (t: Throwable) {
-                            L.e(t, "Failed to launch MediaStore.createDeleteRequest for album")
-                            appContext.showToast(R.string.err_delete_failed)
                         }
                     } else {
                         appContext.showToast(R.string.err_delete_failed)

@@ -177,12 +177,28 @@ interface MusicRepository {
     fun getOnlineTracksForPlaylist(playlistName: String): List<OnlineSong>
 
     /**
+     * Optimistically remove deleted [Song]s from the in-memory [library] and immediately notify
+     * active listeners on the main thread before background re-indexing finishes.
+     *
+     * @param songUids The [Music.UID]s of the deleted [Song]s.
+     */
+    fun pruneDeletedSongs(songUids: Set<Music.UID>)
+
+    /**
      * Request that a music loading operation is started by the current [IndexingWorker]. Does
      * nothing if one is not available.
      *
      * @param withCache Whether to load with the music cache or not.
      */
     fun requestIndex(withCache: Boolean)
+
+    /**
+     * Request a coalesced/debounced music loading operation so rapid filesystem mutations
+     * (e.g., batch deletion or album downloads) settle into a single re-index pass.
+     *
+     * @param withCache Whether to load with the music cache or not.
+     */
+    fun requestDebouncedIndex(withCache: Boolean = true) = requestIndex(withCache)
 
     /**
      * Load the music library. Any prior loads will be canceled.
@@ -226,6 +242,13 @@ interface MusicRepository {
          * @param withCache Whether to use the music cache when loading.
          */
         fun requestIndex(withCache: Boolean)
+
+        /**
+         * Request a debounced music loading operation, coalescing rapid filesystem updates.
+         *
+         * @param withCache Whether to use the music cache when loading.
+         */
+        fun requestDebouncedIndex(withCache: Boolean = true) = requestIndex(withCache)
     }
 }
 
@@ -306,6 +329,7 @@ constructor(
     @Volatile override var library: MutableLibrary? = null
     @Volatile private var previousCompletedState: IndexingState.Completed? = null
     @Volatile private var currentIndexingState: IndexingState? = null
+    @Volatile private var lastProgressEmitNs: Long = 0L
     override val indexingState: IndexingState?
         get() = currentIndexingState ?: previousCompletedState
 
@@ -496,9 +520,27 @@ constructor(
     }
 
     @Synchronized
+    override fun pruneDeletedSongs(songUids: Set<Music.UID>) {
+        if (songUids.isEmpty()) return
+        val current = library ?: return
+        val deviceChanged = current.songs.any { it.uid in songUids }
+        val userChanged = current.playlists.any { playlist -> playlist.songs.any { it.uid in songUids } }
+        if (!deviceChanged && !userChanged) return
+        L.d("Optimistically pruning ${songUids.size} deleted song(s) from library")
+        library = PrunedMutableLibrary.prune(current, songUids)
+        dispatchLibraryChange(device = deviceChanged, user = userChanged)
+    }
+
+    @Synchronized
     override fun requestIndex(withCache: Boolean) {
         L.d("Requesting index operation [cache=$withCache]")
         indexingWorker?.requestIndex(withCache)
+    }
+
+    @Synchronized
+    override fun requestDebouncedIndex(withCache: Boolean) {
+        L.d("Requesting debounced index operation [cache=$withCache]")
+        indexingWorker?.requestDebouncedIndex(withCache)
     }
 
     override suspend fun index(worker: IndexingWorker, withCache: Boolean) {
@@ -542,6 +584,7 @@ constructor(
         val interpretation = Interpretation(nameFactory, separators)
         val config = Config(fs, storage, interpretation)
         L.d("Running index...")
+        lastProgressEmitNs = 0L
         val start = System.currentTimeMillis()
         val result = Musikr.new(context, config).run(::emitIndexingProgress)
         L.d("Index finished in ${System.currentTimeMillis() - start}ms")
@@ -612,6 +655,16 @@ constructor(
 
     private suspend fun emitIndexingProgress(progress: IndexingProgress) {
         yield()
+        if (progress is IndexingProgress.Songs) {
+            val isBoundary =
+                (progress.loaded == 0 && progress.explored == 0) ||
+                    (progress.explored > 0 && progress.loaded == progress.explored)
+            val nowNs = System.nanoTime()
+            if (!isBoundary && nowNs - lastProgressEmitNs < PROGRESS_EMIT_INTERVAL_NS) {
+                return
+            }
+            lastProgressEmitNs = nowNs
+        }
         synchronized(this) {
             currentIndexingState = IndexingState.Indexing(progress)
             for (listener in indexingListeners) {
@@ -632,6 +685,7 @@ constructor(
             // This is an old compat shim back when device library and user library were different
             // thinks. For the sake of avoiding drastic changes, it sticks around.
             // TODO: Remove this once you start work on kindred.
+            val wasPruned = this.library is PrunedMutableLibrary
             deviceLibraryChanged =
                 this.library?.songs != newLibrary.songs ||
                     this.library?.albums != newLibrary.albums ||
@@ -639,6 +693,9 @@ constructor(
                     this.library?.genres != newLibrary.genres
             userLibraryChanged = this.library?.playlists != newLibrary.playlists
             if (!deviceLibraryChanged && !userLibraryChanged) {
+                if (wasPruned) {
+                    this.library = newLibrary
+                }
                 L.d("Library has not changed, skipping update")
                 return
             }
@@ -655,6 +712,7 @@ constructor(
 
     private suspend fun emitIndexingCompletion(error: Exception?) {
         yield()
+        lastProgressEmitNs = 0L
         synchronized(this) {
             previousCompletedState = IndexingState.Completed(error)
             currentIndexingState = null
@@ -672,5 +730,9 @@ constructor(
         for (listener in updateListeners) {
             listener.onMusicChanges(changes)
         }
+    }
+
+    private companion object {
+        const val PROGRESS_EMIT_INTERVAL_NS = 150_000_000L
     }
 }

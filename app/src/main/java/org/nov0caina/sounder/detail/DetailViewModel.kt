@@ -342,6 +342,18 @@ constructor(
     }
 
     /**
+     * Immediately clear the currently displayed album detail state when that album is deleted,
+     * allowing [AlbumDetailFragment] to navigate back without waiting for re-indexing.
+     */
+    fun onAlbumDeleted(albumUid: Music.UID) {
+        if (currentAlbum.value?.uid == albumUid) {
+            L.d("Current album $albumUid deleted, clearing detail state")
+            currentAlbum.value = null
+            albumSongList.value = emptyList()
+        }
+    }
+
+    /**
      * Apply a new [Sort] to [albumSongList].
      *
      * @param sort The [Sort] to apply.
@@ -556,6 +568,7 @@ constructor(
     ) {
         if (detail == null) {
             parent.value = null
+            list.value = emptyList()
             return
         }
         val newList = mutableListOf<Item>()

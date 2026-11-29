@@ -310,10 +310,28 @@ constructor(
         _indexingState.value = musicRepository.indexingState
     }
 
+    /**
+     * Optimistically remove deleted [Song]s from the in-memory library immediately so UI lists
+     * reflect deletions before background indexing completes.
+     */
+    fun pruneDeletedSongs(songUids: Set<Music.UID>) {
+        if (songUids.isEmpty()) return
+        musicRepository.pruneDeletedSongs(songUids)
+    }
+
     /** Requests that the music library should be re-loaded while leveraging the cache. */
     fun refresh() {
         L.d("Refreshing library")
         musicRepository.requestIndex(true)
+    }
+
+    /**
+     * Requests a debounced library refresh while leveraging the cache so rapid batch edits
+     * settle before re-indexing begins.
+     */
+    fun refreshDebounced() {
+        L.d("Requesting debounced library refresh")
+        musicRepository.requestDebouncedIndex(true)
     }
 
     /** Requests that the music library be re-loaded without the cache. */

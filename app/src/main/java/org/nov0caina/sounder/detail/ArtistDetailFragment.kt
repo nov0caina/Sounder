@@ -142,7 +142,13 @@ class ArtistDetailFragment : DetailFragment<Artist, Music>() {
     private fun updateArtist(artist: Artist?) {
         if (artist == null) {
             L.d("No artist to show, navigating away")
-            findNavController().navigateUp()
+            if (isAdded && !isDetached) {
+                try {
+                    findNavController().navigateUp()
+                } catch (e: Exception) {
+                    L.w("Failed to navigate up: $e")
+                }
+            }
             return
         }
         val binding = requireBinding()
