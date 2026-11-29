@@ -25,14 +25,16 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.nov0caina.sounder.BuildConfig
 import org.nov0caina.sounder.ForegroundListener
 import org.nov0caina.sounder.ForegroundServiceNotification
-import org.nov0caina.sounder.music.SounderCompositeFS
 import org.nov0caina.sounder.music.IndexingState
 import org.nov0caina.sounder.music.MusicRepository
 import org.nov0caina.sounder.music.MusicSettings
+import org.nov0caina.sounder.music.PrunedMutableLibrary
+import org.nov0caina.sounder.music.SounderCompositeFS
 import org.nov0caina.sounder.online.model.OnlineSong
 import org.nov0caina.sounder.playback.state.PlaybackStateManager
 import org.nov0caina.sounder.util.getSystemServiceCompat
@@ -74,6 +76,7 @@ private constructor(
     private val indexJob = Job()
     private val indexScope = CoroutineScope(indexJob + Dispatchers.IO)
     private var currentIndexJob: Job? = null
+    private var pendingDebouncedIndexJob: Job? = null
     private val indexingNotification = IndexingNotification(workerContext)
     private val observingNotification = ObservingNotification(workerContext)
     private val wakeLock =
@@ -130,12 +133,22 @@ private constructor(
     }
 
     override fun requestIndex(withCache: Boolean) {
+        pendingDebouncedIndexJob?.cancel()
+        pendingDebouncedIndexJob = null
         L.d("Starting new indexing job (previous=${currentIndexJob?.hashCode()})")
         // Cancel the previous music loading job.
         currentIndexJob?.cancel()
         // Start a new music loading job on a co-routine.
         currentIndexJob = indexScope.launch {
             musicRepository.index(this@IndexingHolder, withCache)
+        }
+    }
+
+    override fun requestDebouncedIndex(withCache: Boolean) {
+        pendingDebouncedIndexJob?.cancel()
+        pendingDebouncedIndexJob = indexScope.launch {
+            delay(FS_UPDATE_DEBOUNCE_MS)
+            requestIndex(withCache)
         }
     }
 
@@ -152,8 +165,10 @@ private constructor(
     override fun onMusicChanges(changes: MusicRepository.Changes) {
         val library = musicRepository.library ?: return
         L.d("Music changed, updating shared objects")
-        // Wipe possibly-invalidated outdated covers
-        imageLoader.memoryCache?.clear()
+        // Preserve bitmap cache across optimistic deletion prunes and playlist-only edits.
+        if (changes.deviceLibrary && library !is PrunedMutableLibrary) {
+            imageLoader.memoryCache?.clear()
+        }
         // Clear invalid models from PlaybackStateManager. This is not connected
         // to a listener as it is bad practice for a shared object to attach to
         // the listener system of another.
@@ -186,10 +201,12 @@ private constructor(
     private fun startTracking() {
         stopTracking()
         val fs = SounderCompositeFS.from(workerContext, musicSettings)
-        trackingJob = indexScope.launch { fs.track().collect { requestIndex(true) } }
+        trackingJob = indexScope.launch { fs.track().collect { requestDebouncedIndex(true) } }
     }
 
     private fun stopTracking() {
+        pendingDebouncedIndexJob?.cancel()
+        pendingDebouncedIndexJob = null
         trackingJob?.cancel()
         trackingJob = null
     }
@@ -240,5 +257,6 @@ private constructor(
 
     companion object {
         const val WAKELOCK_TIMEOUT_MS = 60 * 1000L
+        private const val FS_UPDATE_DEBOUNCE_MS = 1200L
     }
 }

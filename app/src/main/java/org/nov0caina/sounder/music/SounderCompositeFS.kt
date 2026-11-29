@@ -43,6 +43,7 @@ import org.oxycblt.musikr.util.tryAsyncWith
 class SounderCompositeFS(
     private val primarySources: List<FS>,
     private val sounderFs: FS,
+    private val trackSounderFs: Boolean = true,
 ) : FS {
     override suspend fun explore(files: Channel<File>): Deferred<Result<Unit>> = coroutineScope {
         tryAsyncWith(files, Dispatchers.IO) { channel ->
@@ -70,8 +71,10 @@ class SounderCompositeFS(
         }
     }
 
-    override fun track(): Flow<FSUpdate> =
-        (primarySources + sounderFs).map { it.track() }.merge()
+    override fun track(): Flow<FSUpdate> {
+        val trackedSources = if (trackSounderFs) primarySources + sounderFs else primarySources
+        return trackedSources.map { it.track() }.merge()
+    }
 
     private fun normalizedPathKey(file: File): String? {
         val volume = file.path.volume
@@ -87,11 +90,11 @@ class SounderCompositeFS(
         fun from(context: Context, musicSettings: MusicSettings): FS {
             val mediaStoreQuery = musicSettings.mediaStoreQuery
             val safQuery = musicSettings.safQuery
+            val hasMediaStorePrimary =
+                mediaStoreQuery.mode == MediaStore.FilterMode.EXCLUDE ||
+                    mediaStoreQuery.filtered.isNotEmpty()
             val primarySources = buildList {
-                if (
-                    mediaStoreQuery.mode == MediaStore.FilterMode.EXCLUDE ||
-                        mediaStoreQuery.filtered.isNotEmpty()
-                ) {
+                if (hasMediaStorePrimary) {
                     add(MediaStore.from(context, mediaStoreQuery))
                 }
                 if (safQuery.source.isNotEmpty()) {
@@ -109,7 +112,11 @@ class SounderCompositeFS(
                         excludeShortAudio = false,
                     ),
                 )
-            return SounderCompositeFS(primarySources, sounderFs)
+            return SounderCompositeFS(
+                primarySources = primarySources,
+                sounderFs = sounderFs,
+                trackSounderFs = !hasMediaStorePrimary,
+            )
         }
     }
 }

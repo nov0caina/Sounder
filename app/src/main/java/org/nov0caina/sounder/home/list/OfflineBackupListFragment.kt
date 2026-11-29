@@ -18,6 +18,7 @@ import org.nov0caina.sounder.databinding.FragmentOfflineBackupListBinding
 import org.nov0caina.sounder.home.HomeFragment
 import org.nov0caina.sounder.list.ListViewModel
 import org.nov0caina.sounder.list.recycler.SwipeToQueueHelper
+import org.nov0caina.sounder.music.IndexingState
 import org.nov0caina.sounder.music.MusicViewModel
 import org.nov0caina.sounder.online.download.DownloadStatus
 import org.nov0caina.sounder.online.model.OnlineSong
@@ -159,7 +160,8 @@ class OfflineBackupListFragment :
             }
         }
 
-        collect(musicModel.indexingState) {
+        collect(musicModel.indexingState) { state ->
+            if (state !is IndexingState.Completed && state != null) return@collect
             trackAdapter?.refreshTrackStates()
         }
 

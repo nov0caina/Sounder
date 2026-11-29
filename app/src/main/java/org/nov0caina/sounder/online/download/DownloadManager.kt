@@ -614,6 +614,88 @@ class DownloadManager @Inject constructor(
         return deleted
     }
 
+    /**
+     * Removes persisted and in-memory download records, WorkManager jobs, and matcher entries
+     * associated with any of the given deleted [songs].
+     */
+    fun removeDownloadsForSongs(songs: Collection<Song>) {
+        if (songs.isEmpty()) return
+        val trackIdsToRemove = mutableSetOf<String>()
+        val candidatePaths = mutableSetOf<String>()
+        val normalizedSongKeys = mutableListOf<Pair<String, String>>()
+
+        for (song in songs) {
+            if (song is OnlineSong) {
+                trackIdsToRemove.add(song.onlineTrack.id)
+            }
+            candidatePaths.addAll(MediaDeletionUtil.getCandidateFilePaths(context, song))
+            val title = try {
+                song.name.resolve(context)
+            } catch (_: Exception) {
+                null
+            }
+            val artist = try {
+                song.artists.resolveNames(context)
+            } catch (_: Exception) {
+                null
+            }
+            if (!title.isNullOrBlank()) {
+                normalizedSongKeys.add(
+                    SongMatcher.normalizeTitle(title) to SongMatcher.normalizeArtist(artist.orEmpty())
+                )
+            }
+        }
+
+        for ((id, item) in itemsMap.entries.toList()) {
+            val pathMatches = item.localFilePath != null && item.localFilePath in candidatePaths
+            val metaMatches = normalizedSongKeys.any { (normTitle, normArtist) ->
+                SongMatcher.matches(item.title, item.artist, normTitle, normArtist)
+            }
+            if (id in trackIdsToRemove || pathMatches || metaMatches) {
+                trackIdsToRemove.add(id)
+            }
+        }
+
+        if (candidatePaths.isNotEmpty()) {
+            for ((key, value) in prefs.all) {
+                if (!key.startsWith(PENDING_TRACK_PREFIX) && value is String && value in candidatePaths) {
+                    trackIdsToRemove.add(key)
+                }
+            }
+        }
+
+        if (trackIdsToRemove.isEmpty()) {
+            cachedLibraryPair = null
+            return
+        }
+
+        val editor = prefs.edit()
+        var listChanged = false
+        for (trackId in trackIdsToRemove) {
+            val wasObserved = observedWorkIds.remove(trackId) != null
+            val removed = itemsMap.remove(trackId)
+            if (
+                wasObserved ||
+                    removed?.status == DownloadStatus.QUEUED ||
+                    removed?.status == DownloadStatus.DOWNLOADING
+            ) {
+                workManager.cancelUniqueWork("download_$trackId")
+            }
+            pendingTracks.remove(trackId)
+            lastProgressEmitMs.remove(trackId)
+            if (removed != null) {
+                listChanged = true
+                completedMatcherPaths.remove(matcherKey(removed.title, removed.artist))
+            }
+            editor.remove(trackId).remove("$PENDING_TRACK_PREFIX$trackId")
+        }
+        editor.apply()
+        cachedLibraryPair = null
+        if (listChanged) {
+            updateList()
+        }
+    }
+
     fun isEnqueuedOrDownloading(track: OnlineTrack): Boolean {
         if (isEnqueuedOrDownloading(track.id)) return true
         val normTitle = SongMatcher.normalizeTitle(track.title)

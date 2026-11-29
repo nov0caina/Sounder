@@ -87,4 +87,43 @@ class MediaDeletionUtilTest {
         assertTrue("Other track .lrc must be preserved while audio remains", otherTrackLrc.exists())
         assertTrue("Track 2 audio must remain intact", track2.exists())
     }
+
+    @Test
+    fun testBatchPostMediaStoreDeletionCleansCompanionsAndEmptyDirectories() {
+        val artistDir = File(tempRoot, "Tool").apply { mkdirs() }
+        val deletedAlbumDir = File(artistDir, "Lateralus").apply { mkdirs() }
+        val partialAlbumDir = File(artistDir, "Fear Inoculum").apply { mkdirs() }
+
+        // Simulates MediaStore already having removed both audio files of Lateralus,
+        // leaving companion .lrc / cover.jpg behind.
+        val latTrack1 = File(deletedAlbumDir, "01 - The Grudge.m4a")
+        val latTrack2 = File(deletedAlbumDir, "02 - Schism.m4a")
+        File(deletedAlbumDir, "01 - The Grudge.lrc").writeText("[00:00]")
+        File(deletedAlbumDir, "02 - Schism.lrc").writeText("[00:00]")
+        File(deletedAlbumDir, "cover.jpg").writeText("cover")
+
+        // Partial album still has track 2 audio on disk, only track 1 was deleted.
+        val fiTrack1 = File(partialAlbumDir, "01 - Fear Inoculum.m4a")
+        val fiTrack1Lrc = File(partialAlbumDir, "01 - Fear Inoculum.lrc").apply { writeText("[00:00]") }
+        val fiTrack1Art = File(partialAlbumDir, "01 - Fear Inoculum.jpg").apply { writeText("art") }
+        val fiTrack2 = File(partialAlbumDir, "02 - Pneuma.m4a").apply { writeText("audio") }
+        val fiTrack2Lrc = File(partialAlbumDir, "02 - Pneuma.lrc").apply { writeText("[00:00]") }
+
+        val pathsToScan = MediaDeletionUtil.cleanPostMediaStoreDeletionFiles(
+            listOf(
+                latTrack1 to "The Grudge",
+                latTrack2 to "Schism",
+                fiTrack1 to "Fear Inoculum",
+            )
+        )
+
+        assertFalse("Empty album directory should be removed", deletedAlbumDir.exists())
+        assertTrue("Deleted album dir path should be reported for MediaScanner", deletedAlbumDir.absolutePath in pathsToScan)
+        assertTrue("Partial album dir must remain", partialAlbumDir.exists())
+        assertFalse("Deleted track 1 lrc should be removed", fiTrack1Lrc.exists())
+        assertFalse("Deleted track 1 jpg should be removed", fiTrack1Art.exists())
+        assertTrue("Remaining track 2 audio must stay intact", fiTrack2.exists())
+        assertTrue("Remaining track 2 lrc must stay intact", fiTrack2Lrc.exists())
+        assertTrue("Artist directory must stay intact because partial album remains", artistDir.exists())
+    }
 }

@@ -24,6 +24,38 @@ object MediaDeletionUtil {
         "storage"
     )
 
+    fun getCandidateFilePaths(context: Context, song: Song): List<String> {
+        val paths = mutableListOf<String>()
+        val volumePath = song.path.volume.components?.toString()
+        val relativePath = song.path.components.toString()
+        val sdCardSounderDir = StorageVolumeHelper.getSdCardSounderDir(context)
+
+        if (volumePath != null) paths.add(File("/$volumePath", relativePath).absolutePath)
+        paths.add(File(Environment.getExternalStorageDirectory(), relativePath).absolutePath)
+        paths.add(
+            File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC),
+                relativePath.removePrefix("Music/")
+            ).absolutePath
+        )
+        paths.add(
+            File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC),
+                "Sounder/${relativePath.removePrefix("Music/Sounder/").removePrefix("Music/")}"
+            ).absolutePath
+        )
+        if (sdCardSounderDir != null) {
+            paths.add(
+                File(
+                    sdCardSounderDir,
+                    relativePath.removePrefix("Music/Sounder/").removePrefix("Music/")
+                ).absolutePath
+            )
+        }
+
+        return paths.distinct()
+    }
+
     fun getCandidateSongFiles(context: Context, song: Song): List<File> {
         val list = mutableListOf<File>()
         try {
@@ -49,26 +81,8 @@ object MediaDeletionUtil {
             L.w(t, "Could not resolve file via DATA column for %s", song.uri)
         }
 
-        val volumePath = song.path.volume.components?.toString()
-        val relativePath = song.path.components.toString()
-        val sdCardSounderDir = StorageVolumeHelper.getSdCardSounderDir(context)
-
-        if (volumePath != null) list.add(File("/$volumePath", relativePath))
-        list.add(File(Environment.getExternalStorageDirectory(), relativePath))
-        list.add(
-            File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC),
-                relativePath.removePrefix("Music/")
-            )
-        )
-        list.add(
-            File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC),
-                "Sounder/${relativePath.removePrefix("Music/Sounder/").removePrefix("Music/")}"
-            )
-        )
-        if (sdCardSounderDir != null) {
-            list.add(File(sdCardSounderDir, relativePath.removePrefix("Music/Sounder/").removePrefix("Music/")))
+        for (candidatePath in getCandidateFilePaths(context, song)) {
+            list.add(File(candidatePath))
         }
 
         return list.distinctBy { it.absolutePath }
@@ -85,11 +99,27 @@ object MediaDeletionUtil {
             .lowercase()
     }
 
+    private fun listAuxFiles(parentDir: File): MutableList<File> {
+        return parentDir.listFiles { _, name ->
+            val ext = name.substringAfterLast('.', "").lowercase()
+            ext == "lrc" || (ext == "jpg" && !name.equals("cover.jpg", ignoreCase = true))
+        }?.toMutableList() ?: mutableListOf()
+    }
+
     /**
      * Removes matching `.lrc` lyrics and `.jpg` track artwork companions alongside a deleted audio
      * file, covering exact stem matches as well as stripped track-title `.lrc` variants.
      */
     internal fun deleteAuxFilesForSong(parentDir: File, songFile: File, songTitle: String? = null) {
+        deleteAuxFilesForSong(parentDir, songFile, songTitle, cachedAuxFiles = null)
+    }
+
+    private fun deleteAuxFilesForSong(
+        parentDir: File,
+        songFile: File,
+        songTitle: String?,
+        cachedAuxFiles: MutableList<File>?,
+    ) {
         if (!parentDir.exists() || !parentDir.isDirectory) return
         val stem = songFile.nameWithoutExtension
         File(parentDir, "$stem.lrc").takeIf { it.exists() }?.delete()
@@ -98,12 +128,14 @@ object MediaDeletionUtil {
         val strippedStem = stripTitleForAuxMatch(stem)
         val normalizedTitle = songTitle?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
 
-        val auxFiles = parentDir.listFiles { _, name ->
-            val ext = name.substringAfterLast('.', "").lowercase()
-            ext == "lrc" || (ext == "jpg" && !name.equals("cover.jpg", ignoreCase = true))
-        }.orEmpty()
-
-        for (aux in auxFiles) {
+        val auxFiles = cachedAuxFiles ?: listAuxFiles(parentDir)
+        val iterator = auxFiles.iterator()
+        while (iterator.hasNext()) {
+            val aux = iterator.next()
+            if (!aux.exists()) {
+                iterator.remove()
+                continue
+            }
             val auxStem = aux.nameWithoutExtension
             val strippedAux = stripTitleForAuxMatch(auxStem)
             val afterDash = auxStem.substringAfter(" - ", "").trim().lowercase()
@@ -112,7 +144,9 @@ object MediaDeletionUtil {
             val matchesTitle = normalizedTitle != null &&
                 (strippedAux == normalizedTitle || afterDash == normalizedTitle || auxStem.equals(normalizedTitle, ignoreCase = true))
             if (matchesStem || matchesTitle) {
-                aux.delete()
+                if (aux.delete() || !aux.exists()) {
+                    iterator.remove()
+                }
             }
         }
     }
@@ -224,38 +258,93 @@ object MediaDeletionUtil {
         return false
     }
 
+    private fun scanPaths(context: Context, paths: List<String>) {
+        if (paths.isEmpty()) return
+        try {
+            MediaScannerConnection.scanFile(context, paths.distinct().toTypedArray(), null, null)
+        } catch (t: Throwable) {
+            L.w(t, "Failed to notify MediaScanner for deleted paths")
+        }
+    }
+
     private fun scanCleanedDirectories(context: Context, dir: File) {
-        MediaScannerConnection.scanFile(context, arrayOf(dir.absolutePath), null, null)
+        val paths = mutableListOf(dir.absolutePath)
         dir.parentFile?.let { artistDir ->
             if (!artistDir.exists()) {
-                MediaScannerConnection.scanFile(context, arrayOf(artistDir.absolutePath), null, null)
+                paths.add(artistDir.absolutePath)
             }
         }
+        scanPaths(context, paths)
     }
 
     fun deleteAlbumFiles(context: Context, album: Album): Int {
         var count = 0
-        val albumDirs = mutableSetOf<File>()
+        val deletedByDir = linkedMapOf<File, MutableList<Pair<File, String?>>>()
+        val pathsToScan = mutableListOf<String>()
 
         for (song in album.songs) {
+            if (song is OnlineSong) continue
+            var fileDeleted = false
+            var mediaStoreDeleted = false
             val file = resolveSongFile(context, song)
-            if (file != null && file.exists()) {
-                file.parentFile?.let { albumDirs.add(it) }
+            val songTitle = try {
+                song.name.resolve(context)
+            } catch (_: Exception) {
+                null
             }
-            if (deleteSongFile(context, song)) {
+
+            try {
+                if (file != null && file.exists()) {
+                    val parentDir = file.parentFile
+                    if (parentDir != null) {
+                        val stem = file.nameWithoutExtension
+                        File(parentDir, "$stem.lrc").takeIf { it.exists() }?.delete()
+                        File(parentDir, "$stem.jpg").takeIf { it.exists() }?.delete()
+                        deletedByDir.getOrPut(parentDir) { mutableListOf() }.add(file to songTitle)
+                    }
+                    fileDeleted = file.delete() || !file.exists()
+                    if (fileDeleted) {
+                        pathsToScan.add(file.absolutePath)
+                    }
+                }
+            } catch (t: Throwable) {
+                L.w(t, "Failed to delete physical file: %s", file?.absolutePath)
+            }
+
+            try {
+                val rows = context.contentResolver.delete(song.uri, null, null)
+                mediaStoreDeleted = rows > 0
+            } catch (t: Throwable) {
+                L.w(t, "Could not delete URI via ContentResolver: %s", song.uri)
+            }
+
+            val finalFileExists = file?.exists() ?: false
+            if ((fileDeleted || mediaStoreDeleted) && !finalFileExists) {
                 count++
             }
         }
 
-        for (dir in albumDirs) {
+        for ((dir, entries) in deletedByDir) {
             try {
                 if (cleanAlbumAndArtistDirs(dir)) {
-                    scanCleanedDirectories(context, dir)
+                    pathsToScan.add(dir.absolutePath)
+                    dir.parentFile?.let { artistDir ->
+                        if (!artistDir.exists()) {
+                            pathsToScan.add(artistDir.absolutePath)
+                        }
+                    }
+                } else {
+                    val cachedAuxFiles = listAuxFiles(dir)
+                    for ((file, songTitle) in entries) {
+                        deleteAuxFilesForSong(dir, file, songTitle, cachedAuxFiles)
+                    }
                 }
             } catch (t: Throwable) {
                 L.e(t, "Error cleaning up album directory: %s", dir.absolutePath)
             }
         }
+
+        scanPaths(context, pathsToScan)
         return count
     }
 
@@ -263,23 +352,42 @@ object MediaDeletionUtil {
         context: Context,
         preResolvedFilesWithTitles: List<Pair<File, String?>>
     ) {
-        val albumDirs = mutableSetOf<File>()
+        val pathsToScan = cleanPostMediaStoreDeletionFiles(preResolvedFilesWithTitles)
+        scanPaths(context, pathsToScan)
+    }
+
+    internal fun cleanPostMediaStoreDeletionFiles(
+        preResolvedFilesWithTitles: List<Pair<File, String?>>
+    ): List<String> {
+        val entriesByDir = linkedMapOf<File, MutableList<Pair<File, String?>>>()
         for ((file, songTitle) in preResolvedFilesWithTitles) {
             val parentDir = file.parentFile
             if (parentDir != null && parentDir.exists()) {
-                albumDirs.add(parentDir)
-                deleteAuxFilesForSong(parentDir, file, songTitle)
+                entriesByDir.getOrPut(parentDir) { mutableListOf() }.add(file to songTitle)
             }
         }
-        for (dir in albumDirs) {
+
+        val pathsToScan = mutableListOf<String>()
+        for ((dir, entries) in entriesByDir) {
             try {
                 if (cleanAlbumAndArtistDirs(dir)) {
-                    scanCleanedDirectories(context, dir)
+                    pathsToScan.add(dir.absolutePath)
+                    dir.parentFile?.let { artistDir ->
+                        if (!artistDir.exists()) {
+                            pathsToScan.add(artistDir.absolutePath)
+                        }
+                    }
+                } else {
+                    val cachedAuxFiles = listAuxFiles(dir)
+                    for ((file, songTitle) in entries) {
+                        deleteAuxFilesForSong(dir, file, songTitle, cachedAuxFiles)
+                    }
                 }
             } catch (t: Throwable) {
                 L.e(t, "Error cleaning album/artist directory: %s", dir.absolutePath)
             }
         }
+        return pathsToScan
     }
 
     fun cleanPostMediaStoreSongDeletion(context: Context, song: Song) {
