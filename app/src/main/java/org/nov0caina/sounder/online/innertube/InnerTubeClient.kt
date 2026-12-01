@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.lastOrNull
 import kotlinx.coroutines.withContext
+import okhttp3.Dispatcher
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -39,9 +40,17 @@ open class InnerTubeClient(
 ) {
 
     private val httpClient = OkHttpClient.Builder()
+        .dispatcher(
+            Dispatcher().apply {
+                maxRequests = 32
+                maxRequestsPerHost = 12
+            }
+        )
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
+
+    internal fun httpMaxRequestsPerHost(): Int = httpClient.dispatcher.maxRequestsPerHost
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 

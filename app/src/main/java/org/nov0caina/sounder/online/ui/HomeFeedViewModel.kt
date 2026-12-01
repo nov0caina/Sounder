@@ -133,6 +133,8 @@ class HomeFeedViewModel @Inject constructor(
     private val uiStateHolder = HomeFeedUiStateHolder()
     val uiState: StateFlow<HomeFeedUiState> = uiStateHolder.uiState
 
+    private val playbackJobCoordinator = OnlinePlaybackJobCoordinator()
+
     fun toggleFavoriteArtistsGridMode() = uiStateHolder.toggleFavoriteArtistsGridMode()
 
     fun toggleFavoriteArtistsGridExpanded() = uiStateHolder.toggleFavoriteArtistsGridExpanded()
@@ -859,7 +861,7 @@ class HomeFeedViewModel @Inject constructor(
                         !fallbackCategory.isNullOrBlank() -> "$fallbackCategory top hits"
                         else -> "Top 50 musica mundial"
                     }
-                    val searchResult = repository.queryCategorized(query)
+                    val searchResult = repository.queryQuickCategorized(query)
                     for (t in searchResult.tracks) {
                         if (!exclusionFilter.isTrackExcluded(t) && seenIds.add(t.id)) {
                             result.add(t)
@@ -880,7 +882,7 @@ class HomeFeedViewModel @Inject constructor(
         val seed = seedTrack ?: baseTracks.firstOrNull()
         if (seed != null && seed.artist.isNotBlank() && NetworkUtil.isConnected(context)) {
             try {
-                val radioSearch = repository.queryCategorized("${seed.artist} radio")
+                val radioSearch = repository.queryQuickCategorized("${seed.artist} radio")
                 val filteredRadio = filterContextualRadioTracks(
                     seedTrack = seed,
                     candidates = radioSearch.tracks,
@@ -915,7 +917,7 @@ class HomeFeedViewModel @Inject constructor(
 
         if (NetworkUtil.isConnected(context) && seedArtist.isNotBlank()) {
             try {
-                val radioResult = repository.queryCategorized("$seedArtist radio")
+                val radioResult = repository.queryQuickCategorized("$seedArtist radio")
                 collected.addAll(radioResult.tracks)
             } catch (e: CancellationException) {
                 throw e
@@ -925,15 +927,16 @@ class HomeFeedViewModel @Inject constructor(
 
             if (collected.size < 15) {
                 try {
-                    val artistSearch = repository.queryCategorized(seedArtist)
+                    val artistSearch = repository.queryQuickCategorized(seedArtist)
                     collected.addAll(artistSearch.tracks)
                     val artistId = artistSearch.artists.firstOrNull()?.id
-                    if (!artistId.isNullOrBlank()) {
+                    if (collected.size < 15 && !artistId.isNullOrBlank()) {
                         val detail = repository.browseArtist(artistId, recordRecent = false)
                         collected.addAll(detail.topSongs)
                         for (related in detail.relatedArtists.take(3)) {
+                            if (collected.size >= 15) break
                             try {
-                                val relResult = repository.queryCategorized(related.name)
+                                val relResult = repository.queryQuickCategorized(related.name)
                                 collected.addAll(relResult.tracks.take(4))
                             } catch (e: CancellationException) {
                                 throw e
@@ -965,42 +968,35 @@ class HomeFeedViewModel @Inject constructor(
     }
 
     fun playRadioForTrack(track: OnlineTrack, playbackModel: PlaybackViewModel) {
+        if (_loadingTrackId.value == track.id) return
+        playbackJobCoordinator.cancelBackgroundWork()
         viewModelScope.launch {
             _loadingTrackId.value = track.id
             try {
-                val (targetSong, radioCandidates) = coroutineScope {
-                    val songDeferred = async { resolveToPlayableSong(track) }
-                    val radioDeferred = async { fetchContextualRadioTracks(track) }
-                    songDeferred.await() to radioDeferred.await()
-                }
-                val orderedTracks = filterContextualRadioTracks(
-                    seedTrack = track,
-                    candidates = radioCandidates,
-                    maxTracks = 25,
-                    exclusionFilter = exclusionManager.filter.value,
-                )
-                val queue = orderedTracks.map { t ->
-                    if (t.id == track.id) targetSong else toSong(t)
-                }
-                val finalQueue = if (queue.any { it.uid.toString() == targetSong.uid.toString() }) {
-                    queue
-                } else {
-                    listOf(targetSong) + queue
-                }
+                val targetSong = resolveToPlayableSong(track)
+                playbackModel.play(targetSong, listOf(targetSong))
+                val targetUid = targetSong.uid.toString()
 
-                playbackModel.play(targetSong, finalQueue)
-
-                launch(Dispatchers.IO) {
-                    orderedTracks.filter { it.id != track.id }.take(20).forEach { t ->
-                        try {
-                            if (downloadManager.getDownloadedFile(t)?.exists() != true &&
-                                downloadManager.findSongInLibrary(t) == null
-                            ) {
-                                repository.resolveStreamInfo(t.id, title = t.title, artist = t.artist)
-                            }
-                        } catch (e: Exception) {
-                            L.w(e, "Radio prefetch failed for track %s", t.title)
-                        }
+                playbackJobCoordinator.launchQueueEnrichment(viewModelScope) {
+                    val radioCandidates = fetchContextualRadioTracks(track)
+                    val orderedTracks = filterContextualRadioTracks(
+                        seedTrack = track,
+                        candidates = radioCandidates,
+                        maxTracks = 25,
+                        exclusionFilter = exclusionManager.filter.value,
+                    )
+                    val extraTracks = orderedTracks.filter { it.id != track.id }
+                    if (extraTracks.isEmpty()) return@launchQueueEnrichment
+                    if (isSameActiveTrack(playbackModel.song.value, track.id, targetUid)) {
+                        playbackModel.addToQueue(extraTracks.map { toSong(it) })
+                        playbackJobCoordinator.scheduleTrackPrefetch(
+                            scope = viewModelScope,
+                            tracks = extraTracks,
+                            currentTrackId = null,
+                            downloadManager = downloadManager,
+                            streamingCacheManager = streamingCacheManager,
+                            repository = repository,
+                        )
                     }
                 }
             } catch (e: CancellationException) {
@@ -1008,7 +1004,9 @@ class HomeFeedViewModel @Inject constructor(
             } catch (e: Exception) {
                 L.e(e, "Error starting contextual radio for %s", track.title)
             } finally {
-                _loadingTrackId.value = null
+                if (_loadingTrackId.value == track.id) {
+                    _loadingTrackId.value = null
+                }
             }
         }
     }
@@ -1019,46 +1017,67 @@ class HomeFeedViewModel @Inject constructor(
         playbackModel: PlaybackViewModel,
         allowTrendingFallback: Boolean = false,
     ) {
+        if (_loadingTrackId.value == track.id) return
+        playbackJobCoordinator.cancelBackgroundWork()
         viewModelScope.launch {
             _loadingTrackId.value = track.id
             try {
                 val targetSong = resolveToPlayableSong(track)
-                val enrichedTracks = ensureAtLeast20Tracks(
-                    baseTracks = sectionTracks,
-                    fallbackCategory = currentLoadedCategory,
-                    allowTrendingFallback = allowTrendingFallback,
-                    seedTrack = track,
-                )
-
-                val queue = enrichedTracks.map { t ->
+                val queue = sectionTracks.map { t ->
                     if (t.id == track.id) targetSong else toSong(t)
                 }
-                val finalQueue = if (queue.any { it.uid.toString() == targetSong.uid.toString() }) {
+                val immediateQueue = if (queue.any { it.uid.toString() == targetSong.uid.toString() }) {
                     queue
                 } else {
                     listOf(targetSong) + queue
                 }
 
-                playbackModel.play(targetSong, finalQueue)
+                playbackModel.play(targetSong, immediateQueue)
+                val targetUid = targetSong.uid.toString()
 
-                // Background prefetch for remaining tracks so ExoPlayer transitions seamlessly
-                launch(Dispatchers.IO) {
-                    enrichedTracks.filter { it.id != track.id }.take(20).forEach { t ->
-                        try {
-                            if (downloadManager.getDownloadedFile(t)?.exists() != true &&
-                                downloadManager.findSongInLibrary(t) == null
-                            ) {
-                                repository.resolveStreamInfo(t.id, title = t.title, artist = t.artist)
+                playbackJobCoordinator.scheduleTrackPrefetch(
+                    scope = viewModelScope,
+                    tracks = sectionTracks,
+                    currentTrackId = track.id,
+                    downloadManager = downloadManager,
+                    streamingCacheManager = streamingCacheManager,
+                    repository = repository,
+                )
+
+                if (sectionTracks.size < 20) {
+                    val existingIds = sectionTracks.map { it.id }.toHashSet().apply { add(track.id) }
+                    playbackJobCoordinator.launchQueueEnrichment(viewModelScope) {
+                        val enrichedTracks = ensureAtLeast20Tracks(
+                            baseTracks = sectionTracks,
+                            fallbackCategory = currentLoadedCategory,
+                            allowTrendingFallback = allowTrendingFallback,
+                            seedTrack = track,
+                        )
+                        val extraTracks = enrichedTracks.filter { it.id !in existingIds }
+                        if (extraTracks.isEmpty()) return@launchQueueEnrichment
+                        if (isSameActiveTrack(playbackModel.song.value, track.id, targetUid)) {
+                            playbackModel.addToQueue(extraTracks.map { toSong(it) })
+                            if (selectUpcomingTracksForPrefetch(sectionTracks, track.id).isEmpty()) {
+                                playbackJobCoordinator.scheduleTrackPrefetch(
+                                    scope = viewModelScope,
+                                    tracks = extraTracks,
+                                    currentTrackId = null,
+                                    downloadManager = downloadManager,
+                                    streamingCacheManager = streamingCacheManager,
+                                    repository = repository,
+                                )
                             }
-                        } catch (e: Exception) {
-                            L.w(e, "Prefetch failed for track %s", t.title)
                         }
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 L.e(e, "Error playing track %s with queue", track.title)
             } finally {
-                _loadingTrackId.value = null
+                if (_loadingTrackId.value == track.id) {
+                    _loadingTrackId.value = null
+                }
             }
         }
     }
@@ -1114,7 +1133,10 @@ class HomeFeedViewModel @Inject constructor(
     }
 
     fun playArtist(artist: OnlineArtistSummary, playbackModel: PlaybackViewModel) {
+        val artistLoadingKey = "artist:${artist.id.ifBlank { artist.name }}"
+        if (_loadingTrackId.value == artistLoadingKey) return
         viewModelScope.launch {
+            _loadingTrackId.value = artistLoadingKey
             try {
                 val resolvedId = if (artist.id.isBlank() && artist.name.isNotBlank()) {
                     val results = repository.queryCategorized(artist.name)
@@ -1143,8 +1165,14 @@ class HomeFeedViewModel @Inject constructor(
                     val firstTrack = artistTracks.firstOrNull() ?: return@launch
                     playTrackWithQueue(firstTrack, artistTracks, playbackModel)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 L.e(e, "Error playing artist %s", artist.name)
+            } finally {
+                if (_loadingTrackId.value == artistLoadingKey) {
+                    _loadingTrackId.value = null
+                }
             }
         }
     }

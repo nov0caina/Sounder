@@ -15,11 +15,13 @@ import org.junit.Test
 import org.nov0caina.sounder.online.db.RecentArtistEntity
 import org.nov0caina.sounder.online.db.RecentArtistsDao
 import org.nov0caina.sounder.online.innertube.InnerTubeClient
+import org.nov0caina.sounder.online.model.AudioQuality
 import org.nov0caina.sounder.online.model.OnlineArtistDetail
 import org.nov0caina.sounder.online.model.OnlineArtistSummary
 import org.nov0caina.sounder.online.model.OnlineSearchResult
 import org.nov0caina.sounder.online.model.OnlineTrack
 import org.nov0caina.sounder.online.model.RecentArtist
+import org.nov0caina.sounder.online.model.StreamInfo
 import org.nov0caina.sounder.online.repository.OnlineMusicRepositoryImpl
 
 class OnlineMusicRepositoryTest {
@@ -216,5 +218,116 @@ class OnlineMusicRepositoryTest {
         assertEquals(2, repo.categorizedResults.value.tracks.size)
         val fromCache = repo.searchCategorized("Focus", isCategory = true)
         assertEquals(55, fromCache.artists.size)
+    }
+
+    @Test
+    fun testStreamInfoCacheReusesUrlIsolatesQualitiesRespectsExpiryAndEvicts() = runTest {
+        var nowMs = 1_000_000L
+        var calls = 0
+        val client = object : InnerTubeClient() {
+            override suspend fun resolveStreamInfo(
+                videoId: String,
+                quality: AudioQuality,
+                title: String?,
+                artist: String?,
+            ): StreamInfo {
+                calls++
+                return when {
+                    quality == AudioQuality.DATA_SAVER ->
+                        StreamInfo(url = "https://cdn.example.com/audio?id=$videoId&q=low&call=$calls", durationMs = 200_000L)
+                    videoId == "v_exp" ->
+                        StreamInfo(url = "https://rr.googlevideo.com/videoplayback?expire=1100&call=$calls", durationMs = 180_000L)
+                    else ->
+                        StreamInfo(url = "https://cdn.example.com/audio?id=$videoId&q=high&call=$calls", durationMs = 210_000L)
+                }
+            }
+        }
+
+        val repo = OnlineMusicRepositoryImpl(client = client).apply { clockMs = { nowMs } }
+
+        // First resolution populates cache; repeated info and url calls hit cache without extra network calls
+        val firstHigh = repo.resolveStreamInfo("v1", AudioQuality.HIGH_QUALITY)
+        val cachedInfo = repo.resolveStreamInfo("v1", AudioQuality.HIGH_QUALITY)
+        val cachedUrl = repo.resolveStreamUrl("v1", AudioQuality.HIGH_QUALITY)
+        assertEquals(1, calls)
+        assertEquals(firstHigh, cachedInfo)
+        assertEquals(firstHigh?.url, cachedUrl)
+
+        // Different quality uses isolated cache entry
+        val firstLow = repo.resolveStreamInfo("v1", AudioQuality.DATA_SAVER)
+        assertEquals(2, calls)
+        assertTrue(firstLow?.url?.contains("q=low") == true)
+
+        // Explicit expire=1100s with 60s safety margin expires at 1,040,000 ms
+        val expInitial = repo.resolveStreamInfo("v_exp", AudioQuality.HIGH_QUALITY)
+        assertEquals(3, calls)
+        nowMs = 1_039_999L
+        assertEquals(expInitial, repo.resolveStreamInfo("v_exp", AudioQuality.HIGH_QUALITY))
+        assertEquals(3, calls)
+        nowMs = 1_040_000L
+        val expRefreshed = repo.resolveStreamInfo("v_exp", AudioQuality.HIGH_QUALITY)
+        assertEquals(4, calls)
+        assertFalse(expRefreshed?.url == expInitial?.url)
+
+        // Default 10-minute TTL without expire param
+        nowMs = 1_000_000L
+        val ttlInitial = repo.resolveStreamInfo("v_ttl", AudioQuality.HIGH_QUALITY)
+        assertEquals(5, calls)
+        nowMs = 1_599_999L
+        assertEquals(ttlInitial, repo.resolveStreamInfo("v_ttl", AudioQuality.HIGH_QUALITY))
+        assertEquals(5, calls)
+        nowMs = 1_600_000L
+        repo.resolveStreamInfo("v_ttl", AudioQuality.HIGH_QUALITY)
+        assertEquals(6, calls)
+
+        // Manual eviction clears across qualities
+        repo.evictStreamCache("v1")
+        repo.resolveStreamInfo("v1", AudioQuality.HIGH_QUALITY)
+        repo.resolveStreamInfo("v1", AudioQuality.DATA_SAVER)
+        assertEquals(8, calls)
+    }
+
+    @Test
+    fun testQueryCategorizedHitsCacheAndQuickQueryReturnsPhase1WithoutPollutingFullCache() = runTest {
+        var categorizedCalls = 0
+        var phase2Reached = false
+        val allowPhase2 = CompletableDeferred<Unit>()
+        val phase1Result = OnlineSearchResult(
+            tracks = listOf(OnlineTrack("q1", "Quick Track", "Artist", "Album", 180_000L, null))
+        )
+        val phase2Result = OnlineSearchResult(
+            tracks = phase1Result.tracks + OnlineTrack("q2", "Phase 2 Track", "Artist", "Album", 190_000L, null)
+        )
+
+        val client = object : InnerTubeClient() {
+            override suspend fun searchCategorized(query: String, isCategory: Boolean): OnlineSearchResult {
+                categorizedCalls++
+                return phase2Result
+            }
+
+            override fun searchCategorizedProgressive(query: String, isCategory: Boolean): Flow<OnlineSearchResult> = flow {
+                emit(phase1Result)
+                allowPhase2.await()
+                phase2Reached = true
+                emit(phase2Result)
+            }
+        }
+
+        val repo = OnlineMusicRepositoryImpl(client = client)
+
+        // Quick query returns Phase 1 immediately without waiting on Phase 2 and caches quick result separately
+        val quick1 = repo.queryQuickCategorized("artist radio")
+        val quick2 = repo.queryQuickCategorized("artist radio")
+        assertFalse(phase2Reached)
+        assertEquals(1, quick1.tracks.size)
+        assertEquals("q1", quick2.tracks.first().id)
+
+        // Full queryCategorized must NOT reuse Phase-1 quick cache; it runs full search then caches hits
+        val full1 = repo.queryCategorized("artist radio")
+        val full2 = repo.queryCategorized("artist radio")
+        assertEquals(1, categorizedCalls)
+        assertEquals(2, full1.tracks.size)
+        assertEquals(2, full2.tracks.size)
+        allowPhase2.complete(Unit)
     }
 }

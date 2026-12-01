@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.online.artist.ArtistCoverResolver
+import org.nov0caina.sounder.online.cache.StreamingCacheManager
 import org.nov0caina.sounder.online.db.FavoriteArtistDao
 import org.nov0caina.sounder.online.db.FavoriteArtistEntity
 import org.nov0caina.sounder.online.download.DownloadItem
@@ -116,12 +118,15 @@ class OnlineArtistViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val repository: OnlineMusicRepository,
     val downloadManager: DownloadManager,
+    private val streamingCacheManager: StreamingCacheManager,
     private val favoriteArtistDao: FavoriteArtistDao,
     private val artistCoverResolver: ArtistCoverResolver,
 ) : ViewModel() {
 
     private val uiStateHolder = OnlineArtistUiStateHolder()
     val uiState: StateFlow<OnlineArtistUiState> = uiStateHolder.uiState
+
+    private val playbackJobCoordinator = OnlinePlaybackJobCoordinator()
 
     private val _artistDetail = MutableStateFlow<OnlineArtistDetail?>(null)
     val artistDetail: StateFlow<OnlineArtistDetail?> = _artistDetail.asStateFlow()
@@ -302,6 +307,10 @@ class OnlineArtistViewModel @Inject constructor(
         if (localSong != null) {
             return localSong
         }
+        if (streamingCacheManager.isTrackFullyCached(track.id)) {
+            val resolvedDuration = if (track.durationMs > 0) track.durationMs else 0L
+            return OnlineSong(track.copy(durationMs = resolvedDuration), Uri.parse("sounder://stream/${track.id}"))
+        }
         val targetUri = when {
             !streamUrl.isNullOrBlank() -> Uri.parse(streamUrl)
             !track.streamUrl.isNullOrBlank() -> Uri.parse(track.streamUrl)
@@ -374,6 +383,8 @@ class OnlineArtistViewModel @Inject constructor(
         playbackModel: PlaybackViewModel,
         shuffle: Boolean = false,
     ) {
+        if (_loadingTrackId.value == track.id) return
+        playbackJobCoordinator.cancelBackgroundWork()
         viewModelScope.launch {
             _loadingTrackId.value = track.id
             try {
@@ -385,6 +396,9 @@ class OnlineArtistViewModel @Inject constructor(
                     val localSong = downloadManager.findSongInLibrary(track)
                     if (localSong != null) {
                         localSong
+                    } else if (streamingCacheManager.isTrackFullyCached(track.id)) {
+                        val resolvedDuration = if (track.durationMs > 0) track.durationMs else 0L
+                        OnlineSong(track.copy(durationMs = resolvedDuration), Uri.parse("sounder://stream/${track.id}"))
                     } else {
                         val streamInfo = repository.resolveStreamInfo(track.id, title = track.title, artist = track.artist)
                         if (streamInfo != null && streamInfo.url.isNotBlank()) {
@@ -398,38 +412,54 @@ class OnlineArtistViewModel @Inject constructor(
 
                 val currentTracks = _artistDetail.value?.topSongs ?: listOf(track)
                 val artistName = _artistDetail.value?.name ?: track.artist
-                val enrichedTracks = if (currentTracks.size < 20) {
-                    getEnrichedSongs(currentTracks, artistName).also { enriched ->
-                        _artistDetail.value?.let { d ->
-                            _artistDetail.value = d.copy(topSongs = enriched)
-                        }
-                    }
-                } else {
-                    currentTracks
-                }
-
-                val queue = enrichedTracks.map { t ->
+                val queue = currentTracks.map { t ->
                     if (t.id == track.id) targetSong else toSong(t)
                 }
                 val finalQueue = if (queue.any { it.uid.toString() == targetSong.uid.toString() }) queue else listOf(targetSong) + queue
                 playbackModel.play(targetSong, finalQueue, resolveShuffleMode(shuffle))
+                val targetUid = targetSong.uid.toString()
 
-                // Background prefetch for remaining artist tracks
-                launch(Dispatchers.IO) {
-                    enrichedTracks.filter { it.id != track.id }.take(20).forEach { t ->
-                        try {
-                            if (downloadManager.getDownloadedFile(t)?.exists() != true && downloadManager.findSongInLibrary(t) == null) {
-                                repository.resolveStreamInfo(t.id, title = t.title, artist = t.artist)
+                playbackJobCoordinator.scheduleTrackPrefetch(
+                    scope = viewModelScope,
+                    tracks = currentTracks,
+                    currentTrackId = track.id,
+                    downloadManager = downloadManager,
+                    streamingCacheManager = streamingCacheManager,
+                    repository = repository,
+                )
+
+                if (currentTracks.size < 20) {
+                    val existingIds = currentTracks.map { it.id }.toHashSet().apply { add(track.id) }
+                    playbackJobCoordinator.launchQueueEnrichment(viewModelScope) {
+                        val enriched = getEnrichedSongs(currentTracks, artistName)
+                        _artistDetail.value?.let { d ->
+                            _artistDetail.value = d.copy(topSongs = enriched)
+                        }
+                        val extraTracks = enriched.filter { it.id !in existingIds }
+                        if (extraTracks.isEmpty()) return@launchQueueEnrichment
+                        if (isSameActiveTrack(playbackModel.song.value, track.id, targetUid)) {
+                            playbackModel.addToQueue(extraTracks.map { toSong(it) })
+                            if (selectUpcomingTracksForPrefetch(currentTracks, track.id).isEmpty()) {
+                                playbackJobCoordinator.scheduleTrackPrefetch(
+                                    scope = viewModelScope,
+                                    tracks = extraTracks,
+                                    currentTrackId = null,
+                                    downloadManager = downloadManager,
+                                    streamingCacheManager = streamingCacheManager,
+                                    repository = repository,
+                                )
                             }
-                        } catch (e: Exception) {
-                            L.w(e, "Background prefetch failed for artist track %s", t.title)
                         }
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 L.e(e, "Failed to play track %s", track.title)
             } finally {
-                _loadingTrackId.value = null
+                if (_loadingTrackId.value == track.id) {
+                    _loadingTrackId.value = null
+                }
             }
         }
     }

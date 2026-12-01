@@ -10,6 +10,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.AccelerateDecelerateInterpolator
+import android.widget.FrameLayout
+import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.dynamicanimation.animation.DynamicAnimation
 import androidx.dynamicanimation.animation.SpringAnimation
 import androidx.dynamicanimation.animation.SpringForce
@@ -32,6 +34,8 @@ import coil3.request.error
 import coil3.util.CoilUtils
 import java.io.File
 import com.google.android.material.navigation.NavigationBarView
+import com.google.android.material.progressindicator.CircularProgressIndicatorSpec
+import com.google.android.material.progressindicator.IndeterminateDrawable
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.transition.MaterialSharedAxis
 import dagger.hilt.android.AndroidEntryPoint
@@ -40,6 +44,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.launch
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.FragmentHomeFeedBinding
+import org.nov0caina.sounder.databinding.LayoutHomeFeedSkeletonBinding
 import org.nov0caina.sounder.online.cache.StreamingCacheManager
 import org.nov0caina.sounder.online.download.DownloadStatus
 import org.nov0caina.sounder.online.model.HomeFeedData
@@ -65,11 +70,13 @@ import org.nov0caina.sounder.support.SupportBottomSheetDialogFragment
 import org.nov0caina.sounder.support.SupportLinks
 import org.nov0caina.sounder.support.SupportMilestoneManager
 import org.nov0caina.sounder.ui.MotionPhysics
+import org.nov0caina.sounder.ui.ResponsiveLayoutMetrics
 import org.nov0caina.sounder.ui.ScrollToTopPillController
 import org.nov0caina.sounder.ui.ScrollableToTop
 import org.nov0caina.sounder.ui.SmartScrollToTop
 import org.nov0caina.sounder.ui.ViewBindingFragment
 import org.nov0caina.sounder.ui.attachSpringTouchFeedback
+import org.nov0caina.sounder.ui.createButtonLoadingDrawable
 import org.nov0caina.sounder.ui.performSpringPop
 import org.nov0caina.sounder.util.NetworkUtil
 import org.nov0caina.sounder.util.StoragePermissionHelper
@@ -126,6 +133,7 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
     private var lastDownloadStatuses: Map<String, DownloadStatus>? = null
     private var hasAnimatedSupportHero: Boolean = false
     private var hasCheckedMilestoneThisResume: Boolean = false
+    private var heroPlayLoadingDrawable: IndeterminateDrawable<CircularProgressIndicatorSpec>? = null
 
     private val storagePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -158,6 +166,10 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
             MotionPhysics.ICON_SQUISH_SCALE
         )
 
+        val layoutMetrics = ResponsiveLayoutMetrics.from(resources)
+        applyHeroResponsiveLayout(binding, layoutMetrics)
+        applySkeletonResponsiveLayout(binding, layoutMetrics)
+
         // Setup Greeting text
         val currentHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         val greetingRes = when (currentHour) {
@@ -167,11 +179,12 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
         }
         binding.homeGreetingText.setText(greetingRes)
 
-        // Setup Quick Access 2x3 Grid
+        // Setup Quick Access Grid (3-tier hybrid)
         quickAccessAdapter = HomeQuickAccessAdapter(
             onItemClick = { item -> handleQuickAccessClick(item) },
             onPlayClick = { item -> handleQuickAccessPlay(item) },
             isItemPlaying = { item -> isQuickAccessItemPlaying(item) },
+            isItemLoading = { item -> isQuickAccessItemLoading(item) },
             onItemLongClick = { item ->
                 if (item.track != null) {
                     val trackForMenu =
@@ -187,9 +200,11 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
                     openFavoritesPlaylist()
                 }
             }
-        )
+        ).apply {
+            setLayoutMode(layoutMetrics.quickAccessMode)
+        }
         binding.homeQuickAccessRecycler.apply {
-            layoutManager = androidx.recyclerview.widget.GridLayoutManager(requireContext(), 2)
+            layoutManager = GridLayoutManager(requireContext(), layoutMetrics.quickAccessSpanCount)
             adapter = quickAccessAdapter
         }
 
@@ -205,7 +220,7 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
             onDownloadClick = { track -> handleDownloadTrack(track) },
             isDownloaded = { track -> feedModel.isDownloaded(track) },
             isDownloading = { track -> feedModel.isEnqueuedOrDownloading(track) },
-            isCurrentlyLoading = { trackId -> feedModel.loadingTrackId.value == trackId },
+            isCurrentlyLoading = { trackId -> isTrackLoading(trackId) },
             isCurrentlyPlaying = { track -> isTrackPlaying(track) },
             showRanking = true,
             onTrackLongClick = { track ->
@@ -288,7 +303,7 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
             onDownloadClick = { track -> handleDownloadTrack(track) },
             isDownloaded = { track -> feedModel.isDownloaded(track) },
             isDownloading = { track -> feedModel.isEnqueuedOrDownloading(track) },
-            isCurrentlyLoading = { trackId -> feedModel.loadingTrackId.value == trackId },
+            isCurrentlyLoading = { trackId -> isTrackLoading(trackId) },
             isCurrentlyPlaying = { track -> isTrackPlaying(track) },
             onTrackLongClick = { track, _ ->
                 openSongMenu(track)
@@ -315,7 +330,7 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
             onDownloadClick = { track -> handleDownloadTrack(track) },
             isDownloaded = { track -> feedModel.isDownloaded(track) },
             isDownloading = { track -> feedModel.isEnqueuedOrDownloading(track) },
-            isCurrentlyLoading = { trackId -> feedModel.loadingTrackId.value == trackId },
+            isCurrentlyLoading = { trackId -> isTrackLoading(trackId) },
             isCurrentlyPlaying = { track -> isTrackPlaying(track) },
             onTrackLongClick = { track, _ ->
                 openSongMenu(track)
@@ -370,7 +385,7 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
             onDownloadClick = { track -> handleDownloadTrack(track) },
             isDownloaded = { track -> feedModel.isDownloaded(track) },
             isDownloading = { track -> feedModel.isEnqueuedOrDownloading(track) },
-            isCurrentlyLoading = { trackId -> feedModel.loadingTrackId.value == trackId },
+            isCurrentlyLoading = { trackId -> isTrackLoading(trackId) },
             isCurrentlyPlaying = { track -> isTrackPlaying(track) },
             onTrackLongClick = { track -> openSongMenu(track) }
         )
@@ -559,6 +574,14 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
 
         collect(playbackModel.isPlaying) {
             updatePlaybackState()
+        }
+
+        collect(playbackModel.isBuffering) {
+            updateLoadingState()
+        }
+
+        collect(feedModel.loadingTrackId) {
+            updateLoadingState()
         }
 
         collect(listModel.menu.flow) { menu ->
@@ -835,6 +858,7 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
         }
 
         b.homeHeroSpotlight.heroSpotlightPlayBtn.setOnClickListener {
+            if (feedModel.loadingTrackId.value == topTrack.id) return@setOnClickListener
             if (isCurrentTrack(topTrack)) {
                 playbackModel.togglePlaying()
             } else {
@@ -842,6 +866,7 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
             }
         }
         b.homeHeroSpotlight.heroSpotlightCard.setOnClickListener {
+            if (feedModel.loadingTrackId.value == topTrack.id) return@setOnClickListener
             if (isCurrentTrack(topTrack)) {
                 playbackModel.togglePlaying()
             } else {
@@ -875,18 +900,47 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
     private fun updateHeroPlayButton(topTrack: OnlineTrack?) {
         val b = binding ?: return
         val track = topTrack ?: currentHeroTrack ?: return
+        val playBtn = b.homeHeroSpotlight.heroSpotlightPlayBtn
+        val isResolving = feedModel.loadingTrackId.value == track.id
+        val isBufferingTrack = playbackModel.isBuffering.value && isCurrentTrack(track)
+        if (isResolving || isBufferingTrack) {
+            playBtn.isClickable = !isResolving
+            playBtn.setText(R.string.btn_loading)
+            val drawable =
+                heroPlayLoadingDrawable
+                    ?: createButtonLoadingDrawable(
+                        context = requireContext(),
+                        sizeDp = 16,
+                        indicatorColor =
+                            requireContext()
+                                .getAttrColorCompat(
+                                    com.google.android.material.R.attr.colorOnPrimary
+                                )
+                                .defaultColor,
+                    ).also { heroPlayLoadingDrawable = it }
+            playBtn.icon = drawable
+            playBtn.contentDescription = getString(R.string.desc_loading_playback)
+            return
+        }
+        playBtn.isClickable = true
         val playing = isTrackPlaying(track)
         if (playing) {
-            b.homeHeroSpotlight.heroSpotlightPlayBtn.setText(R.string.btn_pause)
-            b.homeHeroSpotlight.heroSpotlightPlayBtn.setIconResource(R.drawable.ic_pause_24)
+            playBtn.setText(R.string.btn_pause)
+            playBtn.setIconResource(R.drawable.ic_pause_24)
+            playBtn.contentDescription = getString(R.string.btn_pause)
         } else {
-            b.homeHeroSpotlight.heroSpotlightPlayBtn.setText(R.string.btn_play)
-            b.homeHeroSpotlight.heroSpotlightPlayBtn.setIconResource(R.drawable.ic_play_24)
+            playBtn.setText(R.string.btn_play)
+            playBtn.setIconResource(R.drawable.ic_play_24)
+            playBtn.contentDescription = getString(R.string.btn_play)
         }
     }
 
-    private fun updatePlaybackState() {
-        quickAccessAdapter?.notifyDataSetChanged()
+    private fun updatePlaybackState() = refreshPlaybackAndLoadingUi()
+
+    private fun updateLoadingState() = refreshPlaybackAndLoadingUi()
+
+    private fun refreshPlaybackAndLoadingUi() {
+        quickAccessAdapter?.refreshItemStates()
         trendingTracksAdapter?.refreshTrackStates()
         quickPicksAdapter?.refreshTrackStates()
         becauseYouListenAdapter?.refreshTrackStates()
@@ -1191,6 +1245,25 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
         return isQuickAccessItemCurrent(item)
     }
 
+    private fun isQuickAccessItemLoading(item: QuickAccessItem): Boolean {
+        val loadingId = feedModel.loadingTrackId.value
+        if (loadingId != null) {
+            if (item.track != null && loadingId == item.track.id) {
+                return true
+            }
+            if (item.artist != null && loadingId == "artist:${item.artist.id.ifBlank { item.artist.name }}") {
+                return true
+            }
+        }
+        return playbackModel.isBuffering.value && isQuickAccessItemCurrent(item)
+    }
+
+    private fun isTrackLoading(trackId: String): Boolean {
+        if (feedModel.loadingTrackId.value == trackId) return true
+        val activeTrackId = (playbackModel.song.value as? OnlineSong)?.onlineTrack?.id
+        return playbackModel.isBuffering.value && activeTrackId == trackId
+    }
+
     private fun onAlbumSelected(album: OnlineAlbumSummary) {
         findNavController().navigateSafe(
             InnerDirections.actionGlobalOnlineAlbum(
@@ -1295,8 +1368,10 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
         b.favoriteArtistsViewToggleBtn.isVisible = artists.size > 3
 
         if (isGridMode) {
-            if (b.favoriteArtistsRecycler.layoutManager !is GridLayoutManager) {
-                b.favoriteArtistsRecycler.layoutManager = GridLayoutManager(requireContext(), 3)
+            val gridSpans = ResponsiveLayoutMetrics.from(resources).mediaGridSpanCount
+            val currentLm = b.favoriteArtistsRecycler.layoutManager
+            if (currentLm !is GridLayoutManager || currentLm.spanCount != gridSpans) {
+                b.favoriteArtistsRecycler.layoutManager = GridLayoutManager(requireContext(), gridSpans)
             }
             b.favoriteArtistsRecycler.isNestedScrollingEnabled = false
             favoriteArtistsAdapter?.setGridMode(true)
@@ -1335,6 +1410,80 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
         }
     }
 
+    private fun applyHeroResponsiveLayout(
+        binding: FragmentHomeFeedBinding,
+        metrics: ResponsiveLayoutMetrics,
+    ) {
+        val density = resources.displayMetrics.density
+        val hero = binding.homeHeroSpotlight
+        val coverSizePx = ((if (metrics.isHeroActionsStacked) 88 else 104) * density).toInt()
+        val coverParams = hero.heroSpotlightCover.layoutParams
+        if (coverParams.width != coverSizePx || coverParams.height != coverSizePx) {
+            coverParams.width = coverSizePx
+            coverParams.height = coverSizePx
+            hero.heroSpotlightCover.layoutParams = coverParams
+        }
+
+        val actionsRow = hero.heroSpotlightActionsRow
+        val playParams = hero.heroSpotlightPlayBtn.layoutParams as ConstraintLayout.LayoutParams
+        val likeParams = hero.heroSpotlightLikeBtn.layoutParams as ConstraintLayout.LayoutParams
+
+        if (metrics.isHeroActionsStacked) {
+            if (actionsRow.parent !== hero.heroSpotlightBottomActionsSlot) {
+                (actionsRow.parent as? ViewGroup)?.removeView(actionsRow)
+                hero.heroSpotlightBottomActionsSlot.addView(
+                    actionsRow,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ),
+                )
+            }
+            hero.heroSpotlightBottomActionsSlot.isVisible = true
+            playParams.width = 0
+            hero.heroSpotlightPlayBtn.minHeight = (40 * density).toInt()
+            hero.heroSpotlightLikeBtn.minWidth = (40 * density).toInt()
+            hero.heroSpotlightLikeBtn.minHeight = (40 * density).toInt()
+        } else {
+            if (actionsRow.parent !== hero.heroSpotlightMetadataColumn) {
+                (actionsRow.parent as? ViewGroup)?.removeView(actionsRow)
+                hero.heroSpotlightMetadataColumn.addView(actionsRow)
+                val rowParams = actionsRow.layoutParams as? ViewGroup.MarginLayoutParams
+                if (rowParams != null) {
+                    rowParams.topMargin = (10 * density).toInt()
+                    actionsRow.layoutParams = rowParams
+                }
+            }
+            hero.heroSpotlightBottomActionsSlot.isVisible = false
+            playParams.width = ViewGroup.LayoutParams.WRAP_CONTENT
+            hero.heroSpotlightPlayBtn.minHeight = (36 * density).toInt()
+            hero.heroSpotlightLikeBtn.minWidth = (36 * density).toInt()
+            hero.heroSpotlightLikeBtn.minHeight = (36 * density).toInt()
+        }
+        hero.heroSpotlightPlayBtn.layoutParams = playParams
+        hero.heroSpotlightLikeBtn.layoutParams = likeParams
+    }
+
+    private fun applySkeletonResponsiveLayout(
+        binding: FragmentHomeFeedBinding,
+        metrics: ResponsiveLayoutMetrics,
+    ) {
+        val skeletonRoot = binding.homeLoadingLayout.findViewById<View>(R.id.skeleton_root) ?: return
+        val skeletonBinding = LayoutHomeFeedSkeletonBinding.bind(skeletonRoot)
+        val density = resources.displayMetrics.density
+        val coverSizePx = ((if (metrics.isHeroActionsStacked) 88 else 104) * density).toInt()
+        val coverParams = skeletonBinding.skeletonHeroCover.layoutParams
+        if (coverParams.width != coverSizePx || coverParams.height != coverSizePx) {
+            coverParams.width = coverSizePx
+            coverParams.height = coverSizePx
+            skeletonBinding.skeletonHeroCover.layoutParams = coverParams
+        }
+        skeletonBinding.skeletonHeroActionsInline.isVisible = !metrics.isHeroActionsStacked
+        skeletonBinding.skeletonHeroActionsStacked.isVisible = metrics.isHeroActionsStacked
+        skeletonBinding.skeletonQuickAccess2col.isVisible = metrics.quickAccessSpanCount == 2
+        skeletonBinding.skeletonQuickAccess1col.isVisible = metrics.quickAccessSpanCount == 1
+    }
+
     override fun onDestroyBinding(binding: FragmentHomeFeedBinding) {
         feedModel.saveScrollY(binding.homeFeedScroll.scrollY)
         super.onDestroyBinding(binding)
@@ -1366,5 +1515,7 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
         becauseYouListenAdapter = null
         offlineBackupAdapter = null
         currentHeroTrack = null
+        binding.homeHeroSpotlight.heroSpotlightPlayBtn.icon = null
+        heroPlayLoadingDrawable = null
     }
 }

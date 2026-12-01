@@ -64,7 +64,7 @@ class OnlineAlbumTrackAdapter(
             val loading = isCurrentlyLoading(track.id)
             val playing = isCurrentlyPlaying(track)
 
-            if (playing) {
+            if (playing || loading) {
                 binding.albumTrackNumber.setTextColor(
                     context.getAttrColorCompat(androidx.appcompat.R.attr.colorPrimary)
                 )
@@ -83,6 +83,7 @@ class OnlineAlbumTrackAdapter(
             val isShowingEqualizer = playing && !loading
             binding.albumTrackNumber.isInvisible = isShowingEqualizer
             binding.albumTrackPlayingIndicator.setAnimatedPlayingIndicator(isShowingEqualizer)
+            binding.albumTrackLoading.contentDescription = context.getString(R.string.desc_loading_playback)
             binding.albumTrackLoading.isVisible = loading
             binding.albumTrackPlayButton.isVisible = !loading
             binding.albumTrackPlayButton.setIconResource(
@@ -161,7 +162,9 @@ class OnlineAlbumTrackAdapter(
             }
 
             binding.root.setOnClickListener {
-                onPlayClick(track)
+                if (!isCurrentlyLoading(track.id)) {
+                    onPlayClick(track)
+                }
             }
 
             if (onTrackLongClick != null) {

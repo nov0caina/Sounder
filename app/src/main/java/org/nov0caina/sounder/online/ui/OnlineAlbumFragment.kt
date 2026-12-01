@@ -6,7 +6,9 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.view.animation.AccelerateDecelerateInterpolator
+import android.widget.LinearLayout
 import androidx.core.view.isVisible
 import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
@@ -21,6 +23,8 @@ import coil3.load
 import coil3.request.crossfade
 import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.progressindicator.CircularProgressIndicatorSpec
+import com.google.android.material.progressindicator.IndeterminateDrawable
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.transition.MaterialSharedAxis
 import dagger.hilt.android.AndroidEntryPoint
@@ -49,11 +53,14 @@ import org.nov0caina.sounder.online.model.OnlineTrack
 import org.nov0caina.sounder.playback.PlaySong
 import org.nov0caina.sounder.playback.PlaybackViewModel
 import org.oxycblt.musikr.Song
+import org.nov0caina.sounder.ui.ResponsiveLayoutMetrics
 import org.nov0caina.sounder.ui.ScrollToTopPillController
 import org.nov0caina.sounder.ui.ScrollableToTop
 import org.nov0caina.sounder.ui.SmartScrollToTop
 import org.nov0caina.sounder.ui.ViewBindingFragment
+import org.nov0caina.sounder.ui.createButtonLoadingDrawable
 import org.nov0caina.sounder.util.collect
+import org.nov0caina.sounder.util.getAttrColorCompat
 import org.nov0caina.sounder.util.navigateSafe
 import org.nov0caina.sounder.util.showToast
 
@@ -81,6 +88,7 @@ class OnlineAlbumFragment :
     private var lastAppBarVerticalOffset: Int = 0
     private var lastRenderedDetail: OnlineAlbumDetail? = null
     private var lastDownloadStatuses: Map<String, DownloadStatus>? = null
+    private var albumPlayLoadingDrawable: IndeterminateDrawable<CircularProgressIndicatorSpec>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -95,6 +103,7 @@ class OnlineAlbumFragment :
         super.onBindingCreated(binding, savedInstanceState)
 
         spacingSmall = resources.getDimensionPixelSize(R.dimen.spacing_small)
+        applyResponsiveAlbumActionsLayout(binding)
         binding.albumAppbar.addOnOffsetChangedListener(this)
 
         val separators = setOf("&", ",", "+", "feat.", "feat", "ft.", "ft", "with", "vs.")
@@ -177,7 +186,7 @@ class OnlineAlbumFragment :
             },
             isDownloaded = { track -> albumModel.isDownloaded(track) },
             isDownloading = { track -> albumModel.isEnqueuedOrDownloading(track) },
-            isCurrentlyLoading = { trackId -> albumModel.loadingTrackId.value == trackId },
+            isCurrentlyLoading = { trackId -> isTrackLoading(trackId) },
             isCurrentlyPlaying = { track -> isTrackPlaying(track) },
             albumArtist = args.artistName,
             onTrackLongClick = { track ->
@@ -230,6 +239,7 @@ class OnlineAlbumFragment :
         ).also { it.attachToRecyclerView(binding.albumTracklistRecycler) }
 
         binding.albumPlayButton.setOnClickListener {
+            if (albumModel.isAlbumPlayLoading.value) return@setOnClickListener
             if (isAlbumCurrent()) {
                 playbackModel.togglePlaying()
             } else {
@@ -367,6 +377,11 @@ class OnlineAlbumFragment :
             updateAlbumPlayButton()
         }
 
+        collect(playbackModel.isBuffering) {
+            tracklistAdapter?.refreshTrackStates()
+            updateAlbumPlayButton()
+        }
+
         collect(albumModel.albumDetail) { detail ->
             if (detail != null && detail != lastRenderedDetail) {
                 renderAlbumDetail(binding, detail, restoreScrollAndBanner = false)
@@ -417,6 +432,10 @@ class OnlineAlbumFragment :
             }
             scrollToTopController?.setSuppressed(!binding.albumScroll.isVisible)
             binding.albumProgress.isVisible = isLoading && hasData
+        }
+
+        collect(albumModel.isAlbumPlayLoading) {
+            updateAlbumPlayButton()
         }
 
         collect(albumModel.loadingTrackId) {
@@ -587,15 +606,45 @@ class OnlineAlbumFragment :
         return playbackModel.isPlaying.value && isAlbumCurrent()
     }
 
+    private fun isTrackLoading(trackId: String): Boolean {
+        if (albumModel.loadingTrackId.value == trackId) return true
+        val activeTrackId = (playbackModel.song.value as? OnlineSong)?.onlineTrack?.id
+        return playbackModel.isBuffering.value && activeTrackId == trackId
+    }
+
     private fun updateAlbumPlayButton() {
         val b = binding ?: return
+        val isResolving = albumModel.isAlbumPlayLoading.value
+        val isBufferingAlbum = playbackModel.isBuffering.value && isAlbumCurrent()
+        if (isResolving || isBufferingAlbum) {
+            b.albumPlayButton.isClickable = !isResolving
+            b.albumPlayButton.setText(R.string.btn_loading)
+            val drawable =
+                albumPlayLoadingDrawable
+                    ?: createButtonLoadingDrawable(
+                        context = requireContext(),
+                        sizeDp = 18,
+                        indicatorColor =
+                            requireContext()
+                                .getAttrColorCompat(
+                                    com.google.android.material.R.attr.colorOnPrimary
+                                )
+                                .defaultColor,
+                    ).also { albumPlayLoadingDrawable = it }
+            b.albumPlayButton.icon = drawable
+            b.albumPlayButton.contentDescription = getString(R.string.desc_loading_playback)
+            return
+        }
+        b.albumPlayButton.isClickable = true
         val playing = isAlbumPlaying()
         if (playing) {
             b.albumPlayButton.setText(R.string.btn_pause)
             b.albumPlayButton.setIconResource(R.drawable.ic_pause_24)
+            b.albumPlayButton.contentDescription = getString(R.string.btn_pause)
         } else {
             b.albumPlayButton.setText(R.string.play_album)
             b.albumPlayButton.setIconResource(R.drawable.ic_play_24)
+            b.albumPlayButton.contentDescription = getString(R.string.play_album)
         }
     }
 
@@ -801,8 +850,39 @@ class OnlineAlbumFragment :
         binding.albumMoreRecycler.adapter = null
         tracklistAdapter = null
         moreAlbumsAdapter = null
+        binding.albumPlayButton.icon = null
+        albumPlayLoadingDrawable = null
         stopSkeletonPulse()
         skeletonAnimator = null
+    }
+
+    private fun applyResponsiveAlbumActionsLayout(binding: FragmentOnlineAlbumBinding) {
+        val stackButtons = ResponsiveLayoutMetrics.from(resources).shouldStackDualButtons
+        val container = binding.albumActionsContainer
+        val playParams = binding.albumPlayButton.layoutParams as LinearLayout.LayoutParams
+        val downloadParams = binding.albumDownloadButton.layoutParams as LinearLayout.LayoutParams
+
+        if (stackButtons) {
+            container.orientation = LinearLayout.VERTICAL
+            playParams.width = ViewGroup.LayoutParams.MATCH_PARENT
+            playParams.weight = 0f
+            playParams.marginEnd = 0
+            downloadParams.width = ViewGroup.LayoutParams.MATCH_PARENT
+            downloadParams.weight = 0f
+            downloadParams.marginStart = 0
+            downloadParams.topMargin = spacingSmall
+        } else {
+            container.orientation = LinearLayout.HORIZONTAL
+            playParams.width = 0
+            playParams.weight = 1f
+            playParams.marginEnd = spacingSmall
+            downloadParams.width = 0
+            downloadParams.weight = 1f
+            downloadParams.marginStart = spacingSmall
+            downloadParams.topMargin = 0
+        }
+        binding.albumPlayButton.layoutParams = playParams
+        binding.albumDownloadButton.layoutParams = downloadParams
     }
 }
 

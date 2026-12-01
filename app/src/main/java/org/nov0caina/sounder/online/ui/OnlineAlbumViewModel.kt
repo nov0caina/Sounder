@@ -5,12 +5,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.nov0caina.sounder.online.cache.StreamingCacheManager
 import org.nov0caina.sounder.online.download.DownloadItem
 import org.nov0caina.sounder.online.download.DownloadManager
 import org.nov0caina.sounder.online.model.OnlineAlbumDetail
@@ -53,14 +55,49 @@ internal class OnlineAlbumUiStateHolder {
     }
 }
 
+/** Coordinates mutually-safe loading states for album-level and track-level playback actions. */
+internal class OnlineAlbumPlayLoadingController {
+    private val _isAlbumPlayLoading = MutableStateFlow(false)
+    val isAlbumPlayLoading: StateFlow<Boolean> = _isAlbumPlayLoading.asStateFlow()
+
+    private val _loadingTrackId = MutableStateFlow<String?>(null)
+    val loadingTrackId: StateFlow<String?> = _loadingTrackId.asStateFlow()
+
+    suspend fun runAlbumPlay(trackId: String, block: suspend () -> Unit): Boolean {
+        if (_isAlbumPlayLoading.value) return false
+        _isAlbumPlayLoading.value = true
+        return try {
+            runTrackPlay(trackId, block)
+            true
+        } finally {
+            _isAlbumPlayLoading.value = false
+        }
+    }
+
+    suspend fun runTrackPlay(trackId: String, block: suspend () -> Unit) {
+        _loadingTrackId.value = trackId
+        try {
+            block()
+        } finally {
+            if (_loadingTrackId.value == trackId) {
+                _loadingTrackId.value = null
+            }
+        }
+    }
+}
+
 @HiltViewModel
 class OnlineAlbumViewModel @Inject constructor(
     private val repository: OnlineMusicRepository,
-    val downloadManager: DownloadManager
+    val downloadManager: DownloadManager,
+    private val streamingCacheManager: StreamingCacheManager,
 ) : ViewModel() {
 
     private val uiStateHolder = OnlineAlbumUiStateHolder()
     val uiState: StateFlow<OnlineAlbumUiState> = uiStateHolder.uiState
+
+    private val playLoadingController = OnlineAlbumPlayLoadingController()
+    private val playbackJobCoordinator = OnlinePlaybackJobCoordinator()
 
     private val _albumDetail = MutableStateFlow<OnlineAlbumDetail?>(null)
     val albumDetail: StateFlow<OnlineAlbumDetail?> = _albumDetail.asStateFlow()
@@ -71,8 +108,9 @@ class OnlineAlbumViewModel @Inject constructor(
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
-    private val _loadingTrackId = MutableStateFlow<String?>(null)
-    val loadingTrackId: StateFlow<String?> = _loadingTrackId.asStateFlow()
+    val isAlbumPlayLoading: StateFlow<Boolean> = playLoadingController.isAlbumPlayLoading
+
+    val loadingTrackId: StateFlow<String?> = playLoadingController.loadingTrackId
 
     val downloads: StateFlow<List<DownloadItem>> = downloadManager.downloads
 
@@ -152,6 +190,10 @@ class OnlineAlbumViewModel @Inject constructor(
         if (localSong != null) {
             return localSong
         }
+        if (streamingCacheManager.isTrackFullyCached(track.id)) {
+            val resolvedDuration = if (track.durationMs > 0) track.durationMs else 0L
+            return OnlineSong(track.copy(durationMs = resolvedDuration), Uri.parse("sounder://stream/${track.id}"))
+        }
         val targetUri = when {
             !streamUrl.isNullOrBlank() -> Uri.parse(streamUrl)
             !track.streamUrl.isNullOrBlank() -> Uri.parse(track.streamUrl)
@@ -163,51 +205,56 @@ class OnlineAlbumViewModel @Inject constructor(
 
     fun playTrack(track: OnlineTrack, playbackModel: PlaybackViewModel) {
         viewModelScope.launch {
-            _loadingTrackId.value = track.id
-            try {
-                val localFile = downloadManager.getDownloadedFile(track)
-                val targetSong: Song = if (localFile != null && localFile.exists()) {
-                    val resolvedDuration = if (track.durationMs > 0) track.durationMs else 0L
-                    OnlineSong(track.copy(durationMs = resolvedDuration), Uri.fromFile(localFile))
-                } else {
-                    val localSong = downloadManager.findSongInLibrary(track)
-                    if (localSong != null) {
-                        localSong
-                    } else {
-                        val streamInfo = repository.resolveStreamInfo(track.id, title = track.title, artist = track.artist)
-                        if (streamInfo != null && streamInfo.url.isNotBlank()) {
-                            val resolvedDuration = if (track.durationMs > 0) track.durationMs else streamInfo.durationMs
-                            OnlineSong(track.copy(durationMs = resolvedDuration), Uri.parse(streamInfo.url))
-                        } else {
-                            toSong(track)
-                        }
-                    }
-                }
-
-                val allTracks = _albumDetail.value?.tracks ?: listOf(track)
-                val queue = allTracks.map { t ->
-                    if (t.id == track.id) targetSong else toSong(t)
-                }
-                val finalQueue = if (queue.any { it.uid.toString() == targetSong.uid.toString() }) queue else listOf(targetSong) + queue
-                playbackModel.play(targetSong, finalQueue)
-
-                // Silent background prefetching for the other album tracks so ExoPlayer plays them instantly
-                launch(Dispatchers.IO) {
-                    allTracks.filter { it.id != track.id }.forEach { t ->
-                        try {
-                            if (downloadManager.getDownloadedFile(t)?.exists() != true && downloadManager.findSongInLibrary(t) == null) {
-                                repository.resolveStreamInfo(t.id, title = t.title, artist = t.artist)
-                            }
-                        } catch (e: Exception) {
-                            L.w(e, "Prefetch failed for album track %s", t.title)
-                        }
-                    }
-                }
-            } catch (e: Exception) {
-                L.e(e, "Failed to play track %s", track.title)
-            } finally {
-                _loadingTrackId.value = null
+            playLoadingController.runTrackPlay(track.id) {
+                resolveAndPlayTrack(track, playbackModel)
             }
+        }
+    }
+
+    private suspend fun resolveAndPlayTrack(track: OnlineTrack, playbackModel: PlaybackViewModel) {
+        playbackJobCoordinator.cancelBackgroundWork()
+        try {
+            val localFile = downloadManager.getDownloadedFile(track)
+            val targetSong: Song = if (localFile != null && localFile.exists()) {
+                val resolvedDuration = if (track.durationMs > 0) track.durationMs else 0L
+                OnlineSong(track.copy(durationMs = resolvedDuration), Uri.fromFile(localFile))
+            } else {
+                val localSong = downloadManager.findSongInLibrary(track)
+                if (localSong != null) {
+                    localSong
+                } else if (streamingCacheManager.isTrackFullyCached(track.id)) {
+                    val resolvedDuration = if (track.durationMs > 0) track.durationMs else 0L
+                    OnlineSong(track.copy(durationMs = resolvedDuration), Uri.parse("sounder://stream/${track.id}"))
+                } else {
+                    val streamInfo = repository.resolveStreamInfo(track.id, title = track.title, artist = track.artist)
+                    if (streamInfo != null && streamInfo.url.isNotBlank()) {
+                        val resolvedDuration = if (track.durationMs > 0) track.durationMs else streamInfo.durationMs
+                        OnlineSong(track.copy(durationMs = resolvedDuration), Uri.parse(streamInfo.url))
+                    } else {
+                        toSong(track)
+                    }
+                }
+            }
+
+            val allTracks = _albumDetail.value?.tracks ?: listOf(track)
+            val queue = allTracks.map { t ->
+                if (t.id == track.id) targetSong else toSong(t)
+            }
+            val finalQueue = if (queue.any { it.uid.toString() == targetSong.uid.toString() }) queue else listOf(targetSong) + queue
+            playbackModel.play(targetSong, finalQueue)
+
+            playbackJobCoordinator.scheduleTrackPrefetch(
+                scope = viewModelScope,
+                tracks = allTracks,
+                currentTrackId = track.id,
+                downloadManager = downloadManager,
+                streamingCacheManager = streamingCacheManager,
+                repository = repository,
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            L.e(e, "Failed to play track %s", track.title)
         }
     }
 
@@ -251,9 +298,13 @@ class OnlineAlbumViewModel @Inject constructor(
      * Plays the entire album starting with Track 1 immediately, enqueuing all tracks.
      */
     fun playAlbum(playbackModel: PlaybackViewModel) {
-        val tracks = _albumDetail.value?.tracks ?: return
-        if (tracks.isEmpty()) return
-        playTrack(tracks.first(), playbackModel)
+        if (playLoadingController.isAlbumPlayLoading.value) return
+        val firstTrack = _albumDetail.value?.tracks?.firstOrNull() ?: return
+        viewModelScope.launch {
+            playLoadingController.runAlbumPlay(firstTrack.id) {
+                resolveAndPlayTrack(firstTrack, playbackModel)
+            }
+        }
     }
 
     fun downloadAlbum(allowMeteredNetwork: Boolean = false) {

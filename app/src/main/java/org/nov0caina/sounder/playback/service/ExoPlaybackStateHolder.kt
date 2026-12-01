@@ -32,6 +32,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer
 import androidx.media3.exoplayer.BaseRenderer
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.RenderersFactory
 import androidx.media3.exoplayer.audio.DefaultAudioSink
@@ -137,7 +138,8 @@ class ExoPlaybackStateHolder(
                 ?: mediaItem.mediaMetadata.extras?.getLong("durationMs")?.takeIf { it > 0 }
                 ?: Long.MAX_VALUE
             val clampedPosition = player.currentPosition.coerceAtLeast(0).coerceAtMost(duration)
-            return Progression.from(player.playWhenReady, player.isPlaying, clampedPosition)
+            val isBuffering = computeIsBuffering(player.playWhenReady, player.playbackState)
+            return Progression.from(player.playWhenReady, player.isPlaying, clampedPosition, isBuffering)
         }
 
     override val repeatMode
@@ -829,8 +831,19 @@ class ExoPlaybackStateHolder(
                 )
             }
 
+            val loadControl =
+                DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(
+                        MIN_BUFFER_MS,
+                        MAX_BUFFER_MS,
+                        BUFFER_FOR_PLAYBACK_MS,
+                        BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
+                    )
+                    .build()
+
             val exoPlayer =
                 ExoPlayer.Builder(context, audioRenderer)
+                    .setLoadControl(loadControl)
                     .setMediaSourceFactory(mediaSourceFactory)
                     // Enable automatic WakeLock support
                     .setWakeMode(C.WAKE_MODE_LOCAL)
@@ -859,7 +872,18 @@ class ExoPlaybackStateHolder(
         }
     }
 
-    private companion object {
-        const val SAVE_BUFFER = 5000L
+    companion object {
+        private const val SAVE_BUFFER = 5000L
+        internal const val MIN_BUFFER_MS = 15_000
+        internal const val MAX_BUFFER_MS = 50_000
+        internal const val BUFFER_FOR_PLAYBACK_MS = 600
+        internal const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 1_500
+
+        /**
+         * Returns true only when ExoPlayer intends to play and is explicitly in [Player.STATE_BUFFERING],
+         * excluding transient audio-focus pauses where [Player.STATE_READY] remains active.
+         */
+        internal fun computeIsBuffering(playWhenReady: Boolean, playbackState: Int): Boolean =
+            playWhenReady && playbackState == Player.STATE_BUFFERING
     }
 }

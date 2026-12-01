@@ -43,6 +43,8 @@ import coil3.ImageLoader
 import com.google.android.material.R as MR
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.progressindicator.CircularProgressIndicatorSpec
+import com.google.android.material.progressindicator.IndeterminateDrawable
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlin.math.abs
@@ -78,6 +80,7 @@ import org.nov0caina.sounder.ui.ViewBindingFragment
 import org.nov0caina.sounder.ui.animateScaleSpring
 import org.nov0caina.sounder.ui.attachSpringTouchFeedback
 import org.nov0caina.sounder.ui.cancelScaleSpring
+import org.nov0caina.sounder.ui.createButtonLoadingDrawable
 import org.nov0caina.sounder.ui.performSpringPop
 import org.nov0caina.sounder.util.MediaDeletionUtil
 import org.nov0caina.sounder.util.collectImmediately
@@ -117,6 +120,7 @@ class PlaybackPanelFragment :
     private var equalizerLauncher: ActivityResultLauncher<Intent>? = null
     private var userAwarePagerCallback: UserAwarePagerCallback? = null
     private var lastPlayingState: Boolean? = null
+    private var playPauseLoadingDrawable: IndeterminateDrawable<CircularProgressIndicatorSpec>? = null
 
     @Inject lateinit var downloadManager: DownloadManager
     @Inject lateinit var musicRepository: MusicRepository
@@ -338,7 +342,7 @@ class PlaybackPanelFragment :
         collectImmediately(playbackModel.parent, ::updateParent)
         collectImmediately(playbackModel.positionDs, ::updatePosition)
         collectImmediately(playbackModel.repeatMode, ::updateRepeat)
-        collectImmediately(playbackModel.isPlaying, ::updatePlaying)
+        collectImmediately(playbackModel.isPlaying, playbackModel.isBuffering, ::updatePlaying)
         collectImmediately(playbackModel.isShuffled, ::updateShuffled)
         collectImmediately(playbackModel.pagerQueue, ::updatePager)
         collectImmediately(musicModel.favoriteSongUids) { uids ->
@@ -391,6 +395,8 @@ class PlaybackPanelFragment :
     override fun onDestroyBinding(binding: FragmentPlaybackPanelBinding) {
         binding.playbackPager?.cancelScaleSpring()
         lastPlayingState = null
+        binding.playbackPlayPause.icon = null
+        playPauseLoadingDrawable = null
         equalizerLauncher = null
         binding.playbackRepeat.clearPendingIcon()
         binding.playbackSong.isSelected = false
@@ -535,13 +541,30 @@ class PlaybackPanelFragment :
         repeatButton.setIconResource(repeatMode.icon)
     }
 
-    private fun updatePlaying(isPlaying: Boolean) {
+    private fun updatePlaying(isPlaying: Boolean, isBuffering: Boolean) {
         val playPauseButton = requireBinding().playbackPlayPause
         playPauseButton.isChecked = isPlaying
-        playPauseButton.setIconResource(
-            if (isPlaying) R.drawable.ic_pause_24 else R.drawable.ic_play_24
-        )
-        requireBinding().playbackSeekBar?.setWaveEnabled(isPlaying)
+        playPauseButton.isClickable = true
+        if (isBuffering) {
+            val drawable =
+                playPauseLoadingDrawable
+                    ?: createButtonLoadingDrawable(
+                        context = requireContext(),
+                        sizeDp = 24,
+                        indicatorColor =
+                            requireContext()
+                                .getAttrColorCompat(MR.attr.colorOnPrimary)
+                                .defaultColor,
+                    ).also { playPauseLoadingDrawable = it }
+            playPauseButton.icon = drawable
+            playPauseButton.contentDescription = getString(R.string.desc_loading_playback)
+        } else {
+            playPauseButton.setIconResource(
+                if (isPlaying) R.drawable.ic_pause_24 else R.drawable.ic_play_24
+            )
+            playPauseButton.contentDescription = getString(R.string.desc_play_pause)
+        }
+        requireBinding().playbackSeekBar?.setWaveEnabled(isPlaying && !isBuffering)
         val shouldAnimate = lastPlayingState != null && lastPlayingState != isPlaying
         updateCoverScale(isPlaying, animate = shouldAnimate)
         lastPlayingState = isPlaying

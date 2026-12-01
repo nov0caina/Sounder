@@ -316,6 +316,8 @@ private constructor(
     val isPlaying: Boolean,
     /** Whether the player is actively playing audio in this moment. */
     private val isAdvancing: Boolean,
+    /** Whether the player is buffering while attempting to start or resume playback. */
+    val isBuffering: Boolean,
     /** The position when this instance was created, in milliseconds. */
     private val initPositionMs: Long,
     /** The time this instance was created, as a unix epoch timestamp. */
@@ -368,11 +370,13 @@ private constructor(
         other is Progression &&
             isPlaying == other.isPlaying &&
             isAdvancing == other.isAdvancing &&
+            isBuffering == other.isBuffering &&
             initPositionMs == other.initPositionMs
 
     override fun hashCode(): Int {
         var result = isPlaying.hashCode()
         result = 31 * result + isAdvancing.hashCode()
+        result = 31 * result + isBuffering.hashCode()
         result = 31 * result + initPositionMs.hashCode()
         return result
     }
@@ -385,27 +389,38 @@ private constructor(
          *   future.
          * @param isAdvancing Whether the player is actively playing audio in this moment.
          * @param positionMs The current position of the player.
+         * @param isBuffering Whether ExoPlayer is actively buffering for impending playback.
          */
-        fun from(isPlaying: Boolean, isAdvancing: Boolean, positionMs: Long) =
+        fun from(
+            isPlaying: Boolean,
+            isAdvancing: Boolean,
+            positionMs: Long,
+            isBuffering: Boolean = false,
+        ) =
             Progression(
                 isPlaying,
                 // Minor sanity check: Make sure that advancing can't occur if already paused.
                 isPlaying && isAdvancing,
+                // Buffering UI applies only while playback is desired and audio is not advancing yet.
+                isPlaying && !isAdvancing && isBuffering,
                 positionMs,
-                SystemClock.elapsedRealtime(),
+                elapsedRealtimeSafe(),
             )
 
         fun nil() =
             Progression(
                 isPlaying = false,
                 isAdvancing = false,
+                isBuffering = false,
                 initPositionMs = 0,
-                creationTime =
-                    try {
-                        SystemClock.elapsedRealtime()
-                    } catch (_: RuntimeException) {
-                        0L
-                    },
+                creationTime = elapsedRealtimeSafe(),
             )
+
+        private fun elapsedRealtimeSafe(): Long =
+            try {
+                SystemClock.elapsedRealtime()
+            } catch (_: RuntimeException) {
+                0L
+            }
     }
 }

@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.nov0caina.sounder.R
+import org.nov0caina.sounder.online.cache.StreamingCacheManager
 import org.nov0caina.sounder.online.download.DownloadItem
 import org.nov0caina.sounder.online.download.DownloadManager
 import org.nov0caina.sounder.online.exclusion.RecommendationExclusionFilter
@@ -190,11 +191,14 @@ internal class DiscoverQueryCoordinator(
 class DiscoverViewModel @Inject constructor(
     private val repository: OnlineMusicRepository,
     val downloadManager: DownloadManager,
+    private val streamingCacheManager: StreamingCacheManager,
     val exclusionManager: RecommendationExclusionManager,
 ) : ViewModel() {
 
     var artistsRecyclerState: Parcelable? = null
     var songsRecyclerState: Parcelable? = null
+
+    private val playbackJobCoordinator = OnlinePlaybackJobCoordinator()
 
     private val queryCoordinator = DiscoverQueryCoordinator(
         repository = repository,
@@ -314,6 +318,10 @@ class DiscoverViewModel @Inject constructor(
         if (localSong != null) {
             return localSong
         }
+        if (streamingCacheManager.isTrackFullyCached(track.id)) {
+            val resolvedDuration = if (track.durationMs > 0) track.durationMs else 0L
+            return OnlineSong(track.copy(durationMs = resolvedDuration), Uri.parse("sounder://stream/${track.id}"))
+        }
         val targetUri = when {
             !streamUrl.isNullOrBlank() -> Uri.parse(streamUrl)
             !track.streamUrl.isNullOrBlank() -> Uri.parse(track.streamUrl)
@@ -333,6 +341,10 @@ class DiscoverViewModel @Inject constructor(
         if (localSong != null) {
             return localSong
         }
+        if (streamingCacheManager.isTrackFullyCached(track.id)) {
+            val resolvedDuration = if (track.durationMs > 0) track.durationMs else 0L
+            return OnlineSong(track.copy(durationMs = resolvedDuration), Uri.parse("sounder://stream/${track.id}"))
+        }
         val streamInfo = repository.resolveStreamInfo(track.id, title = track.title, artist = track.artist)
         if (streamInfo != null && streamInfo.url.isNotBlank()) {
             val resolvedDuration = if (track.durationMs > 0) track.durationMs else streamInfo.durationMs
@@ -342,6 +354,8 @@ class DiscoverViewModel @Inject constructor(
     }
 
     fun playTrack(track: OnlineTrack, playbackModel: PlaybackViewModel) {
+        if (_loadingTrackId.value == track.id) return
+        playbackJobCoordinator.cancelBackgroundWork()
         viewModelScope.launch {
             _loadingTrackId.value = track.id
             L.d("playTrack: Resolving stream for %s (%s)", track.title, track.id)
@@ -359,23 +373,22 @@ class DiscoverViewModel @Inject constructor(
                 }
                 playbackModel.play(targetSong, finalQueue)
 
-                launch(Dispatchers.IO) {
-                    queueTracks.filter { it.id != track.id }.take(20).forEach { t ->
-                        try {
-                            if (downloadManager.getDownloadedFile(t)?.exists() != true &&
-                                downloadManager.findSongInLibrary(t) == null
-                            ) {
-                                repository.resolveStreamInfo(t.id, title = t.title, artist = t.artist)
-                            }
-                        } catch (e: Exception) {
-                            L.w(e, "Prefetch failed for search track %s", t.title)
-                        }
-                    }
-                }
+                playbackJobCoordinator.scheduleTrackPrefetch(
+                    scope = viewModelScope,
+                    tracks = queueTracks,
+                    currentTrackId = track.id,
+                    downloadManager = downloadManager,
+                    streamingCacheManager = streamingCacheManager,
+                    repository = repository,
+                )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 L.e(e, "Failed to resolve stream and play online track %s", track.title)
             } finally {
-                _loadingTrackId.value = null
+                if (_loadingTrackId.value == track.id) {
+                    _loadingTrackId.value = null
+                }
             }
         }
     }
@@ -387,6 +400,8 @@ class DiscoverViewModel @Inject constructor(
     ) {
         if (tracks.isEmpty()) return
         val starter = if (shuffle) tracks.random() else tracks.first()
+        if (_loadingTrackId.value == starter.id) return
+        playbackJobCoordinator.cancelBackgroundWork()
         viewModelScope.launch {
             _loadingTrackId.value = starter.id
             try {
@@ -405,23 +420,22 @@ class DiscoverViewModel @Inject constructor(
                     if (shuffle) ShuffleMode.ON else ShuffleMode.OFF,
                 )
 
-                launch(Dispatchers.IO) {
-                    tracks.filter { it.id != starter.id }.take(20).forEach { t ->
-                        try {
-                            if (downloadManager.getDownloadedFile(t)?.exists() != true &&
-                                downloadManager.findSongInLibrary(t) == null
-                            ) {
-                                repository.resolveStreamInfo(t.id, title = t.title, artist = t.artist)
-                            }
-                        } catch (e: Exception) {
-                            L.w(e, "Prefetch failed for track %s", t.title)
-                        }
-                    }
-                }
+                playbackJobCoordinator.scheduleTrackPrefetch(
+                    scope = viewModelScope,
+                    tracks = tracks,
+                    currentTrackId = starter.id,
+                    downloadManager = downloadManager,
+                    streamingCacheManager = streamingCacheManager,
+                    repository = repository,
+                )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 L.e(e, "Failed to start playback for track collection")
             } finally {
-                _loadingTrackId.value = null
+                if (_loadingTrackId.value == starter.id) {
+                    _loadingTrackId.value = null
+                }
             }
         }
     }

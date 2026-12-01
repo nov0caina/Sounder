@@ -48,6 +48,7 @@ class OnlineCatalogActionViewModel @Inject constructor(
 
     private val preloadedAlbums = ConcurrentHashMap<String, OnlineAlbumDetail>()
     private val preloadedArtistTracks = ConcurrentHashMap<String, List<OnlineTrack>>()
+    private val playbackJobCoordinator = OnlinePlaybackJobCoordinator()
 
     fun cachePreloadedAlbum(detail: OnlineAlbumDetail) {
         if (detail.id.isNotBlank()) {
@@ -370,17 +371,13 @@ class OnlineCatalogActionViewModel @Inject constructor(
     }
 
     private fun prefetchTracks(tracks: List<OnlineTrack>, excludeId: String? = null) {
-        viewModelScope.launch(Dispatchers.IO) {
-            tracks.filter { it.id != excludeId }.take(15).forEach { t ->
-                try {
-                    if (downloadManager.getDownloadedFile(t)?.exists() != true &&
-                        downloadManager.findSongInLibrary(t) == null
-                    ) {
-                        repository.resolveStreamInfo(t.id, title = t.title, artist = t.artist)
-                    }
-                } catch (_: Exception) {
-                }
-            }
-        }
+        playbackJobCoordinator.scheduleTrackPrefetch(
+            scope = viewModelScope,
+            tracks = tracks,
+            currentTrackId = excludeId,
+            downloadManager = downloadManager,
+            streamingCacheManager = streamingCacheManager,
+            repository = repository,
+        )
     }
 }

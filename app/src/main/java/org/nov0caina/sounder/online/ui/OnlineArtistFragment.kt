@@ -21,6 +21,8 @@ import coil3.load
 import coil3.request.crossfade
 import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.progressindicator.CircularProgressIndicatorSpec
+import com.google.android.material.progressindicator.IndeterminateDrawable
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.transition.MaterialSharedAxis
 import dagger.hilt.android.AndroidEntryPoint
@@ -47,11 +49,13 @@ import org.nov0caina.sounder.playback.PlaySong
 import org.nov0caina.sounder.playback.PlaybackViewModel
 import org.oxycblt.musikr.Song
 import org.nov0caina.sounder.ui.MotionPhysics
+import org.nov0caina.sounder.ui.ResponsiveLayoutMetrics
 import org.nov0caina.sounder.ui.ScrollToTopPillController
 import org.nov0caina.sounder.ui.ScrollableToTop
 import org.nov0caina.sounder.ui.SmartScrollToTop
 import org.nov0caina.sounder.ui.ViewBindingFragment
 import org.nov0caina.sounder.ui.attachSpringTouchFeedback
+import org.nov0caina.sounder.ui.createButtonLoadingDrawable
 import org.nov0caina.sounder.ui.performSpringPop
 import org.nov0caina.sounder.util.collect
 import org.nov0caina.sounder.util.getAttrColorCompat
@@ -87,6 +91,7 @@ class OnlineArtistFragment :
     private var lastAppBarVerticalOffset: Int = 0
     private var lastRenderedDetail: OnlineArtistDetail? = null
     private var lastDownloadStatuses: Map<String, DownloadStatus>? = null
+    private var artistPlayLoadingDrawable: IndeterminateDrawable<CircularProgressIndicatorSpec>? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -150,7 +155,7 @@ class OnlineArtistFragment :
             },
             isDownloaded = { track -> artistModel.isDownloaded(track) },
             isDownloading = { track -> artistModel.isEnqueuedOrDownloading(track) },
-            isCurrentlyLoading = { trackId -> artistModel.loadingTrackId.value == trackId },
+            isCurrentlyLoading = { trackId -> isTrackLoading(trackId) },
             isCurrentlyPlaying = { track -> isTrackPlaying(track) },
             showRanking = true,
             onTrackLongClick = { track ->
@@ -266,6 +271,7 @@ class OnlineArtistFragment :
         }
 
         binding.artistPlayButton.setOnClickListener {
+            if (artistModel.loadingTrackId.value != null) return@setOnClickListener
             if (isArtistCurrentSong()) {
                 playbackModel.togglePlaying()
             } else {
@@ -334,6 +340,11 @@ class OnlineArtistFragment :
             updateArtistPlayButton()
         }
 
+        collect(playbackModel.isBuffering) {
+            topSongsAdapter?.refreshTrackStates()
+            updateArtistPlayButton()
+        }
+
         collect(artistModel.artistDetail) { detail ->
             if (detail != null && detail != lastRenderedDetail) {
                 renderArtistDetail(binding, detail, restoreScrollAndBanner = false)
@@ -394,6 +405,7 @@ class OnlineArtistFragment :
 
         collect(artistModel.loadingTrackId) {
             topSongsAdapter?.refreshTrackStates()
+            updateArtistPlayButton()
         }
 
         collect(artistModel.downloads) { items ->
@@ -521,15 +533,45 @@ class OnlineArtistFragment :
         return playbackModel.isPlaying.value && isArtistCurrentSong()
     }
 
+    private fun isTrackLoading(trackId: String): Boolean {
+        if (artistModel.loadingTrackId.value == trackId) return true
+        val activeTrackId = (playbackModel.song.value as? OnlineSong)?.onlineTrack?.id
+        return playbackModel.isBuffering.value && activeTrackId == trackId
+    }
+
     private fun updateArtistPlayButton() {
         val b = binding ?: return
+        val isResolving = artistModel.loadingTrackId.value != null
+        val isBufferingArtist = playbackModel.isBuffering.value && isArtistCurrentSong()
+        if (isResolving || isBufferingArtist) {
+            b.artistPlayButton.isClickable = !isResolving
+            b.artistPlayButton.setText(R.string.btn_loading)
+            val drawable =
+                artistPlayLoadingDrawable
+                    ?: createButtonLoadingDrawable(
+                        context = requireContext(),
+                        sizeDp = 18,
+                        indicatorColor =
+                            requireContext()
+                                .getAttrColorCompat(
+                                    com.google.android.material.R.attr.colorOnPrimary
+                                )
+                                .defaultColor,
+                    ).also { artistPlayLoadingDrawable = it }
+            b.artistPlayButton.icon = drawable
+            b.artistPlayButton.contentDescription = getString(R.string.desc_loading_playback)
+            return
+        }
+        b.artistPlayButton.isClickable = true
         val playing = isArtistPlaying()
         if (playing) {
             b.artistPlayButton.setText(R.string.btn_pause)
             b.artistPlayButton.setIconResource(R.drawable.ic_pause_24)
+            b.artistPlayButton.contentDescription = getString(R.string.btn_pause)
         } else {
             b.artistPlayButton.setText(R.string.btn_play)
             b.artistPlayButton.setIconResource(R.drawable.ic_play_24)
+            b.artistPlayButton.contentDescription = getString(R.string.btn_play)
         }
     }
 
@@ -786,8 +828,10 @@ class OnlineArtistFragment :
 
         viewToggleBtn.isVisible = releases.size > 3
         if (isGridMode) {
-            if (recycler.layoutManager !is GridLayoutManager) {
-                recycler.layoutManager = GridLayoutManager(requireContext(), 3)
+            val gridSpans = ResponsiveLayoutMetrics.from(resources).mediaGridSpanCount
+            val currentLm = recycler.layoutManager
+            if (currentLm !is GridLayoutManager || currentLm.spanCount != gridSpans) {
+                recycler.layoutManager = GridLayoutManager(requireContext(), gridSpans)
             }
             recycler.isNestedScrollingEnabled = false
             adapter?.setGridMode(true)
@@ -890,6 +934,8 @@ class OnlineArtistFragment :
         albumsAdapter = null
         singlesAdapter = null
         relatedAdapter = null
+        binding.artistPlayButton.icon = null
+        artistPlayLoadingDrawable = null
         stopSkeletonPulse()
         skeletonAnimator = null
     }

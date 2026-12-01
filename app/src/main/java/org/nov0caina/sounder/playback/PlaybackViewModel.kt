@@ -98,6 +98,10 @@ constructor(
     val isPlaying: StateFlow<Boolean>
         field = MutableStateFlow(false)
 
+    /** Whether ExoPlayer is actively buffering before audio advances. */
+    val isBuffering: StateFlow<Boolean>
+        field = MutableStateFlow(false)
+
     /** The current position, in deci-seconds (1/10th of a second). */
     val positionDs: StateFlow<Long>
         field = MutableStateFlow(0L)
@@ -214,6 +218,7 @@ constructor(
     override fun onProgressionChanged(progression: Progression) {
         L.d("Player state changed, starting new position polling")
         isPlaying.value = progression.isPlaying
+        isBuffering.value = progression.isBuffering
         playbackHistoryTracker.onSongOrStateChanged(song.value, progression.isPlaying)
         // Still need to update the position now due to co-routine launch delays
         positionDs.value = progression.calculateElapsedPositionMs().msToDs()

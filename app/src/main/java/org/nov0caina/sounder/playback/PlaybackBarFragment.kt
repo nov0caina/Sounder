@@ -21,6 +21,8 @@ package org.nov0caina.sounder.playback
 import android.os.Bundle
 import android.view.LayoutInflater
 import androidx.fragment.app.activityViewModels
+import com.google.android.material.progressindicator.CircularProgressIndicatorSpec
+import com.google.android.material.progressindicator.IndeterminateDrawable
 import dagger.hilt.android.AndroidEntryPoint
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.FragmentPlaybackBarBinding
@@ -31,7 +33,9 @@ import org.nov0caina.sounder.playback.state.RepeatMode
 import org.nov0caina.sounder.ui.MotionPhysics
 import org.nov0caina.sounder.ui.ViewBindingFragment
 import org.nov0caina.sounder.ui.attachSpringTouchFeedback
+import org.nov0caina.sounder.ui.createButtonLoadingDrawable
 import org.nov0caina.sounder.util.collectImmediately
+import org.nov0caina.sounder.util.getAttrColorCompat
 import org.oxycblt.musikr.Song
 import timber.log.Timber as L
 
@@ -44,6 +48,7 @@ import timber.log.Timber as L
 class PlaybackBarFragment : ViewBindingFragment<FragmentPlaybackBarBinding>() {
     private val playbackModel: PlaybackViewModel by activityViewModels()
     private val detailModel: DetailViewModel by activityViewModels()
+    private var playPauseLoadingDrawable: IndeterminateDrawable<CircularProgressIndicatorSpec>? = null
 
     override fun onCreateBinding(inflater: LayoutInflater) =
         FragmentPlaybackBarBinding.inflate(inflater)
@@ -76,7 +81,7 @@ class PlaybackBarFragment : ViewBindingFragment<FragmentPlaybackBarBinding>() {
 
         // -- VIEWMODEL SETUP ---
         collectImmediately(playbackModel.song, ::updateSong)
-        collectImmediately(playbackModel.isPlaying, ::updatePlaying)
+        collectImmediately(playbackModel.isPlaying, playbackModel.isBuffering, ::updatePlaying)
         collectImmediately(playbackModel.positionDs, ::updatePosition)
         collectImmediately(
             playbackModel.currentBarAction,
@@ -88,6 +93,8 @@ class PlaybackBarFragment : ViewBindingFragment<FragmentPlaybackBarBinding>() {
 
     override fun onDestroyBinding(binding: FragmentPlaybackBarBinding) {
         super.onDestroyBinding(binding)
+        binding.playbackPlayPause.icon = null
+        playPauseLoadingDrawable = null
         binding.playbackSecondaryAction.clearPendingIcon()
         // Marquee elements leak if they are not disabled when the views are destroyed.
         binding.playbackSong.isSelected = false
@@ -108,12 +115,31 @@ class PlaybackBarFragment : ViewBindingFragment<FragmentPlaybackBarBinding>() {
         binding.playbackProgressBar.max = song.durationMs.msToDs().toInt()
     }
 
-    private fun updatePlaying(isPlaying: Boolean) {
+    private fun updatePlaying(isPlaying: Boolean, isBuffering: Boolean) {
         val playPauseButton = requireBinding().playbackPlayPause
         playPauseButton.isChecked = isPlaying
-        playPauseButton.setIconResource(
-            if (isPlaying) R.drawable.ic_pause_24 else R.drawable.ic_play_24
-        )
+        playPauseButton.isClickable = true
+        if (isBuffering) {
+            val drawable =
+                playPauseLoadingDrawable
+                    ?: createButtonLoadingDrawable(
+                        context = requireContext(),
+                        sizeDp = 22,
+                        indicatorColor =
+                            requireContext()
+                                .getAttrColorCompat(
+                                    com.google.android.material.R.attr.colorOnPrimary
+                                )
+                                .defaultColor,
+                    ).also { playPauseLoadingDrawable = it }
+            playPauseButton.icon = drawable
+            playPauseButton.contentDescription = getString(R.string.desc_loading_playback)
+        } else {
+            playPauseButton.setIconResource(
+                if (isPlaying) R.drawable.ic_pause_24 else R.drawable.ic_play_24
+            )
+            playPauseButton.contentDescription = getString(R.string.desc_play_pause)
+        }
     }
 
     private fun updatePosition(positionDs: Long) {
