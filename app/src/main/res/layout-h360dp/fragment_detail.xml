@@ -69,6 +69,7 @@
                     android:textAppearance="?attr/textAppearanceLabelMediumEmphasized"
                     android:textColor="?attr/colorSecondary"
                     app:layout_constraintBottom_toTopOf="@+id/detail_name"
+                    app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintStart_toEndOf="@+id/detail_cover"
                     app:layout_constraintTop_toTopOf="@+id/detail_cover"
                     app:layout_constraintVertical_chainStyle="packed"
@@ -111,11 +112,17 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="@dimen/spacing_medium"
                     android:textColor="?android:attr/textColorSecondary"
-                    app:layout_constraintBottom_toBottomOf="@+id/detail_cover"
                     app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintStart_toEndOf="@+id/detail_cover"
                     app:layout_constraintTop_toBottomOf="@+id/detail_subhead"
                     tools:text="Info B" />
+
+                <androidx.constraintlayout.widget.Barrier
+                    android:id="@+id/detail_header_content_barrier"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    app:barrierDirection="bottom"
+                    app:constraint_referenced_ids="detail_cover,detail_info" />
 
                 <com.google.android.material.button.MaterialButtonGroup
                     android:layout_width="match_parent"
@@ -126,7 +133,7 @@
                     app:layout_constraintBottom_toBottomOf="parent"
                     app:layout_constraintEnd_toEndOf="parent"
                     app:layout_constraintStart_toStartOf="parent"
-                    app:layout_constraintTop_toBottomOf="@+id/detail_cover">
+                    app:layout_constraintTop_toBottomOf="@+id/detail_header_content_barrier">
 
                     <org.nov0caina.sounder.ui.RippleFixMaterialButton
                         android:id="@+id/detail_play_button"

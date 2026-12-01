@@ -102,25 +102,24 @@
 
         </LinearLayout>
 
-        <LinearLayout
+        <androidx.constraintlayout.widget.ConstraintLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:layout_marginTop="14dp">
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/top_result_play_btn"
                 style="@style/Widget.Material3.Button"
                 android:layout_width="wrap_content"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:fontFamily="sans-serif-bold"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:maxLines="1"
-                android:paddingTop="0dp"
-                android:paddingBottom="0dp"
+                android:minHeight="38dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
                 android:text="@string/btn_play"
                 app:cornerRadius="19dp"
                 app:icon="@drawable/ic_play_24"
@@ -130,22 +129,37 @@
                 android:id="@+id/top_result_explore_btn"
                 style="@style/Widget.Material3.Button.TonalButton"
                 android:layout_width="wrap_content"
-                android:layout_height="38dp"
-                android:layout_marginStart="10dp"
+                android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
                 android:maxLines="1"
-                android:paddingTop="0dp"
-                android:paddingBottom="0dp"
+                android:minHeight="38dp"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp"
                 android:text="@string/btn_explore_artist"
                 app:cornerRadius="19dp"
                 app:icon="@drawable/ic_chevron_right_24"
                 app:iconGravity="end"
                 app:iconSize="18dp" />
 
-        </LinearLayout>
+            <androidx.constraintlayout.helper.widget.Flow
+                android:id="@+id/top_result_actions_flow"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                app:constraint_referenced_ids="top_result_play_btn,top_result_explore_btn"
+                app:flow_horizontalBias="0"
+                app:flow_horizontalGap="10dp"
+                app:flow_horizontalStyle="packed"
+                app:flow_verticalGap="8dp"
+                app:flow_wrapMode="chain"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+        </androidx.constraintlayout.widget.ConstraintLayout>
 
         </LinearLayout>
 

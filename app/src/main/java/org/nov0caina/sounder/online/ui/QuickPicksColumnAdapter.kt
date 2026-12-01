@@ -42,6 +42,15 @@ class QuickPicksColumnAdapter(
             parent,
             false
         )
+        val metrics = org.nov0caina.sounder.ui.ResponsiveLayoutMetrics.from(parent.resources)
+        val columnWidthPx = metrics.quickPicksColumnWidthPx(
+            parentWidthPx = parent.width,
+            density = parent.resources.displayMetrics.density,
+        )
+        val params = binding.root.layoutParams
+            ?: RecyclerView.LayoutParams(columnWidthPx, ViewGroup.LayoutParams.WRAP_CONTENT)
+        params.width = columnWidthPx
+        binding.root.layoutParams = params
         return ViewHolder(binding)
     }
 

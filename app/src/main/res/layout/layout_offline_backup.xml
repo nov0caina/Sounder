@@ -97,6 +97,7 @@
                 </LinearLayout>
 
                 <LinearLayout
+                    android:id="@+id/offline_backup_actions_container"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/spacing_medium"
@@ -113,6 +114,9 @@
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:maxLines="1"
+                        android:minHeight="40dp"
+                        android:paddingTop="8dp"
+                        android:paddingBottom="8dp"
                         android:text="@string/btn_play_all"
                         app:cornerRadius="20dp"
                         app:icon="@drawable/ic_play_24" />
@@ -128,6 +132,9 @@
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:maxLines="1"
+                        android:minHeight="40dp"
+                        android:paddingTop="8dp"
+                        android:paddingBottom="8dp"
                         android:text="@string/btn_shuffle_play"
                         app:cornerRadius="20dp"
                         app:icon="@drawable/ic_shuffle_on_24" />

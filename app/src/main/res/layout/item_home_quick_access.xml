@@ -16,15 +16,19 @@
     app:strokeWidth="1dp">
 
     <LinearLayout
+        android:id="@+id/quick_access_row"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_height="wrap_content"
         android:minHeight="58dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
         <FrameLayout
+            android:id="@+id/quick_access_cover_container"
             android:layout_width="58dp"
-            android:layout_height="58dp">
+            android:layout_height="58dp"
+            android:clipChildren="false"
+            android:clipToPadding="false">
 
             <com.google.android.material.imageview.ShapeableImageView
                 android:id="@+id/quick_access_image"
@@ -45,9 +49,45 @@
                 tools:src="@drawable/ic_favorite_24"
                 tools:visibility="visible" />
 
+            <ImageView
+                android:id="@+id/quick_access_cover_play_badge"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:layout_gravity="bottom|end"
+                android:layout_margin="3dp"
+                android:background="@drawable/bg_quick_access_play_badge"
+                android:clickable="true"
+                android:contentDescription="@string/btn_play"
+                android:elevation="2dp"
+                android:focusable="true"
+                android:padding="5dp"
+                android:scaleType="centerInside"
+                android:src="@drawable/ic_play_24"
+                android:visibility="gone"
+                app:tint="?attr/colorPrimary"
+                tools:visibility="visible" />
+
+            <com.google.android.material.progressindicator.CircularProgressIndicator
+                android:id="@+id/quick_access_cover_loading"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:layout_gravity="bottom|end"
+                android:layout_margin="3dp"
+                android:background="@drawable/bg_quick_access_play_badge"
+                android:contentDescription="@string/desc_loading_playback"
+                android:elevation="2dp"
+                android:indeterminate="true"
+                android:padding="4dp"
+                android:visibility="gone"
+                app:indicatorColor="?attr/colorPrimary"
+                app:indicatorInset="0dp"
+                app:indicatorSize="16dp"
+                app:trackThickness="2dp" />
+
         </FrameLayout>
 
         <LinearLayout
+            android:id="@+id/quick_access_text_container"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
@@ -94,6 +134,20 @@
             android:padding="5dp"
             android:src="@drawable/ic_play_24"
             app:tint="?attr/colorPrimary" />
+
+        <com.google.android.material.progressindicator.CircularProgressIndicator
+            android:id="@+id/quick_access_loading"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_marginEnd="6dp"
+            android:contentDescription="@string/desc_loading_playback"
+            android:indeterminate="true"
+            android:padding="5dp"
+            android:visibility="gone"
+            app:indicatorColor="?attr/colorPrimary"
+            app:indicatorInset="0dp"
+            app:indicatorSize="22dp"
+            app:trackThickness="2.5dp" />
 
     </LinearLayout>
 

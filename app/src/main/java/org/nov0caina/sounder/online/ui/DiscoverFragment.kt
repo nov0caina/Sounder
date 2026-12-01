@@ -46,6 +46,7 @@ import org.nov0caina.sounder.online.model.OnlineSong
 import org.nov0caina.sounder.online.model.OnlineTrack
 import org.nov0caina.sounder.playback.PlaySong
 import org.nov0caina.sounder.playback.PlaybackViewModel
+import org.nov0caina.sounder.ui.ResponsiveLayoutMetrics
 import org.nov0caina.sounder.ui.ScrollToTopPillController
 import org.nov0caina.sounder.ui.ScrollableToTop
 import org.nov0caina.sounder.ui.SmartScrollToTop
@@ -208,6 +209,8 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             adapter = relatedArtistsAdapter
         }
 
+        val layoutMetrics = ResponsiveLayoutMetrics.from(resources)
+
         // Setup Genre Adapter (leaves search bar clear)
         genreAdapter = GenreAdapter(genres = loadActiveGenres()) { genre ->
             clearSearchInputSilently(binding)
@@ -215,8 +218,9 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             discoverModel.selectCategory(title = title, apiQuery = genre.query)
             startSearchLoading()
         }
+        val genreSpans = layoutMetrics.adaptiveSpanCount(minItemWidthDp = 155, maxSpans = 2)
         binding.genresRecycler.apply {
-            layoutManager = GridLayoutManager(requireContext(), 2)
+            layoutManager = GridLayoutManager(requireContext(), genreSpans)
             adapter = genreAdapter
         }
 
@@ -242,7 +246,7 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             onDownloadClick = handleDownloadTrack,
             isDownloaded = { track -> discoverModel.isDownloaded(track) },
             isDownloading = { track -> discoverModel.isEnqueuedOrDownloading(track) },
-            isCurrentlyLoading = { trackId -> discoverModel.loadingTrackId.value == trackId },
+            isCurrentlyLoading = { trackId -> isTrackLoading(trackId) },
             showRanking = true,
             onTrackLongClick = { track -> openSongMenu(track) },
             onTrackMenuClick = { track -> openSongMenu(track) }
@@ -281,7 +285,7 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             onDownloadClick = handleDownloadTrack,
             isDownloaded = { track -> discoverModel.isDownloaded(track) },
             isDownloading = { track -> discoverModel.isEnqueuedOrDownloading(track) },
-            isCurrentlyLoading = { trackId -> discoverModel.loadingTrackId.value == trackId },
+            isCurrentlyLoading = { trackId -> isTrackLoading(trackId) },
             showRanking = true,
             onTrackLongClick = { track -> openSongMenu(track) },
             onTrackMenuClick = { track -> openSongMenu(track) }
@@ -347,15 +351,16 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             artistAdapter!!,
             artistsToggleFooterAdapter!!,
         )
+        val artistSpans = layoutMetrics.adaptiveSpanCount(minItemWidthDp = 112, maxSpans = 3)
         binding.discoverArtistsTabRecycler.apply {
-            layoutManager = GridLayoutManager(requireContext(), 3).apply {
+            layoutManager = GridLayoutManager(requireContext(), artistSpans).apply {
                 spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
                     override fun getSpanSize(position: Int): Int {
                         val heroCount = artistsHeroAdapter?.itemCount ?: 0
                         val headerCount = artistsHeaderAdapter?.itemCount ?: 0
                         val gridCount = artistAdapter?.itemCount ?: 0
                         val gridStart = heroCount + headerCount
-                        return if (position in gridStart until (gridStart + gridCount)) 1 else 3
+                        return if (position in gridStart until (gridStart + gridCount)) 1 else artistSpans
                     }
                 }
             }
@@ -372,7 +377,7 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             onMenuClick = { track -> openSongMenu(track) },
             isDownloaded = { track -> discoverModel.isDownloaded(track) },
             isDownloading = { track -> discoverModel.isEnqueuedOrDownloading(track) },
-            isCurrentlyLoading = { trackId -> discoverModel.loadingTrackId.value == trackId },
+            isCurrentlyLoading = { trackId -> isTrackLoading(trackId) },
         )
         moreSongsHeaderAdapter = DiscoverSectionHeaderAdapter(R.string.header_more_songs)
         compactTrackAdapter = OnlineTrackAdapter(
@@ -380,7 +385,7 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             onDownloadClick = handleDownloadTrack,
             isDownloaded = { track -> discoverModel.isDownloaded(track) },
             isDownloading = { track -> discoverModel.isEnqueuedOrDownloading(track) },
-            isCurrentlyLoading = { trackId -> discoverModel.loadingTrackId.value == trackId },
+            isCurrentlyLoading = { trackId -> isTrackLoading(trackId) },
             showRanking = false,
             onTrackLongClick = { track -> openSongMenu(track) },
             onTrackMenuClick = { track -> openSongMenu(track) }
@@ -398,13 +403,14 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             compactTrackAdapter!!,
             songsToggleFooterAdapter!!,
         )
+        val songSpans = layoutMetrics.adaptiveSpanCount(minItemWidthDp = 155, maxSpans = 2)
         binding.discoverSongsTabRecycler.apply {
-            layoutManager = GridLayoutManager(requireContext(), 2).apply {
+            layoutManager = GridLayoutManager(requireContext(), songSpans).apply {
                 spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
                     override fun getSpanSize(position: Int): Int {
                         val headerCount = topPicksHeaderAdapter?.itemCount ?: 0
                         val topPickCount = topPickAdapter?.itemCount ?: 0
-                        return if (position in headerCount until (headerCount + topPickCount)) 1 else 2
+                        return if (position in headerCount until (headerCount + topPickCount)) 1 else songSpans
                     }
                 }
             }
@@ -685,10 +691,15 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
         }
 
         collect(discoverModel.loadingTrackId) {
-            allTrackAdapter?.refreshTrackStates()
-            compactTrackAdapter?.refreshTrackStates()
-            topPickAdapter?.refreshTrackStates()
-            nationalTrendingAdapter?.refreshTrackStates()
+            refreshTrackLoadingStates()
+        }
+
+        collect(playbackModel.isBuffering) {
+            refreshTrackLoadingStates()
+        }
+
+        collect(playbackModel.song) {
+            refreshTrackLoadingStates()
         }
 
         collect(discoverModel.downloads) { items ->
@@ -883,6 +894,19 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
                 )
             )
         )
+    }
+
+    private fun isTrackLoading(trackId: String): Boolean {
+        if (discoverModel.loadingTrackId.value == trackId) return true
+        val activeTrackId = (playbackModel.song.value as? OnlineSong)?.onlineTrack?.id
+        return playbackModel.isBuffering.value && activeTrackId == trackId
+    }
+
+    private fun refreshTrackLoadingStates() {
+        allTrackAdapter?.refreshTrackStates()
+        compactTrackAdapter?.refreshTrackStates()
+        topPickAdapter?.refreshTrackStates()
+        nationalTrendingAdapter?.refreshTrackStates()
     }
 
     private fun clearSearchInputSilently(b: FragmentDiscoverBinding) {

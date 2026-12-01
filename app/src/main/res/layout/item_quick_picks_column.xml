@@ -11,10 +11,13 @@
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/track1_root"
         android:layout_width="match_parent"
-        android:layout_height="64dp"
+        android:layout_height="wrap_content"
+        android:minHeight="64dp"
         android:background="@drawable/ui_item_bg"
         android:paddingStart="8dp"
+        android:paddingTop="8dp"
         android:paddingEnd="4dp"
+        android:paddingBottom="8dp"
         android:clickable="true"
         android:focusable="true">
 
@@ -118,11 +121,14 @@
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/track2_root"
         android:layout_width="match_parent"
-        android:layout_height="64dp"
+        android:layout_height="wrap_content"
+        android:minHeight="64dp"
         android:layout_marginTop="4dp"
         android:background="@drawable/ui_item_bg"
         android:paddingStart="8dp"
+        android:paddingTop="8dp"
         android:paddingEnd="4dp"
+        android:paddingBottom="8dp"
         android:clickable="true"
         android:focusable="true">
 
@@ -226,11 +232,14 @@
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/track3_root"
         android:layout_width="match_parent"
-        android:layout_height="64dp"
+        android:layout_height="wrap_content"
+        android:minHeight="64dp"
         android:layout_marginTop="4dp"
         android:background="@drawable/ui_item_bg"
         android:paddingStart="8dp"
+        android:paddingTop="8dp"
         android:paddingEnd="4dp"
+        android:paddingBottom="8dp"
         android:clickable="true"
         android:focusable="true">
 
