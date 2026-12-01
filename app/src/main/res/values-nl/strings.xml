@@ -637,4 +637,6 @@ Wees voorzichtig met het controleren van deze dienst, als je het sluit en het we
     <string name="lbl_excluded_filter_empty">Geen uitgesloten items in deze categorie</string>
     <string name="fmt_chip_with_count">%1$s (%2$d)</string>
     <string name="err_playback_unplayable_queue">Kan nummers in de wachtrij niet afspelen</string>
+    <string name="btn_loading">Laden…</string>
+    <string name="desc_loading_playback">Afspelen laden</string>
 </resources>

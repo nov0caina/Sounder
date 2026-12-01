@@ -627,4 +627,6 @@ OBS: Var försiktig vid användning av denna tjänst, om du stänger ner den och
     <string name="lbl_excluded_filter_empty">Inga undantagna objekt i den här kategorin</string>
     <string name="fmt_chip_with_count">%1$s (%2$d)</string>
     <string name="err_playback_unplayable_queue">Kunde inte spela upp spår i kön</string>
+    <string name="btn_loading">Läser in…</string>
+    <string name="desc_loading_playback">Läser in uppspelning</string>
 </resources>

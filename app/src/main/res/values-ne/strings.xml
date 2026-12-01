@@ -393,4 +393,6 @@
     <string name="lbl_excluded_filter_empty">यस श्रेणीमा कुनै बहिष्कृत वस्तु छैन</string>
     <string name="fmt_chip_with_count">%1$s (%2$d)</string>
     <string name="err_playback_unplayable_queue">लस्करमा रहेका ट्र्याकहरू बजाउन सकिएन</string>
+    <string name="btn_loading">लोड हुँदैछ…</string>
+    <string name="desc_loading_playback">प्लेब्याक लोड हुँदैछ</string>
 </resources>

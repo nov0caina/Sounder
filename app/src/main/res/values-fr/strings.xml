@@ -646,4 +646,6 @@ ATTENTION : Faites attention en contrôlant ce service, si vous le fermez puis e
     <string name="lbl_excluded_filter_empty">Aucun élément exclu dans cette catégorie</string>
     <string name="fmt_chip_with_count">%1$s (%2$d)</string>
     <string name="err_playback_unplayable_queue">Impossible de lire les titres de la file d\'attente</string>
+    <string name="btn_loading">Chargement…</string>
+    <string name="desc_loading_playback">Chargement de la lecture</string>
 </resources>

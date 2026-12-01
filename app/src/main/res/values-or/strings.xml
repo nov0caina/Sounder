@@ -345,4 +345,6 @@
     <string name="lbl_excluded_filter_empty">ଏହି ବର୍ଗରେ କୌଣସି ବାଦ୍ ଦିଆଯାଇଥିବା ଆଇଟମ୍ ନାହିଁ</string>
     <string name="fmt_chip_with_count">%1$s (%2$d)</string>
     <string name="err_playback_unplayable_queue">ଧାଡ଼ିରେ ଥିବା ଟ୍ରାକ୍ ଗୁଡ଼ିକୁ ଚଲାଇ ହେଲା ନାହିଁ</string>
+    <string name="btn_loading">ଲୋଡ୍ ହେଉଛି…</string>
+    <string name="desc_loading_playback">ପ୍ଲେବ୍ୟାକ୍ ଲୋଡ୍ ହେଉଛି</string>
 </resources>

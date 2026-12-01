@@ -630,4 +630,6 @@
     <string name="lbl_excluded_filter_empty">이 카테고리에 제외된 항목이 없습니다</string>
     <string name="fmt_chip_with_count">%1$s (%2$d)</string>
     <string name="err_playback_unplayable_queue">대기열의 트랙을 재생할 수 없습니다</string>
+    <string name="btn_loading">불러오는 중…</string>
+    <string name="desc_loading_playback">재생 불러오는 중</string>
 </resources>

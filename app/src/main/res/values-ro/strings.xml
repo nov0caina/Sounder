@@ -577,4 +577,6 @@
     <string name="lbl_excluded_filter_empty">Niciun element exclus în această categorie</string>
     <string name="fmt_chip_with_count">%1$s (%2$d)</string>
     <string name="err_playback_unplayable_queue">Nu s-au putut reda piesele din coadă</string>
+    <string name="btn_loading">Se încarcă…</string>
+    <string name="desc_loading_playback">Se încarcă redarea</string>
 </resources>

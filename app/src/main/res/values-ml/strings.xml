@@ -426,4 +426,6 @@
     <string name="lbl_excluded_filter_empty">ഈ വിഭാഗത്തിൽ ഒഴിവാക്കിയ ഇനങ്ങൾ ഒന്നുമില്ല</string>
     <string name="fmt_chip_with_count">%1$s (%2$d)</string>
     <string name="err_playback_unplayable_queue">ക്യൂവിലെ ട്രാക്കുകൾ പ്ലേ ചെയ്യാനായില്ല</string>
+    <string name="btn_loading">ലോഡ് ചെയ്യുന്നു…</string>
+    <string name="desc_loading_playback">പ്ലേബാക്ക് ലോഡ് ചെയ്യുന്നു</string>
 </resources>

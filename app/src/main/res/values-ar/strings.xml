@@ -661,4 +661,6 @@
     <string name="lbl_excluded_filter_empty">لا توجد عناصر مستبعدة في هذه الفئة</string>
     <string name="fmt_chip_with_count">%1$s (%2$d)</string>
     <string name="err_playback_unplayable_queue">تعذّر تشغيل المقاطع في قائمة الانتظار</string>
+    <string name="btn_loading">جارٍ التحميل…</string>
+    <string name="desc_loading_playback">جارٍ تحميل التشغيل</string>
 </resources>

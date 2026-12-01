@@ -613,4 +613,6 @@
     <string name="lbl_excluded_filter_empty">ਇਸ ਸ਼੍ਰੇਣੀ ਵਿੱਚ ਕੋਈ ਬਾਹਰ ਰੱਖੀ ਆਈਟਮ ਨਹੀਂ ਹੈ</string>
     <string name="fmt_chip_with_count">%1$s (%2$d)</string>
     <string name="err_playback_unplayable_queue">ਕਤਾਰ ਵਿੱਚਲੇ ਟਰੈਕ ਚਲਾਏ ਨਹੀਂ ਜਾ ਸਕੇ</string>
+    <string name="btn_loading">ਲੋਡ ਹੋ ਰਿਹਾ ਹੈ…</string>
+    <string name="desc_loading_playback">ਪਲੇਬੈਕ ਲੋਡ ਹੋ ਰਿਹਾ ਹੈ</string>
 </resources>

@@ -554,4 +554,6 @@
     <string name="lbl_excluded_filter_empty">Non hai elementos excluídos nesta categoría</string>
     <string name="fmt_chip_with_count">%1$s (%2$d)</string>
     <string name="err_playback_unplayable_queue">Non se puideron reproducir as pistas da cola</string>
+    <string name="btn_loading">Cargando…</string>
+    <string name="desc_loading_playback">Cargando a reprodución</string>
 </resources>

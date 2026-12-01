@@ -651,4 +651,6 @@
     <string name="lbl_excluded_filter_empty">Šioje kategorijoje nėra išskirtų elementų</string>
     <string name="fmt_chip_with_count">%1$s (%2$d)</string>
     <string name="err_playback_unplayable_queue">Nepavyko paleisti takelių eilėje</string>
+    <string name="btn_loading">Įkeliama…</string>
+    <string name="desc_loading_playback">Įkeliamas atkūrimas</string>
 </resources>

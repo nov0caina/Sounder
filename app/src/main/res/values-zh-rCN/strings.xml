@@ -636,4 +636,6 @@
     <string name="lbl_excluded_filter_empty">此类别中没有已排除的项目</string>
     <string name="fmt_chip_with_count">%1$s (%2$d)</string>
     <string name="err_playback_unplayable_queue">无法播放队列中的曲目</string>
+    <string name="btn_loading">正在加载…</string>
+    <string name="desc_loading_playback">正在加载播放</string>
 </resources>

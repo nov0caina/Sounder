@@ -648,4 +648,6 @@ RHYBUDD: Byddwch yn ofalus wrth reoli\'r gwasanaeth hwn. Os ydych yn ei gau ac y
     <string name="lbl_excluded_filter_empty">Dim eitemau wedi\'u heithrio yn y categori hwn</string>
     <string name="fmt_chip_with_count">%1$s (%2$d)</string>
     <string name="err_playback_unplayable_queue">Methu chwarae traciau yn y ciw</string>
+    <string name="btn_loading">Wrthi\'n llwytho…</string>
+    <string name="desc_loading_playback">Wrthi\'n llwytho chwarae</string>
 </resources>

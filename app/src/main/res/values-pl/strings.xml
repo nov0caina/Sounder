@@ -651,4 +651,6 @@ UWAGA: Zachowaj ostrożność przy korzystaniu z tej opcji. Jeśli ją zamkniesz
     <string name="lbl_excluded_filter_empty">Brak wykluczonych elementów w tej kategorii</string>
     <string name="fmt_chip_with_count">%1$s (%2$d)</string>
     <string name="err_playback_unplayable_queue">Nie można odtworzyć utworów w kolejce</string>
+    <string name="btn_loading">Ładowanie…</string>
+    <string name="desc_loading_playback">Ładowanie odtwarzania</string>
 </resources>

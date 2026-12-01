@@ -362,4 +362,6 @@
     <string name="lbl_excluded_filter_empty">Нема изузетих ставки у овој категорији</string>
     <string name="fmt_chip_with_count">%1$s (%2$d)</string>
     <string name="err_playback_unplayable_queue">Није могуће репродуковати нумере у реду чекања</string>
+    <string name="btn_loading">Учитавање…</string>
+    <string name="desc_loading_playback">Учитавање репродукције</string>
 </resources>

@@ -346,4 +346,6 @@
     <string name="lbl_excluded_filter_empty">या श्रेणीमध्ये कोणतेही वगळलेले घटक नाहीत</string>
     <string name="fmt_chip_with_count">%1$s (%2$d)</string>
     <string name="err_playback_unplayable_queue">रांगेतील ट्रॅक प्ले करता आले नाहीत</string>
+    <string name="btn_loading">लोड होत आहे…</string>
+    <string name="desc_loading_playback">प्लेबॅक लोड होत आहे</string>
 </resources>

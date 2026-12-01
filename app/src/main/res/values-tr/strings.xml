@@ -647,4 +647,6 @@ UYARI: Bu servisi kullanırken dikkatli olun. Kapatırsanız ve sonra tekrar kul
     <string name="lbl_excluded_filter_empty">Bu kategoride hariç tutulan öğe yok</string>
     <string name="fmt_chip_with_count">%1$s (%2$d)</string>
     <string name="err_playback_unplayable_queue">Sıradaki parçalar oynatılamadı</string>
+    <string name="btn_loading">Yükleniyor…</string>
+    <string name="desc_loading_playback">Oynatma yükleniyor</string>
 </resources>

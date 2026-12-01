@@ -637,4 +637,6 @@
     <string name="lbl_excluded_filter_empty">مورد مستثناشده‌ای در این دسته وجود ندارد</string>
     <string name="fmt_chip_with_count">%1$s (%2$d)</string>
     <string name="err_playback_unplayable_queue">پخش آهنگ‌های صف امکان‌پذیر نیست</string>
+    <string name="btn_loading">در حال بارگیری…</string>
+    <string name="desc_loading_playback">در حال بارگیری پخش</string>
 </resources>
