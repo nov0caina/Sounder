@@ -78,6 +78,7 @@ class DownloadWorker(
         const val KEY_TRACK_NUMBER = "track_number"
         const val KEY_YEAR = "year"
         const val KEY_ARTIST_ID = "artist_id"
+        const val KEY_RESOLVED_TRACK_ID = "resolved_track_id"
         private const val MAX_RETRY_ATTEMPTS = 6
 
         private data class ITunesMeta(
@@ -211,20 +212,44 @@ class DownloadWorker(
                 "$sanitizedArtist - $sanitizedTitle"
             }
 
-            // 4. Acquire Audio: promote directly from streaming cache when complete, otherwise stream over HTTPS
+            // 4. Acquire Audio: promote directly from streaming cache when complete & ATV-verified, otherwise stream over HTTPS
+            var resolvedTrackId = trackId
+            var resolvedDurationMs = durationMs
             val acquiredAudio = CacheDownloadPromoter.acquireAudio(
                 trackId = trackId,
                 tempDir = context.cacheDir,
                 baseFileName = baseFileName,
                 isFullyCached = { id -> cacheManager.isTrackFullyCached(id) },
+                shouldPromoteFromCache = { id ->
+                    if (!isNetworkAvailable || entryPoint.downloadManager().isAtvVerified(id)) {
+                        true
+                    } else {
+                        val meta = entryPoint.innerTubeClient().inspectTrackVideoType(id)
+                        if (meta?.isNonAtvVideo == true) {
+                            cacheManager.removeCachedTrack(id)
+                            false
+                        } else {
+                            if (meta != null) {
+                                entryPoint.downloadManager().markAtvVerified(id)
+                            }
+                            true
+                        }
+                    }
+                },
                 copyFromCache = { id, dest -> cacheManager.copyCachedAudioToFile(id, dest) },
                 detectExtension = { file ->
                     StreamingCacheManager.detectAudioExtension(file, cachedEntity?.audioExtension ?: "opus")
                 },
                 networkDownload = {
                     val quality = entryPoint.onlineSettings().audioQuality
-                    val streamUrl = entryPoint.innerTubeClient().resolveStreamUrl(trackId, quality, title, artist)
+                    val streamInfo = entryPoint.innerTubeClient().resolveStreamInfo(trackId, quality, title, artist)
                         ?: return@acquireAudio null
+                    val streamUrl = streamInfo.url
+                    if (streamUrl.isBlank()) return@acquireAudio null
+                    resolvedTrackId = streamInfo.resolvedVideoId?.takeIf { it.isNotBlank() } ?: trackId
+                    if (streamInfo.durationMs > 0L) {
+                        resolvedDurationMs = streamInfo.durationMs
+                    }
                     val ext = if (streamUrl.contains("itag=140") || streamUrl.contains("itag=18") || streamUrl.contains("mp4")) {
                         "m4a"
                     } else {
@@ -372,7 +397,7 @@ class DownloadWorker(
                     File(targetDir, "$baseFileName.lrc").writeText(cachedLrc)
                 } else if (isNetworkAvailable) {
                     withTimeoutOrNull(2000L) {
-                        val durationSec = if (durationMs > 0) (durationMs / 1000).toInt() else null
+                        val durationSec = if (resolvedDurationMs > 0) (resolvedDurationMs / 1000).toInt() else null
                         val lyricsResult = entryPoint.lrcLibClient().getLyrics(
                             trackName = resolvedTitle,
                             artistName = artist,
@@ -419,6 +444,7 @@ class DownloadWorker(
 
             // 8. Opportunistically cache artist profile photo when online & not locked
             if (savedSuccessfully) {
+                entryPoint.downloadManager().markAtvVerified(resolvedTrackId)
                 entryPoint.supportMilestoneManager().recordCompletedDownload()
                 try {
                     withTimeoutOrNull(4000L) {
@@ -456,7 +482,8 @@ class DownloadWorker(
             Result.success(
                 workDataOf(
                     KEY_LOCAL_PATH to audioFile.absolutePath,
-                    KEY_PROGRESS to 100
+                    KEY_PROGRESS to 100,
+                    KEY_RESOLVED_TRACK_ID to resolvedTrackId
                 )
             )
         } catch (e: kotlinx.coroutines.CancellationException) {

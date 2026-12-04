@@ -55,6 +55,7 @@ class DownloadManager @Inject constructor(
     private val workManager = WorkManager.getInstance(context)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val prefs = context.getSharedPreferences("sounder_downloads_store", Context.MODE_PRIVATE)
+    private val atvPrefs = context.getSharedPreferences(ATV_MIGRATION_PREFS_NAME, Context.MODE_PRIVATE)
 
     private val _downloads = MutableStateFlow<List<DownloadItem>>(emptyList())
     val downloads: StateFlow<List<DownloadItem>> = _downloads.asStateFlow()
@@ -342,22 +343,39 @@ class DownloadManager @Inject constructor(
                     }
                     WorkInfo.State.SUCCEEDED -> {
                         val path = workInfo.outputData.getString(DownloadWorker.KEY_LOCAL_PATH)
+                        val resolvedId = workInfo.outputData.getString(DownloadWorker.KEY_RESOLVED_TRACK_ID)
+                            ?.takeIf { it.isNotBlank() } ?: trackId
                         pendingTracks.remove(trackId)
                         lastProgressEmitMs.remove(trackId)
+                        markAtvVerified(resolvedId)
+                        if (resolvedId != trackId) {
+                            markAtvVerified(trackId)
+                        }
                         prefs.edit()
                             .remove("$PENDING_TRACK_PREFIX$trackId")
                             .apply {
                                 if (!path.isNullOrBlank()) {
-                                    putString(trackId, path)
+                                    if (resolvedId != trackId) {
+                                        remove(trackId)
+                                    }
+                                    putString(resolvedId, path)
                                     indexCompletedMatchKey(current.title, current.artist, path)
                                 }
                             }
                             .apply()
-                        current.copy(
+                        val completedItem = current.copy(
+                            trackId = resolvedId,
                             status = DownloadStatus.COMPLETED,
                             progress = 100,
                             localFilePath = path
                         )
+                        if (resolvedId != trackId) {
+                            itemsMap.remove(trackId)
+                            itemsMap[resolvedId] = completedItem
+                            updateList()
+                            return@collect
+                        }
+                        completedItem
                     }
                     WorkInfo.State.FAILED -> {
                         lastProgressEmitMs.remove(trackId)
@@ -757,8 +775,107 @@ class DownloadManager @Inject constructor(
             null
         }
 
+    fun isAtvVerified(trackId: String): Boolean =
+        trackId.isNotBlank() && atvPrefs.getString(trackId, null) == ATV_STATE_VERIFIED
+
+    fun markAtvVerified(trackId: String) {
+        if (trackId.isBlank()) return
+        atvPrefs.edit().putString(trackId, ATV_STATE_VERIFIED).apply()
+    }
+
+    fun isAtvAudited(trackId: String): Boolean =
+        trackId.isNotBlank() && atvPrefs.contains(trackId)
+
+    fun markAtvNoReplacement(trackId: String) {
+        if (trackId.isBlank()) return
+        atvPrefs.edit().putString(trackId, ATV_STATE_NO_REPLACEMENT).apply()
+    }
+
+    /**
+     * Returns a snapshot of Sounder-tracked completed downloads (`videoId -> localFilePath`).
+     */
+    fun getTrackedDownloadsSnapshot(): Map<String, String> {
+        val snapshot = LinkedHashMap<String, String>()
+        for ((key, raw) in prefs.all) {
+            if (key.startsWith(PENDING_TRACK_PREFIX)) continue
+            val path = raw as? String ?: continue
+            if (key.isNotBlank() && path.isNotBlank()) {
+                snapshot[key] = path
+            }
+        }
+        return snapshot
+    }
+
+    /**
+     * Atomically updates download persistence and in-memory state after upgrading a legacy
+     * video download to its verified official `ATV` counterpart.
+     */
+    fun replaceMigratedDownloadRecord(
+        oldTrackId: String,
+        newTrackId: String,
+        title: String,
+        artist: String,
+        album: String?,
+        durationMs: Long,
+        newLocalPath: String,
+    ) {
+        prefs.edit()
+            .remove(oldTrackId)
+            .remove("$PENDING_TRACK_PREFIX$oldTrackId")
+            .putString(newTrackId, newLocalPath)
+            .apply()
+        atvPrefs.edit()
+            .remove(oldTrackId)
+            .putString(newTrackId, ATV_STATE_VERIFIED)
+            .apply()
+
+        observedWorkIds.remove(oldTrackId)
+        pendingTracks.remove(oldTrackId)
+        val oldItem = itemsMap.remove(oldTrackId)
+        if (oldItem != null) {
+            completedMatcherPaths.remove(matcherKey(oldItem.title, oldItem.artist))
+        }
+
+        val migratedItem = DownloadItem(
+            trackId = newTrackId,
+            title = title,
+            artist = artist,
+            album = album,
+            artworkUrl = null,
+            durationMs = durationMs,
+            status = DownloadStatus.COMPLETED,
+            progress = 100,
+            localFilePath = newLocalPath,
+        )
+        itemsMap[newTrackId] = migratedItem
+        indexCompletedMatchKey(title, artist, newLocalPath)
+        cachedLibraryPair = null
+        updateList()
+    }
+
+    /**
+     * Schedules the one-time unmetered Wi-Fi migration worker if any tracked download in
+     * `sounder_downloads_store` has not yet been audited for `MUSIC_VIDEO_TYPE_ATV`.
+     */
+    fun scheduleLegacyAtvMigrationIfNeeded() {
+        val hasUnaudited = getTrackedDownloadsSnapshot().any { (trackId, path) ->
+            !isAtvAudited(trackId) && java.io.File(path).exists()
+        }
+        if (!hasUnaudited) return
+
+        workManager.enqueueUniqueWork(
+            LEGACY_ATV_MIGRATION_WORK_NAME,
+            ExistingWorkPolicy.KEEP,
+            LegacyDownloadAtvMigrationWorker.buildWorkRequest()
+        )
+    }
+
     companion object {
         private const val PENDING_TRACK_PREFIX = "pending_track_"
+        private const val ATV_MIGRATION_PREFS_NAME = "sounder_atv_migration_store"
+        private const val ATV_STATE_VERIFIED = "VERIFIED"
+        private const val ATV_STATE_NO_REPLACEMENT = "NO_REPLACEMENT"
+        private const val LEGACY_ATV_MIGRATION_WORK_NAME = "sounder_legacy_atv_download_migration"
         private const val PROGRESS_THROTTLE_MS = 300L
         private const val INDEX_DEBOUNCE_MS = 1500L
 

@@ -26,11 +26,12 @@ object CacheDownloadPromoter {
         tempDir: File,
         baseFileName: String,
         isFullyCached: (String) -> Boolean,
+        shouldPromoteFromCache: suspend (String) -> Boolean = { true },
         copyFromCache: (String, File) -> Boolean,
         detectExtension: (File) -> String,
         networkDownload: suspend () -> ResolvedDownloadAudio?,
     ): ResolvedDownloadAudio? {
-        if (isFullyCached(trackId)) {
+        if (isFullyCached(trackId) && shouldPromoteFromCache(trackId)) {
             val rawTemp = File(tempDir, "$baseFileName.cache.tmp")
             if (copyFromCache(trackId, rawTemp) && rawTemp.exists() && rawTemp.length() > 0L) {
                 val ext = detectExtension(rawTemp)

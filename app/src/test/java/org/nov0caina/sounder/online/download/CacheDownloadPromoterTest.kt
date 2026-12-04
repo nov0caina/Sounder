@@ -104,4 +104,36 @@ class CacheDownloadPromoterTest {
         assertEquals("2Pac", data.getString(DownloadWorker.KEY_ARTIST))
         assertEquals("vid_2pac", data.getString(DownloadWorker.KEY_TRACK_ID))
     }
+
+    @Test
+    fun `legacy OMV cached track bypasses cache promotion when shouldPromoteFromCache returns false`() = runBlocking {
+        val tempDir = tempFolder.newFolder("dl_omv_guard")
+        val healedPayload = "OFFICIAL_ATV_STREAM_BYTES".toByteArray()
+        val networkCalls = AtomicInteger(0)
+        val copyCalls = AtomicInteger(0)
+
+        val result = CacheDownloadPromoter.acquireAudio(
+            trackId = "legacy_omv_vid",
+            tempDir = tempDir,
+            baseFileName = "01 - Track",
+            isFullyCached = { true },
+            shouldPromoteFromCache = { false },
+            copyFromCache = { _, _ ->
+                copyCalls.incrementAndGet()
+                true
+            },
+            detectExtension = { "opus" },
+            networkDownload = {
+                networkCalls.incrementAndGet()
+                val file = File(tempDir, "01 - Track.m4a.tmp").apply { writeBytes(healedPayload) }
+                ResolvedDownloadAudio(tempFile = file, audioExtension = "m4a", promotedFromCache = false)
+            },
+        )
+
+        assertNotNull(result)
+        assertFalse(result!!.promotedFromCache)
+        assertEquals(0, copyCalls.get())
+        assertEquals(1, networkCalls.get())
+        assertArrayEquals(healedPayload, result.tempFile.readBytes())
+    }
 }

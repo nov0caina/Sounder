@@ -28,6 +28,7 @@ import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 import org.nov0caina.sounder.home.HomeSettings
 import org.nov0caina.sounder.image.ImageSettings
+import org.nov0caina.sounder.online.download.DownloadManager
 import org.nov0caina.sounder.playback.PlaybackSettings
 import org.nov0caina.sounder.ui.UISettings
 import org.nov0caina.sounder.util.CopyleftNoticeTree
@@ -45,6 +46,7 @@ class SounderApplication : Application() {
     @Inject lateinit var playbackSettings: PlaybackSettings
     @Inject lateinit var uiSettings: UISettings
     @Inject lateinit var homeSettings: HomeSettings
+    @Inject lateinit var downloadManager: DownloadManager
 
     override fun onCreate() {
         super.onCreate()
@@ -63,6 +65,7 @@ class SounderApplication : Application() {
         playbackSettings.migrate()
         uiSettings.migrate()
         homeSettings.migrate()
+        runCatching { downloadManager.scheduleLegacyAtvMigrationIfNeeded() }
 
         ShortcutManagerCompat.addDynamicShortcuts(
             this,
