@@ -447,8 +447,6 @@
     <string name="set_online_category">Музыка онлайн</string>
     <string name="set_online_quality">Качество аудио</string>
     <string name="set_online_quality_desc">Выберите предпочтительный аудиоформат и битрейт для стриминга и скачивания</string>
-    <string name="set_prefer_studio_audio">Предпочитать студийные записи</string>
-    <string name="set_prefer_studio_audio_desc">Приоритет официальным альбомным трекам перед клипами</string>
     <string name="set_quality_high">Высокое качество (~160 кбит/с Opus)</string>
     <string name="set_quality_saver">Экономия трафика (~128 кбит/с AAC)</string>
     <string name="set_storage_category">Память</string>

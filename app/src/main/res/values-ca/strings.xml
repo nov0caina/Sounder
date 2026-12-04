@@ -443,8 +443,6 @@ AVÍS: Aneu amb compte en controlar aquest servei; si el tanqueu i després prov
     <string name="set_online_category">Música en línia</string>
     <string name="set_online_quality">Qualitat d\'àudio</string>
     <string name="set_online_quality_desc">Selecciona el format d\'àudio i la taxa de bits preferits per a la reproducció i les baixades</string>
-    <string name="set_prefer_studio_audio">Prefereix àudio d\'estudi</string>
-    <string name="set_prefer_studio_audio_desc">Prioritza les pistes oficials d\'àlbum d\'estudi sobre els vídeos musicals</string>
     <string name="set_quality_high">Qualitat alta (~160 kbps Opus)</string>
     <string name="set_quality_saver">Estalvi de dades (~128 kbps AAC)</string>
     <string name="set_storage_category">Emmagatzematge</string>

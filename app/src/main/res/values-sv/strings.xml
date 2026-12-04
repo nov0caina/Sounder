@@ -425,8 +425,6 @@ OBS: Var försiktig vid användning av denna tjänst, om du stänger ner den och
     <string name="set_online_category">Onlinemusik</string>
     <string name="set_online_quality">Ljudkvalitet</string>
     <string name="set_online_quality_desc">Välj önskat ljudformat och bithastighet för streaming och nedladdningar</string>
-    <string name="set_prefer_studio_audio">Föredra studioljud</string>
-    <string name="set_prefer_studio_audio_desc">Prioritera officiella studioalbumspår framför musikvideor</string>
     <string name="set_quality_high">Hög kvalitet (~160 kbps Opus)</string>
     <string name="set_quality_saver">Datasparläge (~128 kbps AAC)</string>
     <string name="set_storage_category">Lagring</string>

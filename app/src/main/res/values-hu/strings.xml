@@ -433,8 +433,6 @@ FIGYELEM: Légy óvatos a szolgáltatás vezérlésével, mert ha bezárod, majd
     <string name="set_online_category">Online zene</string>
     <string name="set_online_quality">Hangminőség</string>
     <string name="set_online_quality_desc">Válassz preferált hangformátumot és bitrátát a lejátszáshoz és letöltéshez</string>
-    <string name="set_prefer_studio_audio">Stúdióhangzás előnyben részesítése</string>
-    <string name="set_prefer_studio_audio_desc">A hivatalos stúdióalbum verziók előnyben részesítése a zenei videókkal szemben</string>
     <string name="set_quality_high">Kiváló minőség (~160 kbps Opus)</string>
     <string name="set_quality_saver">Adattakarékos (~128 kbps AAC)</string>
     <string name="set_storage_category">Tárhely</string>

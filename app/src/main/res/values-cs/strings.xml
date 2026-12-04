@@ -447,8 +447,6 @@ VAROVÁNÍ: při ovládání této služby buďte opatrní, pokud ji zavřete a 
     <string name="set_online_category">Online hudba</string>
     <string name="set_online_quality">Kvalita zvuku</string>
     <string name="set_online_quality_desc">Vyberte preferovaný zvukový formát a datový tok pro streamování a stahování</string>
-    <string name="set_prefer_studio_audio">Upřednostňovat studiový zvuk</string>
-    <string name="set_prefer_studio_audio_desc">Upřednostnit oficiální studiové nahrávky před hudebními videi</string>
     <string name="set_quality_high">Vysoká kvalita (~160 kbps Opus)</string>
     <string name="set_quality_saver">Spořič dat (~128 kbps AAC)</string>
     <string name="set_storage_category">Úložiště</string>

@@ -211,8 +211,6 @@
     <string name="set_online_category">Musik online</string>
     <string name="set_online_quality">Kualitas audio</string>
     <string name="set_online_quality_desc">Pilih format audio dan bitrate yang disukai untuk streaming dan unduhan</string>
-    <string name="set_prefer_studio_audio">Pilih audio studio</string>
-    <string name="set_prefer_studio_audio_desc">Prioritaskan lagu album studio resmi daripada video musik</string>
     <string name="set_quality_high">Kualitas tinggi (~160 kbps Opus)</string>
     <string name="set_quality_saver">Hemat data (~128 kbps AAC)</string>
     <string name="set_storage_category">Penyimpanan</string>

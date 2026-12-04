@@ -443,8 +443,6 @@ AVISO: Tenha cuidado ao controlar este serviço, se você fechá-lo e tentar us�
     <string name="set_online_category">Música online</string>
     <string name="set_online_quality">Qualidade de áudio</string>
     <string name="set_online_quality_desc">Escolha o formato de áudio e bitrate preferidos para streaming e downloads</string>
-    <string name="set_prefer_studio_audio">Preferir áudio de estúdio</string>
-    <string name="set_prefer_studio_audio_desc">Priorizar faixas oficiais de álbuns de estúdio em vez de videoclipes</string>
     <string name="set_quality_high">Alta qualidade (~160 kbps Opus)</string>
     <string name="set_quality_saver">Economia de dados (~128 kbps AAC)</string>
     <string name="set_storage_category">Armazenamento</string>

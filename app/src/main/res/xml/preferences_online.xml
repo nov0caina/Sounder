@@ -13,12 +13,6 @@
             app:summary="%s"
             app:title="@string/set_online_quality" />
 
-        <SwitchPreferenceCompat
-            app:defaultValue="true"
-            app:key="@string/set_key_prefer_studio_audio"
-            app:summary="@string/set_prefer_studio_audio_desc"
-            app:title="@string/set_prefer_studio_audio" />
-
         <ListPreference
             app:defaultValue="300"
             app:entries="@array/entries_streaming_cache_size"

@@ -429,8 +429,6 @@
     <string name="set_online_category">온라인 음악</string>
     <string name="set_online_quality">음질</string>
     <string name="set_online_quality_desc">스트리밍 및 다운로드 시 선호하는 오디오 포맷 및 비트레이트 선택</string>
-    <string name="set_prefer_studio_audio">스튜디오 음원 선호</string>
-    <string name="set_prefer_studio_audio_desc">뮤직비디오 음원보다 공식 스튜디오 앨범 음원을 우선합니다</string>
     <string name="set_quality_high">고음질 (~160 kbps Opus)</string>
     <string name="set_quality_saver">데이터 절약 (~128 kbps AAC)</string>
     <string name="set_storage_category">저장소</string>

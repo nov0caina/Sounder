@@ -118,8 +118,6 @@
     <string name="set_online_category">Nhạc trực tuyến</string>
     <string name="set_online_quality">Chất lượng âm thanh</string>
     <string name="set_online_quality_desc">Chọn định dạng và tốc độ bit ưu tiên khi phát và tải nhạc</string>
-    <string name="set_prefer_studio_audio">Ưu tiên âm thanh phòng thu</string>
-    <string name="set_prefer_studio_audio_desc">Ưu tiên bản nhạc thu âm chính thức thay vì âm thanh từ video ca nhạc</string>
     <string name="set_quality_high">Chất lượng cao (~160 kbps Opus)</string>
     <string name="set_quality_saver">Tiết kiệm dữ liệu (~128 kbps AAC)</string>
     <string name="set_storage_category">Bộ nhớ</string>

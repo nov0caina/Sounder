@@ -222,8 +222,6 @@
     <string name="set_online_category">Online musik</string>
     <string name="set_online_quality">Lydkvalitet</string>
     <string name="set_online_quality_desc">Vælg foretrukket lydformat og bitrate til streaming og downloads</string>
-    <string name="set_prefer_studio_audio">Foretræk studiolyd</string>
-    <string name="set_prefer_studio_audio_desc">Prioriter officielle studiealbum-numre over musikvideoer</string>
     <string name="set_quality_high">Høj kvalitet (~160 kbps Opus)</string>
     <string name="set_quality_saver">Datasparefunktion (~128 kbps AAC)</string>
     <string name="set_storage_category">Lager</string>

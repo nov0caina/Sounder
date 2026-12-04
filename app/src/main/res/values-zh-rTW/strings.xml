@@ -436,8 +436,6 @@
     <string name="set_online_category">線上音樂</string>
     <string name="set_online_quality">音質</string>
     <string name="set_online_quality_desc">選擇串流與下載的偏好音訊格式與位元率</string>
-    <string name="set_prefer_studio_audio">偏好錄音室音質</string>
-    <string name="set_prefer_studio_audio_desc">優先播放官方錄音室專輯曲目，而非音樂錄影帶音訊</string>
     <string name="set_quality_high">高品質 (~160 kbps Opus)</string>
     <string name="set_quality_saver">數據節省模式 (~128 kbps AAC)</string>
     <string name="set_storage_category">儲存空間</string>

@@ -86,7 +86,6 @@ class PlaybackHistoryTrackerTest {
         override val audioQuality: AudioQuality = AudioQuality.HIGH_QUALITY
         override val wifiOnlyDownloads: Boolean = false
         override val autoDownloadFavorites: Boolean = false
-        override val preferStudioAudio: Boolean = true
         override val showChristianGenre: Boolean = true
         override val showKpopGenre: Boolean = true
         override val enableLocalListeningInsights: Boolean

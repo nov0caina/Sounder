@@ -126,8 +126,6 @@
     <string name="set_online_category">ऑनलाइन संगीत</string>
     <string name="set_online_quality">ऑडियो गुणवत्ता</string>
     <string name="set_online_quality_desc">स्ट्रीमिंग और डाउनलोड के लिए पसंदीदा ऑडियो प्रारूप और बिटरेट चुनें</string>
-    <string name="set_prefer_studio_audio">स्टूडियो ऑडियो को प्राथमिकता दें</string>
-    <string name="set_prefer_studio_audio_desc">म्यूजिक वीडियो की तुलना में आधिकारिक स्टूडियो एल्बम ट्रैक को प्राथमिकता दें</string>
     <string name="set_quality_high">उच्च गुणवत्ता (~160 kbps Opus)</string>
     <string name="set_quality_saver">डेटा सेवर (~128 kbps AAC)</string>
     <string name="set_storage_category">स्टोरेज</string>

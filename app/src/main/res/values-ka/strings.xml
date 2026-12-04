@@ -243,8 +243,6 @@
     <string name="set_online_category">Verkkomusiikki</string>
     <string name="set_online_quality">Äänenlaatu</string>
     <string name="set_online_quality_desc">Valitse suoratoistoon ja latauksiin ensisijainen äänimuoto ja bittinopeus</string>
-    <string name="set_prefer_studio_audio">Suosi studioääntä</string>
-    <string name="set_prefer_studio_audio_desc">Priorisoi viralliset studioalbumiversiot musiikkivideoiden sijaan</string>
     <string name="set_quality_high">Korkea laatu (~160 kbps Opus)</string>
     <string name="set_quality_saver">Datansäästö (~128 kbps AAC)</string>
     <string name="set_storage_category">Tallennustila</string>

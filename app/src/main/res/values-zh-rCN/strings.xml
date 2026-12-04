@@ -435,8 +435,6 @@
     <string name="set_online_category">在线音乐</string>
     <string name="set_online_quality">音质</string>
     <string name="set_online_quality_desc">选择在线播放和下载的首选音频格式及码率</string>
-    <string name="set_prefer_studio_audio">优先使用录音室音质</string>
-    <string name="set_prefer_studio_audio_desc">优先播放官方录音室专辑音轨，而非音乐视频音频</string>
     <string name="set_quality_high">高品质 (~160 kbps Opus)</string>
     <string name="set_quality_saver">省流模式 (~128 kbps AAC)</string>
     <string name="set_storage_category">存储</string>

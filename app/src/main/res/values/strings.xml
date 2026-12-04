@@ -515,8 +515,6 @@
     <string name="set_wifi_only_downloads_desc">Avoid mobile data usage for downloads</string>
     <string name="set_auto_download_favorites">Auto-download Liked songs</string>
     <string name="set_auto_download_favorites_desc">Automatically download songs in background when you like them</string>
-    <string name="set_prefer_studio_audio">Prefer studio audio</string>
-    <string name="set_prefer_studio_audio_desc">Prioritize official studio album tracks over music videos</string>
 
     <string name="tab_discover">Discover</string>
     <string name="title_downloads">Downloads</string>

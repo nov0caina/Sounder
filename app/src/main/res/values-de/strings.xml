@@ -439,8 +439,6 @@ ACHTUNG: Sei vorsichtig bei der Steuerung dieses Dienstes. Wenn du ihn schließt
     <string name="set_online_category">Online-Musik</string>
     <string name="set_online_quality">Audioqualität</string>
     <string name="set_online_quality_desc">Bevorzugtes Audioformat und Bitrate für Streaming und Downloads wählen</string>
-    <string name="set_prefer_studio_audio">Studio-Audio bevorzugen</string>
-    <string name="set_prefer_studio_audio_desc">Offizielle Studio-Albumtitel gegenüber Musikvideos priorisieren</string>
     <string name="set_quality_high">Hohe Qualität (~160 kbps Opus)</string>
     <string name="set_quality_saver">Datensparmodus (~128 kbps AAC)</string>
     <string name="set_storage_category">Speicher</string>

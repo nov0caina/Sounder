@@ -447,8 +447,6 @@ UWAGA: Zachowaj ostrożność przy korzystaniu z tej opcji. Jeśli ją zamkniesz
     <string name="set_online_category">Muzyka online</string>
     <string name="set_online_quality">Jakość dźwięku</string>
     <string name="set_online_quality_desc">Wybierz preferowany format audio i przepływność do przesyłania i pobierania</string>
-    <string name="set_prefer_studio_audio">Preferuj nagrania studyjne</string>
-    <string name="set_prefer_studio_audio_desc">Priorytetyzuj oficjalne wersje albumowe nad teledyskami</string>
     <string name="set_quality_high">Wysoka jakość (~160 kbps Opus)</string>
     <string name="set_quality_saver">Oszczędzanie danych (~128 kbps AAC)</string>
     <string name="set_storage_category">Pamięć</string>

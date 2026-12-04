@@ -435,8 +435,6 @@ Wees voorzichtig met het controleren van deze dienst, als je het sluit en het we
     <string name="set_online_category">Online muziek</string>
     <string name="set_online_quality">Audiokwaliteit</string>
     <string name="set_online_quality_desc">Kies het gewenste audioformaat en bitrate voor streaming en downloads</string>
-    <string name="set_prefer_studio_audio">Studio-audio verkiezen</string>
-    <string name="set_prefer_studio_audio_desc">Officiële studio-albumtracks prioriteren boven muziekvideo\'s</string>
     <string name="set_quality_high">Hoge kwaliteit (~160 kbps Opus)</string>
     <string name="set_quality_saver">Datasparen (~128 kbps AAC)</string>
     <string name="set_storage_category">Opslag</string>

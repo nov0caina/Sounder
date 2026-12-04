@@ -424,8 +424,6 @@
     <string name="set_online_category">オンライン音楽</string>
     <string name="set_online_quality">音質</string>
     <string name="set_online_quality_desc">再生およびダウンロードに使用する音声フォーマットとビットレートを選択</string>
-    <string name="set_prefer_studio_audio">スタジオ音源を優先</string>
-    <string name="set_prefer_studio_audio_desc">ミュージックビデオよりも公式スタジオアルバムの音源を優先します</string>
     <string name="set_quality_high">高音質 (~160 kbps Opus)</string>
     <string name="set_quality_saver">データ節約 (~128 kbps AAC)</string>
     <string name="set_storage_category">ストレージ</string>

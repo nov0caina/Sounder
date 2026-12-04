@@ -28,7 +28,6 @@ interface OnlineSettings : Settings<OnlineSettings.Listener> {
     val audioQuality: AudioQuality
     val wifiOnlyDownloads: Boolean
     val autoDownloadFavorites: Boolean
-    val preferStudioAudio: Boolean
     val showChristianGenre: Boolean
     val showKpopGenre: Boolean
     val enableLocalListeningInsights: Boolean
@@ -46,7 +45,6 @@ interface OnlineSettings : Settings<OnlineSettings.Listener> {
         fun onAudioQualityChanged() {}
         fun onWifiOnlyDownloadsChanged() {}
         fun onDownloadStorageChanged() {}
-        fun onPreferStudioAudioChanged() {}
         fun onStreamingCacheSizeChanged() {}
         fun onGenreVisibilityChanged() {}
         fun onListeningInsightsChanged() {}
@@ -97,12 +95,6 @@ class OnlineSettingsImpl @Inject constructor(
     override val showKpopGenre: Boolean
         get() = cachedShowKpop
 
-    override val preferStudioAudio: Boolean
-        get() {
-            val key = context.getString(R.string.set_key_prefer_studio_audio)
-            return sharedPreferences.getBoolean(key, true)
-        }
-
     override val enableLocalListeningInsights: Boolean
         get() {
             val key = context.getString(R.string.set_key_local_listening_insights)
@@ -152,7 +144,6 @@ class OnlineSettingsImpl @Inject constructor(
             context.getString(R.string.set_key_online_quality) -> listener.onAudioQualityChanged()
             context.getString(R.string.set_key_wifi_only_downloads) -> listener.onWifiOnlyDownloadsChanged()
             context.getString(R.string.set_key_download_storage) -> listener.onDownloadStorageChanged()
-            context.getString(R.string.set_key_prefer_studio_audio) -> listener.onPreferStudioAudioChanged()
             context.getString(R.string.set_key_streaming_cache_size) -> listener.onStreamingCacheSizeChanged()
             context.getString(R.string.set_key_genre_christian) -> {
                 cachedShowChristian = sharedPreferences.getBoolean(key, true)

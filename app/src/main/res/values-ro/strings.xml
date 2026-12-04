@@ -372,8 +372,6 @@
     <string name="set_online_category">Muzică online</string>
     <string name="set_online_quality">Calitate audio</string>
     <string name="set_online_quality_desc">Selectează formatul audio și rata de biți preferate pentru streaming și descărcări</string>
-    <string name="set_prefer_studio_audio">Preferă sunet de studio</string>
-    <string name="set_prefer_studio_audio_desc">Prioritizează piesele oficiale de studio în fața videoclipurilor muzicale</string>
     <string name="set_quality_high">Calitate înaltă (~160 kbps Opus)</string>
     <string name="set_quality_saver">Economisire date (~128 kbps AAC)</string>
     <string name="set_storage_category">Stocare</string>

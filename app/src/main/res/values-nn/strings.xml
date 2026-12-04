@@ -439,8 +439,6 @@ VARING: Ver varsam med å styra denne tenesta; om du lèt henne atter og så pr�
     <string name="set_online_category">Online-musikk</string>
     <string name="set_online_quality">Lydkvalitet</string>
     <string name="set_online_quality_desc">Velg foretrukket lydformat og bithastighet for strømming og nedlasting</string>
-    <string name="set_prefer_studio_audio">Foretrekk studiolyd</string>
-    <string name="set_prefer_studio_audio_desc">Prioriter offisielle studioalbumspor fremfor musikkvideoer</string>
     <string name="set_quality_high">Høy kvalitet (~160 kbps Opus)</string>
     <string name="set_quality_saver">Datasparemodus (~128 kbps AAC)</string>
     <string name="set_storage_category">Lagring</string>

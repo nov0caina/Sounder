@@ -455,8 +455,6 @@
     <string name="set_online_category">الموسيقى عبر الإنترنت</string>
     <string name="set_online_quality">جودة الصوت</string>
     <string name="set_online_quality_desc">حدد صيغة الصوت ومعدل البت المفضلين للبث والتنزيل</string>
-    <string name="set_prefer_studio_audio">تفضيل صوت الاستوديو</string>
-    <string name="set_prefer_studio_audio_desc">إعطاء الأولوية لمسارات ألبومات الاستوديو الرسمية على الفيديوهات الموسيقية</string>
     <string name="set_quality_high">جودة عالية (~160 كيلوبت/ثانية Opus)</string>
     <string name="set_quality_saver">توفير البيانات (~128 كيلوبت/ثانية AAC)</string>
     <string name="set_storage_category">التخزين</string>

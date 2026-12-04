@@ -441,8 +441,6 @@ Attenzione: fai attenzione a controllare questa impostazione; se lo chiudi e poi
     <string name="set_online_category">Musica online</string>
     <string name="set_online_quality">Qualità audio</string>
     <string name="set_online_quality_desc">Scegli il formato audio e il bitrate preferiti per streaming e download</string>
-    <string name="set_prefer_studio_audio">Preferisci audio da studio</string>
-    <string name="set_prefer_studio_audio_desc">Dai priorità alle tracce ufficiali degli album da studio rispetto ai video musicali</string>
     <string name="set_quality_high">Alta qualità (~160 kbps Opus)</string>
     <string name="set_quality_saver">Risparmio dati (~128 kbps AAC)</string>
     <string name="set_storage_category">Archiviazione</string>

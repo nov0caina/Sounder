@@ -141,8 +141,6 @@
     <string name="set_online_category">Glazba na mreži</string>
     <string name="set_online_quality">Kvaliteta zvuka</string>
     <string name="set_online_quality_desc">Odaberite željeni audioformat i brzinu prijenosa za strujanje i preuzimanje</string>
-    <string name="set_prefer_studio_audio">Prednost studijskom zvuku</string>
-    <string name="set_prefer_studio_audio_desc">Daj prednost službenim studijskim verzijama u odnosu na glazbene videozapise</string>
     <string name="set_quality_high">Visoka kvaliteta (~160 kbps Opus)</string>
     <string name="set_quality_saver">Ušteda podataka (~128 kbps AAC)</string>
     <string name="set_storage_category">Pohrana</string>

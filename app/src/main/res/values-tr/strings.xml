@@ -445,8 +445,6 @@ UYARI: Bu servisi kullanırken dikkatli olun. Kapatırsanız ve sonra tekrar kul
     <string name="set_online_category">Çevrimiçi müzik</string>
     <string name="set_online_quality">Ses kalitesi</string>
     <string name="set_online_quality_desc">Akış ve indirmeler için tercih edilen ses formatını ve bit hızını seçin</string>
-    <string name="set_prefer_studio_audio">Stüdyo kaydını tercih et</string>
-    <string name="set_prefer_studio_audio_desc">Müzik videoları yerine resmi stüdyo albüm parçalarına öncelik verin</string>
     <string name="set_quality_high">Yüksek kalite (~160 kbps Opus)</string>
     <string name="set_quality_saver">Veri tasarrufu (~128 kbps AAC)</string>
     <string name="set_storage_category">Depolama</string>

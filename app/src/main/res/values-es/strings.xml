@@ -444,8 +444,6 @@ ADVERTENCIA: Ten cuidado al controlar este servicio, si lo cierras y luego inten
     <string name="set_online_category">Música en línea</string>
     <string name="set_online_quality">Calidad de audio</string>
     <string name="set_online_quality_desc">Selecciona el formato y bitrate preferido para streaming y descargas</string>
-    <string name="set_prefer_studio_audio">Priorizar audio de estudio</string>
-    <string name="set_prefer_studio_audio_desc">Prioriza pistas oficiales de álbum sobre vídeos musicales</string>
     <string name="set_quality_high">Alta calidad (~160 kbps Opus)</string>
     <string name="set_quality_saver">Ahorro de datos (~128 kbps AAC)</string>
     <string name="set_storage_category">Almacenamiento</string>

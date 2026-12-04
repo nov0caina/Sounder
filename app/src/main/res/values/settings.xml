@@ -73,7 +73,6 @@
     <string name="set_key_online_quality" translatable="false">sounder_online_quality</string>
     <string name="set_key_wifi_only_downloads" translatable="false">sounder_wifi_only_downloads</string>
     <string name="set_key_auto_download_favorites" translatable="false">sounder_auto_download_favorites</string>
-    <string name="set_key_prefer_studio_audio" translatable="false">sounder_prefer_studio_audio</string>
     <string name="set_key_download_storage" translatable="false">sounder_download_storage</string>
     <string name="set_key_migrate_library" translatable="false">sounder_migrate_library</string>
     <string name="set_key_direct_deletion" translatable="false">sounder_direct_deletion</string>
