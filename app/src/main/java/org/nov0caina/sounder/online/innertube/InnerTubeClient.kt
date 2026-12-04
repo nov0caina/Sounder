@@ -7,10 +7,13 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.lastOrNull
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.Dispatcher
 import okhttp3.MediaType.Companion.toMediaType
@@ -616,7 +619,7 @@ open class InnerTubeClient(
 
     private fun mergeUniqueTracks(vararg sources: List<OnlineTrack>): List<OnlineTrack> {
         val merged = mutableListOf<OnlineTrack>()
-        val seenIds = mutableSetOf<String>()
+        val idToIndex = mutableMapOf<String, Int>()
         val signatureToIndex = mutableMapOf<String, Int>()
 
         fun baseTitleKey(rawTitle: String): String {
@@ -632,21 +635,44 @@ open class InnerTubeClient(
             return score
         }
 
+        fun shouldPreferNew(candidate: OnlineTrack, existing: OnlineTrack): Boolean {
+            val candidateScore = explicitScore(candidate)
+            val existingScore = explicitScore(existing)
+            if (candidateScore != existingScore) return candidateScore > existingScore
+            return InnerTubeParser.trackMetadataCompletenessScore(candidate) >
+                InnerTubeParser.trackMetadataCompletenessScore(existing)
+        }
+
         for (source in sources) {
             for (track in source) {
-                if (!seenIds.add(track.id)) continue
+                val existingByIdIdx = idToIndex[track.id]
+                if (existingByIdIdx != null) {
+                    val existing = merged[existingByIdIdx]
+                    merged[existingByIdIdx] = if (shouldPreferNew(track, existing)) {
+                        InnerTubeParser.mergeTrackMetadata(track, existing)
+                    } else {
+                        InnerTubeParser.mergeTrackMetadata(existing, track)
+                    }
+                    continue
+                }
+
                 val primaryArtist = track.artist.split(",", "&", "feat.", "ft.")
                     .firstOrNull()?.trim()?.lowercase().orEmpty()
                 val dedupSignature = "${baseTitleKey(track.title)}|$primaryArtist"
                 val existingIdx = signatureToIndex[dedupSignature]
                 if (existingIdx == null) {
-                    signatureToIndex[dedupSignature] = merged.size
+                    val newIdx = merged.size
+                    signatureToIndex[dedupSignature] = newIdx
+                    idToIndex[track.id] = newIdx
                     merged.add(track)
                 } else {
                     val existing = merged[existingIdx]
-                    if (explicitScore(track) > explicitScore(existing)) {
-                        merged[existingIdx] = track
+                    merged[existingIdx] = if (shouldPreferNew(track, existing)) {
+                        InnerTubeParser.mergeTrackMetadata(track, existing)
+                    } else {
+                        InnerTubeParser.mergeTrackMetadata(existing, track)
                     }
+                    idToIndex[track.id] = existingIdx
                 }
             }
         }
@@ -727,8 +753,7 @@ open class InnerTubeClient(
                 httpClient.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) return@withContext OnlineSearchResult() to null
                     val body = response.body?.string() ?: return@withContext OnlineSearchResult() to null
-                    val preferStudio = onlineSettings?.preferStudioAudio ?: true
-                    return@withContext InnerTubeParser.parseSearchContinuation(body, preferStudio)
+                    return@withContext InnerTubeParser.parseSearchContinuation(body)
                 }
             } catch (e: Exception) {
                 L.w(e, "Error fetching search continuation")
@@ -795,12 +820,14 @@ open class InnerTubeClient(
             }
 
             val responseBody = response.body?.string() ?: return@withContext OnlineSearchResult()
-            val preferStudio = onlineSettings?.preferStudioAudio ?: true
             val nextToken = InnerTubeParser.extractSearchContinuationToken(responseBody)
             if (!nextToken.isNullOrBlank()) {
                 latestArtistContinuationToken[query to params] = nextToken
             }
-            return@withContext InnerTubeParser.parseMultiCategorySearch(responseBody, preferStudio)
+            return@withContext InnerTubeParser.parseMultiCategorySearch(
+                responseBody,
+                isSongsOnlyContext = params == PARAMS_SONGS
+            )
         } catch (e: Exception) {
             L.w(e, "Error executing search for query: %s", query)
             return@withContext OnlineSearchResult()
@@ -829,8 +856,7 @@ open class InnerTubeClient(
                 val exploreJson = exploreDeferred.await()
                 val chartsJson = chartsDeferred.await()
 
-                val preferStudio = onlineSettings?.preferStudioAudio ?: true
-                var feed = InnerTubeParser.parseHomeFeed(homeJson, exploreJson, chartsJson, preferStudio)
+                var feed = InnerTubeParser.parseHomeFeed(homeJson, exploreJson, chartsJson)
 
                 if (feed.trendingTracks.isEmpty()) {
                     val searchFallback = searchCategorized("Tendencias musica")
@@ -1058,8 +1084,7 @@ open class InnerTubeClient(
         try {
             val responseBody = fetchBrowseJson(browseId, hl = "en")
                 ?: return@withContext OnlineArtistDetail(browseId, "", null, null)
-            val preferStudio = onlineSettings?.preferStudioAudio ?: true
-            val baseDetail = InnerTubeParser.parseArtistDetail(browseId, responseBody, preferStudio)
+            val baseDetail = InnerTubeParser.parseArtistDetail(browseId, responseBody)
             if (!fetchFullDiscography) {
                 return@withContext baseDetail
             }
@@ -1124,55 +1149,282 @@ open class InnerTubeClient(
         return merged
     }
 
+    open internal fun fetchAlbumBrowseJson(browseId: String): String? =
+        fetchBrowseJson(browseId = browseId, hl = "en")
+
     /**
-     * Browses album details (cover, year, tracklist with videoIds).
+     * Browses album details (cover, year, tracklist with studio ATV videoIds).
      */
     open suspend fun browseAlbum(browseId: String): OnlineAlbumDetail = withContext(Dispatchers.IO) {
         if (browseId.isBlank()) return@withContext OnlineAlbumDetail(browseId, "", "", null, null)
 
         try {
-            val payload = JSONObject().apply {
-                put("context", JSONObject().apply {
-                    put("client", JSONObject().apply {
-                        put("clientName", "WEB_REMIX")
-                        put("clientVersion", "1.20240101.01.00")
-                        put("hl", "en")
-                        put("gl", "US")
-                    })
-                })
-                put("browseId", browseId)
+            val responseBody = fetchAlbumBrowseJson(browseId)
+                ?: return@withContext OnlineAlbumDetail(browseId, "", "", null, null)
+            val parsed = InnerTubeParser.parseAlbumDetail(browseId, responseBody)
+            if (parsed.tracks.isEmpty() || parsed.tracks.all { it.isStudioTrack }) {
+                return@withContext parsed
             }
-
-            val request = Request.Builder()
-                .url("https://music.youtube.com/youtubei/v1/browse")
-                .post(payload.toString().toRequestBody(jsonMediaType))
-                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
-                .header("Referer", "https://music.youtube.com/")
-                .build()
-
-            val response = httpClient.newCall(request).execute()
-            if (!response.isSuccessful) {
-                L.w("browseAlbum failed with HTTP code: %d for %s", response.code, browseId)
-                return@withContext OnlineAlbumDetail(browseId, "", "", null, null)
-            }
-
-            val responseBody = response.body?.string() ?: return@withContext OnlineAlbumDetail(browseId, "", "", null, null)
-            return@withContext InnerTubeParser.parseAlbumDetail(browseId, responseBody)
+            return@withContext healAlbumTracksToAtv(parsed)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             L.w(e, "Error browsing album for %s", browseId)
             return@withContext OnlineAlbumDetail(browseId, "", "", null, null)
         }
     }
 
+    private suspend fun healAlbumTracksToAtv(albumDetail: OnlineAlbumDetail): OnlineAlbumDetail {
+        val rawArtist = albumDetail.artist.trim()
+        val cleanArtist = rawArtist.takeUnless {
+            it.equals("Unknown Artist", ignoreCase = true) ||
+                it.equals("Various Artists", ignoreCase = true) ||
+                it.equals("Varios Artistas", ignoreCase = true)
+        }?.let { LyricsSanitizer.cleanArtist(it) } ?: ""
+
+        val batchCandidates = if (
+            albumDetail.title.isNotBlank() &&
+            !albumDetail.title.equals("Unknown Album", ignoreCase = true)
+        ) {
+            val albumQuery = if (cleanArtist.isNotBlank()) {
+                "$cleanArtist ${albumDetail.title}"
+            } else {
+                albumDetail.title
+            }
+            try {
+                fetchSearchPayload(albumQuery, params = PARAMS_SONGS).tracks
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                emptyList()
+            }
+        } else {
+            emptyList()
+        }
+
+        val healedMatches = HashMap<Int, OnlineTrack?>()
+        val missedIndices = mutableListOf<Int>()
+
+        albumDetail.tracks.forEachIndexed { index, track ->
+            if (!track.isStudioTrack) {
+                val batchMatch = selectBestAlbumAtvCandidate(batchCandidates, track, albumDetail)
+                if (batchMatch != null) {
+                    healedMatches[index] = batchMatch
+                } else {
+                    missedIndices.add(index)
+                }
+            }
+        }
+
+        if (missedIndices.isNotEmpty()) {
+            val semaphore = Semaphore(4)
+            coroutineScope {
+                missedIndices.map { index ->
+                    async {
+                        semaphore.withPermit {
+                            val track = albumDetail.tracks[index]
+                            val cleanTitle = LyricsSanitizer.cleanTitle(track.title, cleanArtist)
+                            val trackQuery = if (cleanArtist.isNotBlank()) "$cleanTitle $cleanArtist" else cleanTitle
+                            val candidates = if (trackQuery.isNotBlank()) {
+                                try {
+                                    fetchSearchPayload(trackQuery, params = PARAMS_SONGS).tracks
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    emptyList()
+                                }
+                            } else {
+                                emptyList()
+                            }
+                            index to selectBestAlbumAtvCandidate(candidates, track, albumDetail)
+                        }
+                    }
+                }.awaitAll().forEach { (index, match) ->
+                    healedMatches[index] = match
+                }
+            }
+        }
+
+        val healedTracks = albumDetail.tracks.mapIndexedNotNull { index, track ->
+            if (track.isStudioTrack) {
+                track
+            } else {
+                val atvMatch = healedMatches[index] ?: return@mapIndexedNotNull null
+                track.copy(
+                    id = atvMatch.id,
+                    durationMs = if (atvMatch.durationMs > 0L) atvMatch.durationMs else track.durationMs,
+                    isStudioTrack = true,
+                    isExplicit = track.isExplicit || atvMatch.isExplicit,
+                    albumId = albumDetail.id.takeIf { it.isNotBlank() } ?: track.albumId ?: atvMatch.albumId,
+                    artistId = albumDetail.artistId?.takeIf { it.isNotBlank() } ?: track.artistId ?: atvMatch.artistId,
+                )
+            }
+        }
+
+        val renumberedTracks = if (healedTracks.size < albumDetail.tracks.size) {
+            healedTracks.mapIndexed { idx, t -> t.copy(trackNumber = idx + 1) }
+        } else {
+            healedTracks
+        }
+        return albumDetail.copy(tracks = renumberedTracks)
+    }
+
+    data class PlayerVideoMetadata(
+        val videoId: String,
+        val title: String? = null,
+        val author: String? = null,
+        val musicVideoType: String? = null,
+        val durationMs: Long = 0L,
+        val isNonAtvVideo: Boolean = false,
+    )
+
     data class PlayerResolutionResult(
         val streamInfo: StreamInfo?,
         val detectedTitle: String? = null,
-        val detectedAuthor: String? = null
+        val detectedAuthor: String? = null,
+        val musicVideoType: String? = null,
+        val isNonAtvVideo: Boolean = false,
     )
 
+    internal fun parsePlayerVideoMetadata(videoId: String, playerJson: String): PlayerVideoMetadata? {
+        return try {
+            val root = JSONObject(playerJson)
+            val vd = root.optJSONObject("videoDetails") ?: return null
+            val title = vd.optString("title").takeIf { it.isNotBlank() }
+            val author = vd.optString("author").takeIf { it.isNotBlank() }
+            val musicVideoType = vd.optString("musicVideoType").takeIf { it.isNotBlank() }
+            val lengthSec = vd.optString("lengthSeconds").toLongOrNull() ?: 0L
+            val durationMs = lengthSec * 1000L
+            val isLiveContent = vd.optBoolean("isLiveContent", false)
+            val thumbnails = vd.optJSONObject("thumbnail")?.optJSONArray("thumbnails")
+
+            val isNonAtvVideo = when {
+                musicVideoType != null -> musicVideoType != InnerTubeParser.MUSIC_VIDEO_TYPE_ATV
+                isLiveContent -> true
+                !title.isNullOrBlank() &&
+                    InnerTubeParser.isVideoTitle(title) &&
+                    InnerTubeParser.isVideoThumbnail(thumbnails) -> true
+                else -> false
+            }
+
+            PlayerVideoMetadata(
+                videoId = videoId,
+                title = title,
+                author = author,
+                musicVideoType = musicVideoType,
+                durationMs = durationMs,
+                isNonAtvVideo = isNonAtvVideo,
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    internal fun selectMatchingAtvCandidates(
+        candidates: List<OnlineTrack>,
+        cleanTitle: String,
+        cleanArtist: String,
+        excludeVideoId: String?,
+    ): List<OnlineTrack> {
+        val normTargetTitle = SongMatcher.normalizeTitle(cleanTitle)
+        val targetIsLive = InnerTubeParser.LIVE_TITLE_REGEX.containsMatchIn(cleanTitle)
+        val targetIsRemix = InnerTubeParser.REMIX_TITLE_REGEX.containsMatchIn(cleanTitle)
+        return candidates
+            .filter { cand ->
+                cand.id.isNotBlank() &&
+                    cand.id != excludeVideoId &&
+                    if (cleanArtist.isNotBlank()) {
+                        SongMatcher.matches(cand.title, cand.artist, cleanTitle, cleanArtist)
+                    } else {
+                        normTargetTitle.isNotEmpty() && SongMatcher.normalizeTitle(cand.title) == normTargetTitle
+                    }
+            }
+            .sortedByDescending { cand ->
+                var score = 0
+                if (cand.isExplicit) score += 10
+                if (InnerTubeParser.CLEAN_TITLE_REGEX.containsMatchIn(cand.title)) score -= 10
+                if (!targetIsLive && InnerTubeParser.LIVE_TITLE_REGEX.containsMatchIn(cand.title)) score -= 40
+                if (!targetIsRemix && InnerTubeParser.REMIX_TITLE_REGEX.containsMatchIn(cand.title)) score -= 40
+                score
+            }
+    }
+
+    internal fun selectBestAlbumAtvCandidate(
+        candidates: List<OnlineTrack>,
+        track: OnlineTrack,
+        albumDetail: OnlineAlbumDetail,
+    ): OnlineTrack? {
+        val cleanArtist = albumDetail.artist.trim().takeUnless {
+            it.equals("Unknown Artist", ignoreCase = true) ||
+                it.equals("Various Artists", ignoreCase = true) ||
+                it.equals("Varios Artistas", ignoreCase = true)
+        }?.let { LyricsSanitizer.cleanArtist(it) } ?: ""
+        val normTrackTitle = SongMatcher.normalizeTitle(track.title)
+        val normAlbumTitle = SongMatcher.normalizeTitle(albumDetail.title)
+        val targetIsLive = InnerTubeParser.LIVE_TITLE_REGEX.containsMatchIn(track.title)
+        val targetIsRemix = InnerTubeParser.REMIX_TITLE_REGEX.containsMatchIn(track.title)
+
+        return candidates
+            .filter { cand ->
+                cand.id.isNotBlank() &&
+                    cand.id != track.id &&
+                    cand.isStudioTrack &&
+                    if (cleanArtist.isNotBlank()) {
+                        SongMatcher.matches(cand.title, cand.artist, track.title, cleanArtist)
+                    } else {
+                        normTrackTitle.isNotEmpty() &&
+                            SongMatcher.normalizeTitle(cand.title) == normTrackTitle &&
+                            (cand.albumId == albumDetail.id ||
+                                (normAlbumTitle.isNotEmpty() && SongMatcher.normalizeTitle(cand.album) == normAlbumTitle))
+                    }
+            }
+            .maxByOrNull { cand ->
+                var score = 0
+                if (albumDetail.id.isNotBlank() && cand.albumId == albumDetail.id) {
+                    score += 50
+                } else if (normAlbumTitle.isNotEmpty() && SongMatcher.normalizeTitle(cand.album) == normAlbumTitle) {
+                    score += 30
+                }
+                if (!targetIsLive && InnerTubeParser.LIVE_TITLE_REGEX.containsMatchIn(cand.title)) score -= 40
+                if (!targetIsRemix && InnerTubeParser.REMIX_TITLE_REGEX.containsMatchIn(cand.title)) score -= 40
+                if (cand.isExplicit) score += 10
+                if (InnerTubeParser.CLEAN_TITLE_REGEX.containsMatchIn(cand.title)) score -= 10
+                score
+            }
+    }
+
     /**
-     * Resolves playable audio stream info (URL and duration) for a given video ID,
-     * with resilient multi-client player fallbacks (Android, iOS, TV) and alternative track search.
+     * Performs a metadata-only `/player` inspection for [videoId] without downloading audio bytes.
+     */
+    open suspend fun inspectTrackVideoType(videoId: String): PlayerVideoMetadata? = withContext(Dispatchers.IO) {
+        if (videoId.isBlank()) return@withContext null
+        val androidBody = fetchAndroidPlayerBody(videoId)
+        val androidMeta = androidBody?.let { parsePlayerVideoMetadata(videoId, it) }
+        if (androidMeta != null) return@withContext androidMeta
+        val iosBody = fetchIosPlayerBody(videoId)
+        iosBody?.let { parsePlayerVideoMetadata(videoId, it) }
+    }
+
+    /**
+     * Queries YouTube Music's songs-only (`PARAMS_SONGS`) endpoint for an official `ATV`
+     * counterpart matching [title] and [artist].
+     */
+    open suspend fun findAtvCounterpart(
+        title: String,
+        artist: String?,
+        excludeVideoId: String? = null,
+    ): OnlineTrack? = withContext(Dispatchers.IO) {
+        val cleanTitle = LyricsSanitizer.cleanTitle(title, artist ?: "")
+        val cleanArtist = artist?.removeSuffix(" - Topic")?.let { LyricsSanitizer.cleanArtist(it) } ?: ""
+        if (cleanTitle.isBlank()) return@withContext null
+        val query = if (cleanArtist.isNotBlank()) "$cleanArtist $cleanTitle" else cleanTitle
+        val candidates = fetchSearchPayload(query, params = PARAMS_SONGS).tracks
+        selectMatchingAtvCandidates(candidates, cleanTitle, cleanArtist, excludeVideoId).firstOrNull()
+    }
+
+    /**
+     * Resolves playable official ATV audio stream info (URL and duration) for a given video ID,
+     * transparently healing legacy persisted OMV/UGC IDs to their ATV counterpart without video fallbacks.
      */
     open suspend fun resolveStreamInfo(
         videoId: String,
@@ -1181,40 +1433,52 @@ open class InnerTubeClient(
         artist: String? = null
     ): StreamInfo? = withContext(Dispatchers.IO) {
         val androidResult = tryResolveAndroidPlayerInfo(videoId, quality)
-        if (androidResult.streamInfo != null && androidResult.streamInfo.url.isNotBlank()) {
+        if (!androidResult.isNonAtvVideo && androidResult.streamInfo != null && androidResult.streamInfo.url.isNotBlank()) {
             L.d("Resolved direct stream info via Android InnerTube client for %s (duration=%d ms)", videoId, androidResult.streamInfo.durationMs)
             return@withContext androidResult.streamInfo
         }
 
-        val iosResult = tryResolveIosPlayerInfo(videoId, quality)
-        if (iosResult.streamInfo != null && iosResult.streamInfo.url.isNotBlank()) {
+        val iosResult = if (!androidResult.isNonAtvVideo) {
+            tryResolveIosPlayerInfo(videoId, quality)
+        } else null
+        if (iosResult != null && !iosResult.isNonAtvVideo && iosResult.streamInfo != null && iosResult.streamInfo.url.isNotBlank()) {
             L.d("Resolved direct stream info via iOS InnerTube client for %s", videoId)
             return@withContext iosResult.streamInfo
         }
 
-        val tvResult = tryResolveTvPlayerInfo(videoId, quality)
-        if (tvResult.streamInfo != null && tvResult.streamInfo.url.isNotBlank()) {
+        val tvResult = if (!androidResult.isNonAtvVideo && iosResult?.isNonAtvVideo != true) {
+            tryResolveTvPlayerInfo(videoId, quality)
+        } else null
+        if (tvResult != null && !tvResult.isNonAtvVideo && tvResult.streamInfo != null && tvResult.streamInfo.url.isNotBlank()) {
             L.d("Resolved direct stream info via TV InnerTube client for %s", videoId)
             return@withContext tvResult.streamInfo
         }
 
-        val resolvedTitle = title ?: androidResult.detectedTitle ?: iosResult.detectedTitle ?: tvResult.detectedTitle
-        val resolvedArtist = artist ?: androidResult.detectedAuthor ?: iosResult.detectedAuthor ?: tvResult.detectedAuthor
+        val detectedNonAtvVideo = androidResult.isNonAtvVideo ||
+            iosResult?.isNonAtvVideo == true ||
+            tvResult?.isNonAtvVideo == true
+
+        val resolvedTitle = title ?: androidResult.detectedTitle ?: iosResult?.detectedTitle ?: tvResult?.detectedTitle
+        val resolvedArtist = artist ?: androidResult.detectedAuthor ?: iosResult?.detectedAuthor ?: tvResult?.detectedAuthor
         if (!resolvedTitle.isNullOrBlank()) {
             val altInfo = tryResolveAlternativeTrack(resolvedTitle, resolvedArtist, quality, excludeVideoId = videoId)
             if (altInfo != null && altInfo.url.isNotBlank()) {
-                L.d("Resolved alternative stream info for %s (%s - %s)", videoId, resolvedArtist, resolvedTitle)
+                L.d("Resolved alternative ATV stream info for %s (%s - %s -> %s)", videoId, resolvedArtist, resolvedTitle, altInfo.resolvedVideoId)
                 return@withContext altInfo
             }
         }
 
-        val fallbackUrl = tryResolveFallbackStream(videoId, quality)
-        if (!fallbackUrl.isNullOrBlank()) {
-            L.d("Resolved fallback stream URL for %s", videoId)
-            return@withContext StreamInfo(url = fallbackUrl)
+        if (!detectedNonAtvVideo) {
+            val fallbackUrl = tryResolveFallbackStream(videoId, quality)
+            if (!fallbackUrl.isNullOrBlank()) {
+                L.d("Resolved fallback stream URL for %s", videoId)
+                return@withContext StreamInfo(url = fallbackUrl, resolvedVideoId = videoId)
+            }
+        } else {
+            L.w("Refusing non-ATV video stream fallback for %s (no ATV counterpart found)", videoId)
         }
 
-        L.w("Could not resolve playable stream info for %s", videoId)
+        L.w("Could not resolve playable ATV stream info for %s", videoId)
         return@withContext null
     }
 
@@ -1230,10 +1494,45 @@ open class InnerTubeClient(
         resolveStreamInfo(videoId, quality, title, artist)?.url
     }
 
-    private fun tryResolveAndroidPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
-        var detectedTitle: String? = null
-        var detectedAuthor: String? = null
-        try {
+    private fun evaluatePlayerResponse(
+        videoId: String,
+        body: String,
+        quality: AudioQuality
+    ): PlayerResolutionResult {
+        val meta = parsePlayerVideoMetadata(videoId, body)
+        if (meta?.isNonAtvVideo == true) {
+            return PlayerResolutionResult(
+                streamInfo = null,
+                detectedTitle = meta.title,
+                detectedAuthor = meta.author,
+                musicVideoType = meta.musicVideoType,
+                isNonAtvVideo = true
+            )
+        }
+        val streamInfo = InnerTubeParser.parseStreamInfo(body, quality)?.copy(
+            resolvedVideoId = videoId,
+            musicVideoType = meta?.musicVideoType
+        )
+        if (streamInfo != null && streamInfo.url.isNotBlank()) {
+            return PlayerResolutionResult(
+                streamInfo = streamInfo,
+                detectedTitle = meta?.title,
+                detectedAuthor = meta?.author,
+                musicVideoType = meta?.musicVideoType,
+                isNonAtvVideo = false
+            )
+        }
+        return PlayerResolutionResult(
+            streamInfo = null,
+            detectedTitle = meta?.title,
+            detectedAuthor = meta?.author,
+            musicVideoType = meta?.musicVideoType,
+            isNonAtvVideo = false
+        )
+    }
+
+    private fun fetchAndroidPlayerBody(videoId: String): String? {
+        return try {
             val payload = JSONObject().apply {
                 put("context", JSONObject().apply {
                     put("client", JSONObject().apply {
@@ -1258,36 +1557,16 @@ open class InnerTubeClient(
                 .build()
 
             httpClient.newCall(request).execute().use { response ->
-                if (response.isSuccessful) {
-                    val body = response.body?.string()
-                    if (body != null) {
-                        try {
-                            val root = JSONObject(body)
-                            val vd = root.optJSONObject("videoDetails")
-                            if (vd != null) {
-                                detectedTitle = vd.optString("title").takeIf { it.isNotBlank() }
-                                detectedAuthor = vd.optString("author").takeIf { it.isNotBlank() }
-                            }
-                        } catch (e: Exception) {
-                            // ignore json parse errors for metadata fallback
-                        }
-                        val streamInfo = InnerTubeParser.parseStreamInfo(body, quality)
-                        if (streamInfo != null && streamInfo.url.isNotBlank()) {
-                            return PlayerResolutionResult(streamInfo, detectedTitle, detectedAuthor)
-                        }
-                    }
-                }
+                if (response.isSuccessful) response.body?.string() else null
             }
         } catch (e: Exception) {
-            L.w(e, "Android player resolution failed for %s", videoId)
+            L.w(e, "Android player request failed for %s", videoId)
+            null
         }
-        return PlayerResolutionResult(null, detectedTitle, detectedAuthor)
     }
 
-    private fun tryResolveIosPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
-        var detectedTitle: String? = null
-        var detectedAuthor: String? = null
-        try {
+    private fun fetchIosPlayerBody(videoId: String): String? {
+        return try {
             val payload = JSONObject().apply {
                 put("context", JSONObject().apply {
                     put("client", JSONObject().apply {
@@ -1310,35 +1589,25 @@ open class InnerTubeClient(
                 .build()
 
             httpClient.newCall(request).execute().use { response ->
-                if (response.isSuccessful) {
-                    val body = response.body?.string()
-                    if (body != null) {
-                        try {
-                            val root = JSONObject(body)
-                            val vd = root.optJSONObject("videoDetails")
-                            if (vd != null) {
-                                detectedTitle = vd.optString("title").takeIf { it.isNotBlank() }
-                                detectedAuthor = vd.optString("author").takeIf { it.isNotBlank() }
-                            }
-                        } catch (e: Exception) {
-                            // ignore json parse errors
-                        }
-                        val streamInfo = InnerTubeParser.parseStreamInfo(body, quality)
-                        if (streamInfo != null && streamInfo.url.isNotBlank()) {
-                            return PlayerResolutionResult(streamInfo, detectedTitle, detectedAuthor)
-                        }
-                    }
-                }
+                if (response.isSuccessful) response.body?.string() else null
             }
         } catch (e: Exception) {
-            L.w(e, "iOS player resolution failed for %s", videoId)
+            L.w(e, "iOS player request failed for %s", videoId)
+            null
         }
-        return PlayerResolutionResult(null, detectedTitle, detectedAuthor)
     }
 
-    private fun tryResolveTvPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
-        var detectedTitle: String? = null
-        var detectedAuthor: String? = null
+    internal open fun tryResolveAndroidPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+        val body = fetchAndroidPlayerBody(videoId) ?: return PlayerResolutionResult(null)
+        return evaluatePlayerResponse(videoId, body, quality)
+    }
+
+    internal open fun tryResolveIosPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+        val body = fetchIosPlayerBody(videoId) ?: return PlayerResolutionResult(null)
+        return evaluatePlayerResponse(videoId, body, quality)
+    }
+
+    internal open fun tryResolveTvPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
         try {
             val payload = JSONObject().apply {
                 put("context", JSONObject().apply {
@@ -1368,30 +1637,17 @@ open class InnerTubeClient(
                 if (response.isSuccessful) {
                     val body = response.body?.string()
                     if (body != null) {
-                        try {
-                            val root = JSONObject(body)
-                            val vd = root.optJSONObject("videoDetails")
-                            if (vd != null) {
-                                detectedTitle = vd.optString("title").takeIf { it.isNotBlank() }
-                                detectedAuthor = vd.optString("author").takeIf { it.isNotBlank() }
-                            }
-                        } catch (e: Exception) {
-                            // ignore json parse errors
-                        }
-                        val streamInfo = InnerTubeParser.parseStreamInfo(body, quality)
-                        if (streamInfo != null && streamInfo.url.isNotBlank()) {
-                            return PlayerResolutionResult(streamInfo, detectedTitle, detectedAuthor)
-                        }
+                        return evaluatePlayerResponse(videoId, body, quality)
                     }
                 }
             }
         } catch (e: Exception) {
             L.w(e, "TV player resolution failed for %s", videoId)
         }
-        return PlayerResolutionResult(null, detectedTitle, detectedAuthor)
+        return PlayerResolutionResult(null)
     }
 
-    private fun tryResolveAlternativeTrack(
+    internal open fun tryResolveAlternativeTrack(
         title: String,
         artist: String?,
         quality: AudioQuality,
@@ -1399,7 +1655,7 @@ open class InnerTubeClient(
     ): StreamInfo? {
         try {
             val cleanTitle = LyricsSanitizer.cleanTitle(title, artist ?: "")
-            val cleanArtist = artist?.let { LyricsSanitizer.cleanArtist(it) } ?: ""
+            val cleanArtist = artist?.removeSuffix(" - Topic")?.let { LyricsSanitizer.cleanArtist(it) } ?: ""
             val query = if (cleanArtist.isNotBlank()) "$cleanArtist $cleanTitle" else cleanTitle
             val payload = JSONObject().apply {
                 put("context", JSONObject().apply {
@@ -1411,6 +1667,7 @@ open class InnerTubeClient(
                     })
                 })
                 put("query", query)
+                put("params", PARAMS_SONGS)
             }
 
             val request = Request.Builder()
@@ -1422,24 +1679,18 @@ open class InnerTubeClient(
             httpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return null
                 val body = response.body?.string() ?: return null
-                val preferStudio = onlineSettings?.preferStudioAudio ?: true
-                val searchResults = InnerTubeParser.parseSearchResults(body, preferStudio)
-                val sortedCandidates = searchResults
-                    .filter { it.id.isNotBlank() && it.id != excludeVideoId }
-                    .sortedByDescending { cand ->
-                        var score = 0
-                        if (cand.isExplicit) score += 10
-                        if (cand.isStudioTrack) score += 4
-                        if (InnerTubeParser.CLEAN_TITLE_REGEX.containsMatchIn(cand.title)) score -= 10
-                        score
-                    }
-                val candidateIds = sortedCandidates.map { it.id }
+                val searchResults = InnerTubeParser.parseSearchResults(body, isSongsOnlyContext = true)
+                val sortedCandidates = selectMatchingAtvCandidates(searchResults, cleanTitle, cleanArtist, excludeVideoId)
 
-                for (candId in candidateIds.take(4)) {
-                    val candidateResult = tryResolveAndroidPlayerInfo(candId, quality)
-                    val stream = candidateResult.streamInfo ?: tryResolveIosPlayerInfo(candId, quality).streamInfo
+                for (cand in sortedCandidates.take(4)) {
+                    val androidCand = tryResolveAndroidPlayerInfo(cand.id, quality)
+                    if (androidCand.isNonAtvVideo) continue
+                    val stream = androidCand.streamInfo ?: run {
+                        val iosCand = tryResolveIosPlayerInfo(cand.id, quality)
+                        if (iosCand.isNonAtvVideo) null else iosCand.streamInfo
+                    }
                     if (stream != null && stream.url.isNotBlank()) {
-                        return stream
+                        return stream.copy(resolvedVideoId = cand.id)
                     }
                 }
             }
@@ -1453,7 +1704,7 @@ open class InnerTubeClient(
         return tryResolveAndroidPlayerInfo(videoId, quality).streamInfo?.url
     }
 
-    private fun tryResolveFallbackStream(videoId: String, quality: AudioQuality): String? {
+    internal open fun tryResolveFallbackStream(videoId: String, quality: AudioQuality): String? {
         val fallbackInstances = listOf(
             "https://pipedapi.kavin.rocks",
             "https://api.piped.private.coffee",

@@ -80,7 +80,9 @@ data class HomeFeedData(
 data class StreamInfo(
     val url: String,
     val durationMs: Long = 0L,
-    val author: String? = null
+    val author: String? = null,
+    val resolvedVideoId: String? = null,
+    val musicVideoType: String? = null,
 )
 
 /**

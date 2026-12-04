@@ -3,6 +3,8 @@ package org.nov0caina.sounder.online.innertube
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.Assert.assertNotNull
@@ -487,5 +489,307 @@ class InnerTubeClientTest {
         assertTrue("Expected non-empty artists", case2Result.artists.isNotEmpty())
         assertEquals("Abel Meza", case2Result.artists.first().name)
         assertEquals("UC_abel_meza", case2Result.artists.first().id)
+    }
+
+    @Test
+    fun testResolveStreamInfoZeroOverheadForAtvAndSelfHealsLegacyOmvWithoutVideoFallback() = runBlocking {
+        var iosCalls = 0
+        var tvCalls = 0
+        var pipedCalls = 0
+        var altCalls = 0
+
+        val atvClient = object : InnerTubeClient() {
+            override fun tryResolveAndroidPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+                return PlayerResolutionResult(
+                    streamInfo = StreamInfo(url = "https://atv.direct/audio", durationMs = 200_000L, resolvedVideoId = videoId, musicVideoType = InnerTubeParser.MUSIC_VIDEO_TYPE_ATV),
+                    detectedTitle = "Track",
+                    detectedAuthor = "Artist",
+                    musicVideoType = InnerTubeParser.MUSIC_VIDEO_TYPE_ATV,
+                    isNonAtvVideo = false,
+                )
+            }
+
+            override fun tryResolveIosPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+                iosCalls++
+                return PlayerResolutionResult(null)
+            }
+
+            override fun tryResolveTvPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+                tvCalls++
+                return PlayerResolutionResult(null)
+            }
+
+            override fun tryResolveAlternativeTrack(title: String, artist: String?, quality: AudioQuality, excludeVideoId: String): StreamInfo? {
+                altCalls++
+                return null
+            }
+
+            override fun tryResolveFallbackStream(videoId: String, quality: AudioQuality): String? {
+                pipedCalls++
+                return null
+            }
+        }
+
+        val directAtv = atvClient.resolveStreamInfo("atv_id", AudioQuality.HIGH_QUALITY, "Track", "Artist")
+        assertNotNull(directAtv)
+        assertEquals("https://atv.direct/audio", directAtv?.url)
+        assertEquals("atv_id", directAtv?.resolvedVideoId)
+        assertEquals(0, iosCalls)
+        assertEquals(0, tvCalls)
+        assertEquals(0, altCalls)
+        assertEquals(0, pipedCalls)
+
+        // Legacy OMV track: must NOT try iOS/TV/Piped fallback; must self-heal via alternative ATV search
+        iosCalls = 0; tvCalls = 0; pipedCalls = 0; altCalls = 0
+        val healingClient = object : InnerTubeClient() {
+            override fun tryResolveAndroidPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+                return PlayerResolutionResult(
+                    streamInfo = null,
+                    detectedTitle = "Bohemian Rhapsody (Official Video)",
+                    detectedAuthor = "Queen",
+                    musicVideoType = "MUSIC_VIDEO_TYPE_OMV",
+                    isNonAtvVideo = true,
+                )
+            }
+
+            override fun tryResolveIosPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+                iosCalls++
+                return PlayerResolutionResult(StreamInfo("https://should.not.use", resolvedVideoId = videoId))
+            }
+
+            override fun tryResolveTvPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+                tvCalls++
+                return PlayerResolutionResult(StreamInfo("https://should.not.use", resolvedVideoId = videoId))
+            }
+
+            override fun tryResolveAlternativeTrack(title: String, artist: String?, quality: AudioQuality, excludeVideoId: String): StreamInfo? {
+                altCalls++
+                assertEquals("legacy_omv_id", excludeVideoId)
+                return StreamInfo(
+                    url = "https://atv.healed/audio",
+                    durationMs = 354_000L,
+                    resolvedVideoId = "healed_atv_id",
+                    musicVideoType = InnerTubeParser.MUSIC_VIDEO_TYPE_ATV,
+                )
+            }
+
+            override fun tryResolveFallbackStream(videoId: String, quality: AudioQuality): String? {
+                pipedCalls++
+                return "https://piped.video.fallback"
+            }
+        }
+
+        val healed = healingClient.resolveStreamInfo("legacy_omv_id", AudioQuality.HIGH_QUALITY)
+        assertNotNull(healed)
+        assertEquals("https://atv.healed/audio", healed?.url)
+        assertEquals("healed_atv_id", healed?.resolvedVideoId)
+        assertEquals(0, iosCalls)
+        assertEquals(0, tvCalls)
+        assertEquals(1, altCalls)
+        assertEquals(0, pipedCalls)
+
+        // Legacy UGC track with NO ATV counterpart: must return null and NEVER fall back to Piped video
+        pipedCalls = 0
+        val noAtvClient = object : InnerTubeClient() {
+            override fun tryResolveAndroidPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+                return PlayerResolutionResult(
+                    streamInfo = null,
+                    detectedTitle = "Fan Cover",
+                    detectedAuthor = "Random Uploader",
+                    musicVideoType = "MUSIC_VIDEO_TYPE_UGC",
+                    isNonAtvVideo = true,
+                )
+            }
+
+            override fun tryResolveAlternativeTrack(title: String, artist: String?, quality: AudioQuality, excludeVideoId: String): StreamInfo? = null
+
+            override fun tryResolveFallbackStream(videoId: String, quality: AudioQuality): String? {
+                pipedCalls++
+                return "https://piped.video.fallback"
+            }
+        }
+
+        val rejected = noAtvClient.resolveStreamInfo("legacy_ugc_id", AudioQuality.HIGH_QUALITY)
+        assertNull(rejected)
+        assertEquals(0, pipedCalls)
+    }
+
+    @Test
+    fun testParsePlayerVideoMetadataAndFindAtvCounterpartUsesParamsSongs() = runBlocking {
+        val client = InnerTubeClient()
+        val atvMeta = client.parsePlayerVideoMetadata(
+            "v_atv",
+            """{"videoDetails":{"title":"Song","author":"Artist","lengthSeconds":"210","musicVideoType":"MUSIC_VIDEO_TYPE_ATV"}}"""
+        )
+        assertNotNull(atvMeta)
+        assertFalse(atvMeta!!.isNonAtvVideo)
+        assertEquals(210_000L, atvMeta.durationMs)
+
+        val omvMeta = client.parsePlayerVideoMetadata(
+            "v_omv",
+            """{"videoDetails":{"title":"Song (Official Video)","author":"Artist","lengthSeconds":"260","musicVideoType":"MUSIC_VIDEO_TYPE_OMV"}}"""
+        )
+        assertNotNull(omvMeta)
+        assertTrue(omvMeta!!.isNonAtvVideo)
+
+        val liveUntypedMeta = client.parsePlayerVideoMetadata(
+            "v_live",
+            """{"videoDetails":{"title":"Concert","author":"Artist","lengthSeconds":"300","isLiveContent":true}}"""
+        )
+        assertNotNull(liveUntypedMeta)
+        assertTrue(liveUntypedMeta!!.isNonAtvVideo)
+
+        val recordedCalls = mutableListOf<Pair<String, String?>>()
+        val searchClient = object : InnerTubeClient() {
+            override internal suspend fun fetchSearchPayload(query: String, params: String?): OnlineSearchResult {
+                recordedCalls.add(query to params)
+                return OnlineSearchResult(
+                    tracks = listOf(
+                        OnlineTrack("wrong_song", "Unrelated Track", "Queen", "Album", 180_000L, null),
+                        OnlineTrack("atv_bohemian", "Bohemian Rhapsody", "Queen", "A Night at the Opera", 354_000L, null, isExplicit = false),
+                    )
+                )
+            }
+        }
+
+        val counterpart = searchClient.findAtvCounterpart(
+            title = "Bohemian Rhapsody (Official Video)",
+            artist = "Queen - Topic",
+            excludeVideoId = "omv_bohemian"
+        )
+        assertNotNull(counterpart)
+        assertEquals("atv_bohemian", counterpart?.id)
+        assertEquals(1, recordedCalls.size)
+        assertEquals(InnerTubeClient.PARAMS_SONGS, recordedCalls[0].second)
+    }
+
+    @Test
+    fun testSearchCategorizedBackfillsAlbumMetadataFromParamsSongsWhenPrimarySharesVideoId() = runBlocking {
+        val client = object : InnerTubeClient() {
+            override suspend fun browseArtist(browseId: String) =
+                org.nov0caina.sounder.online.model.OnlineArtistDetail(browseId, "", null, null)
+
+            override internal suspend fun fetchSearchPayload(query: String, params: String?): OnlineSearchResult {
+                return when (params) {
+                    null -> OnlineSearchResult(
+                        tracks = listOf(
+                            OnlineTrack(
+                                id = "atv_keine_lust",
+                                title = "Keine Lust",
+                                artist = "Rammstein",
+                                album = null,
+                                durationMs = 223_000L,
+                                artworkUrl = "https://lh3.googleusercontent.com/reise=w544-h544-l90-rj",
+                                isStudioTrack = true,
+                                albumId = null,
+                                artistId = null,
+                            )
+                        )
+                    )
+                    PARAMS_SONGS -> OnlineSearchResult(
+                        tracks = listOf(
+                            OnlineTrack(
+                                id = "atv_keine_lust",
+                                title = "Keine Lust",
+                                artist = "Rammstein",
+                                album = "Reise, Reise",
+                                durationMs = 223_000L,
+                                artworkUrl = "https://lh3.googleusercontent.com/reise=w544-h544-l90-rj",
+                                isStudioTrack = true,
+                                albumId = "MPREb_reise_reise",
+                                artistId = "UC_rammstein",
+                            )
+                        )
+                    )
+                    else -> OnlineSearchResult()
+                }
+            }
+        }
+
+        val result = client.searchCategorized("keine lust")
+        assertEquals(1, result.tracks.size)
+        val merged = result.tracks.first()
+        assertEquals("atv_keine_lust", merged.id)
+        assertEquals("Reise, Reise", merged.album)
+        assertEquals("MPREb_reise_reise", merged.albumId)
+        assertEquals("UC_rammstein", merged.artistId)
+    }
+
+    @Test
+    fun testBrowseAlbumZeroOverheadForAllAtvAndHealsOmvHijackedTracksViaParamsSongs() = runBlocking {
+        // 1. All-ATV album: zero extra search calls
+        val pureAtvJson = """
+        {
+          "contents": {
+            "twoColumnBrowseResultsRenderer": {
+              "tabs": [{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[{"musicResponsiveHeaderRenderer":{"title":{"runs":[{"text":"All Studio"}]},"straplineTextOne":{"runs":[{"text":"Artist","navigationEndpoint":{"browseEndpoint":{"browseId":"UC_a"}}}]},"subtitle":{"runs":[{"text":"Album • 2024"}]}}}]}}}}],
+              "secondaryContents": {"sectionListRenderer":{"contents":[{"musicShelfRenderer":{"contents":[
+                {"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"atv_1"},"doubleTapCommand":{"watchEndpoint":{"watchEndpointMusicSupportedConfigs":{"watchEndpointMusicConfig":{"musicVideoType":"MUSIC_VIDEO_TYPE_ATV"}}}},"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Song 1"}]}}}],"fixedColumns":[{"musicResponsiveListItemFixedColumnRenderer":{"text":{"runs":[{"text":"3:00"}]}}}]}}
+              ]}}]}}
+            }
+          }
+        }
+        """.trimIndent()
+
+        var searchCalls = 0
+        val noOverheadClient = object : InnerTubeClient() {
+            override internal fun fetchAlbumBrowseJson(browseId: String): String = pureAtvJson
+            override internal suspend fun fetchSearchPayload(query: String, params: String?): OnlineSearchResult {
+                searchCalls++
+                return OnlineSearchResult()
+            }
+        }
+        val pureDetail = noOverheadClient.browseAlbum("MPREb_pure")
+        assertEquals(0, searchCalls)
+        assertEquals(listOf("atv_1"), pureDetail.tracks.map { it.id })
+
+        // 2. Mixed OMV-hijacked album (Reise, Reise): heals via batch PARAMS_SONGS preferring studio over Live,
+        // falls back per-track when needed, and drops unresolvable video-only rows cleanly.
+        val reiseAlbumJson = """
+        {
+          "contents": {
+            "twoColumnBrowseResultsRenderer": {
+              "tabs": [{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[{"musicResponsiveHeaderRenderer":{"title":{"runs":[{"text":"Reise, Reise"}]},"straplineTextOne":{"runs":[{"text":"Rammstein","navigationEndpoint":{"browseEndpoint":{"browseId":"UC_rammstein"}}}]},"subtitle":{"runs":[{"text":"Album • 2004"}]}}}]}}}}],
+              "secondaryContents": {"sectionListRenderer":{"contents":[{"musicShelfRenderer":{"contents":[
+                {"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"omv_reise"},"doubleTapCommand":{"watchEndpoint":{"watchEndpointMusicSupportedConfigs":{"watchEndpointMusicConfig":{"musicVideoType":"MUSIC_VIDEO_TYPE_OMV"}}}},"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Reise, Reise"}]}}}],"fixedColumns":[{"musicResponsiveListItemFixedColumnRenderer":{"text":{"runs":[{"text":"5:10"}]}}}]}} ,
+                {"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"atv_dalai"},"doubleTapCommand":{"watchEndpoint":{"watchEndpointMusicSupportedConfigs":{"watchEndpointMusicConfig":{"musicVideoType":"MUSIC_VIDEO_TYPE_ATV"}}}},"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Dalai Lama"}]}}}],"fixedColumns":[{"musicResponsiveListItemFixedColumnRenderer":{"text":{"runs":[{"text":"5:39"}]}}}]}} ,
+                {"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"omv_keine_lust"},"doubleTapCommand":{"watchEndpoint":{"watchEndpointMusicSupportedConfigs":{"watchEndpointMusicConfig":{"musicVideoType":"MUSIC_VIDEO_TYPE_OMV"}}}},"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Keine Lust"}]}}}],"fixedColumns":[{"musicResponsiveListItemFixedColumnRenderer":{"text":{"runs":[{"text":"5:59"}]}}}]}} ,
+                {"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"omv_only_unreleased"},"doubleTapCommand":{"watchEndpoint":{"watchEndpointMusicSupportedConfigs":{"watchEndpointMusicConfig":{"musicVideoType":"MUSIC_VIDEO_TYPE_OMV"}}}},"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Hidden Video Only"}]}}}],"fixedColumns":[{"musicResponsiveListItemFixedColumnRenderer":{"text":{"runs":[{"text":"4:00"}]}}}]}}
+              ]}}]}}
+            }
+          }
+        }
+        """.trimIndent()
+
+        val recordedQueries = mutableListOf<Pair<String, String?>>()
+        val healingClient = object : InnerTubeClient() {
+            override internal fun fetchAlbumBrowseJson(browseId: String): String = reiseAlbumJson
+            override internal suspend fun fetchSearchPayload(query: String, params: String?): OnlineSearchResult {
+                recordedQueries.add(query to params)
+                return when {
+                    query == "Rammstein Reise, Reise" && params == PARAMS_SONGS -> OnlineSearchResult(
+                        tracks = listOf(
+                            OnlineTrack("atv_keine_live", "Keine Lust (Live)", "Rammstein", "Völkerball", 240_000L, null, albumId = "MPREb_live"),
+                            OnlineTrack("atv_keine_studio", "Keine Lust", "Rammstein", "Reise, Reise", 223_000L, null, albumId = "MPREb_reise_reise"),
+                        )
+                    )
+                    query == "Rammstein Reise, Reise" -> OnlineSearchResult()
+                    query.contains("Reise, Reise") && params == PARAMS_SONGS -> OnlineSearchResult(
+                        tracks = listOf(
+                            OnlineTrack("atv_reise_studio", "Reise, Reise", "Rammstein", "Reise, Reise", 251_000L, null, albumId = "MPREb_reise_reise")
+                        )
+                    )
+                    else -> OnlineSearchResult()
+                }
+            }
+        }
+
+        val healed = healingClient.browseAlbum("MPREb_reise_reise")
+        // Verify batch call succeeded AND per-track fallback resolved Reise, Reise; video-only track omitted cleanly
+        assertEquals(listOf("atv_reise_studio", "atv_dalai", "atv_keine_studio"), healed.tracks.map { it.id })
+        assertEquals(listOf(251_000L, 339_000L, 223_000L), healed.tracks.map { it.durationMs })
+        assertEquals(listOf(1, 2, 3), healed.tracks.map { it.trackNumber })
+        assertTrue(healed.tracks.all { it.isStudioTrack && it.albumId == "MPREb_reise_reise" })
+        assertTrue(recordedQueries.all { it.second == InnerTubeClient.PARAMS_SONGS })
     }
 }

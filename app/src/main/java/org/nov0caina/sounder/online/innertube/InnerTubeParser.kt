@@ -19,6 +19,17 @@ import timber.log.Timber as L
  */
 object InnerTubeParser {
 
+    internal const val MUSIC_VIDEO_TYPE_ATV = "MUSIC_VIDEO_TYPE_ATV"
+    internal const val MUSIC_VIDEO_TYPE_OMV = "MUSIC_VIDEO_TYPE_OMV"
+
+    internal val LIVE_TITLE_REGEX = Regex(
+        """(?i)(?:[\(\[]|\s+-\s+|\b)(?:live(?:\s+at|\s+in|\s+from|\s+version|\s+session)?|en\s+vivo|ao\s+vivo)(?:[\)\]]|\b)"""
+    )
+
+    internal val REMIX_TITLE_REGEX = Regex(
+        """(?i)(?:[\(\[]|\s+-\s+|\b)(?:remix|rmx|vip\s+mix|club\s+mix|extended\s+mix|dub\s+mix)(?:[\)\]]|\b)"""
+    )
+
     private val NON_ARTIST_PAGE_TYPES = setOf(
         "MUSIC_PAGE_TYPE_USER_CHANNEL",
         "MUSIC_PAGE_TYPE_USER_PROFILE",
@@ -62,6 +73,42 @@ object InnerTubeParser {
     private val JUNK_TRACK_TITLE_REGEX = Regex(
         """(?i)\b(karaoke\s+version|backing\s+track|guitar\s+lesson|piano\s+tutorial|how\s+to\s+play|ringtone|full\s+podcast)\b"""
     )
+
+    private val VIDEO_SHELF_HEADER_REGEX = Regex(
+        """(?i)\b(videos?|music\s+videos?|top\s+music\s+videos?|videos?\s+musicales?|videoclips?|clips?)\b"""
+    )
+
+    internal val VIDEO_TITLE_REGEX = Regex(
+        """(?i)(?:\b(?:official\s+(?:music\s+)?video|video\s+oficial|music\s+video|lyric\s+video|official\s+visualizer|visualizer)\b|[\(\[]\s*m/?v\s*[\)\]])"""
+    )
+
+    private fun normalizeAsciiLower(raw: String): String =
+        Normalizer.normalize(raw, Normalizer.Form.NFKD)
+            .replace(Regex("\\p{Mn}+"), "")
+            .lowercase()
+            .trim()
+
+    internal fun isVideoShelfHeader(rawHeader: String?): Boolean {
+        if (rawHeader.isNullOrBlank()) return false
+        return VIDEO_SHELF_HEADER_REGEX.containsMatchIn(normalizeAsciiLower(rawHeader))
+    }
+
+    internal fun isVideoTitle(title: String?): Boolean {
+        if (title.isNullOrBlank()) return false
+        return VIDEO_TITLE_REGEX.containsMatchIn(normalizeAsciiLower(title))
+    }
+
+    internal fun isVideoThumbnail(thumbnails: JSONArray?): Boolean {
+        if (thumbnails == null || thumbnails.length() == 0) return false
+        val last = thumbnails.optJSONObject(thumbnails.length() - 1) ?: return false
+        val url = last.optString("url").lowercase()
+        if (url.contains("i.ytimg.com") || url.contains("ytimg.com/vi/")) {
+            return true
+        }
+        val width = last.optInt("width", 0)
+        val height = last.optInt("height", 0)
+        return width > 0 && height > 0 && width.toDouble() / height.toDouble() > 1.15
+    }
 
     internal val EXPLICIT_TITLE_REGEX = Regex(
         """(?i)(?:[\(\[]|\b)(explicit|uncensored|sin\s+censura)(?:[\)\]]|\b)"""
@@ -145,9 +192,9 @@ object InnerTubeParser {
 
 
     /**
-     * Parses search response JSON into categorized artists and tracks.
+     * Parses search response JSON into categorized artists and official ATV tracks.
      */
-    fun parseMultiCategorySearch(jsonString: String, preferStudio: Boolean = true): OnlineSearchResult {
+    fun parseMultiCategorySearch(jsonString: String, isSongsOnlyContext: Boolean = false): OnlineSearchResult {
         val artists = mutableListOf<OnlineArtistSummary>()
         val tracks = mutableListOf<OnlineTrack>()
         val seenArtistIds = mutableSetOf<String>()
@@ -178,11 +225,13 @@ object InnerTubeParser {
                 // 2. Check musicShelfRenderer
                 val musicShelf = section.optJSONObject("musicShelfRenderer")
                 if (musicShelf != null) {
+                    val shelfTitle = musicShelf.optJSONObject("title")?.optJSONArray("runs")?.optJSONObject(0)?.optString("text")
+                    if (isVideoShelfHeader(shelfTitle)) continue
                     val contents = musicShelf.optJSONArray("contents") ?: continue
                     for (j in 0 until contents.length()) {
                         val item = contents.getJSONObject(j)
                         val renderer = item.optJSONObject("musicResponsiveListItemRenderer") ?: continue
-                        parseSearchListItem(renderer, artists, seenArtistIds, tracks, seenTrackIds)
+                        parseSearchListItem(renderer, artists, seenArtistIds, tracks, seenTrackIds, isSongsOnlyContext)
                     }
                 }
 
@@ -194,14 +243,16 @@ object InnerTubeParser {
                         val item = contents.getJSONObject(j)
                         val renderer = item.optJSONObject("musicResponsiveListItemRenderer")
                         if (renderer != null) {
-                            parseSearchListItem(renderer, artists, seenArtistIds, tracks, seenTrackIds)
+                            parseSearchListItem(renderer, artists, seenArtistIds, tracks, seenTrackIds, isSongsOnlyContext)
                         }
                         val nestedShelf = item.optJSONObject("musicShelfRenderer")
                         if (nestedShelf != null) {
+                            val nestedTitle = nestedShelf.optJSONObject("title")?.optJSONArray("runs")?.optJSONObject(0)?.optString("text")
+                            if (isVideoShelfHeader(nestedTitle)) continue
                             val nestedContents = nestedShelf.optJSONArray("contents") ?: continue
                             for (k in 0 until nestedContents.length()) {
                                 val nestedRenderer = nestedContents.getJSONObject(k).optJSONObject("musicResponsiveListItemRenderer") ?: continue
-                                parseSearchListItem(nestedRenderer, artists, seenArtistIds, tracks, seenTrackIds)
+                                parseSearchListItem(nestedRenderer, artists, seenArtistIds, tracks, seenTrackIds, isSongsOnlyContext)
                             }
                         }
                     }
@@ -213,7 +264,7 @@ object InnerTubeParser {
 
         return OnlineSearchResult(
             artists = artists,
-            tracks = prioritizeExplicitTracks(if (preferStudio) prioritizeStudioTracks(tracks, true) else tracks)
+            tracks = prioritizeExplicitTracks(tracks)
         )
     }
 
@@ -252,7 +303,7 @@ object InnerTubeParser {
     /**
      * Parses a search continuation response JSON into results and an optional subsequent token.
      */
-    fun parseSearchContinuation(jsonString: String, preferStudio: Boolean = true): Pair<OnlineSearchResult, String?> {
+    fun parseSearchContinuation(jsonString: String, isSongsOnlyContext: Boolean = false): Pair<OnlineSearchResult, String?> {
         val artists = mutableListOf<OnlineArtistSummary>()
         val tracks = mutableListOf<OnlineTrack>()
         val seenArtistIds = mutableSetOf<String>()
@@ -270,7 +321,7 @@ object InnerTubeParser {
                     for (j in 0 until contents.length()) {
                         val renderer = contents.getJSONObject(j)
                             .optJSONObject("musicResponsiveListItemRenderer") ?: continue
-                        parseSearchListItem(renderer, artists, seenArtistIds, tracks, seenTrackIds)
+                        parseSearchListItem(renderer, artists, seenArtistIds, tracks, seenTrackIds, isSongsOnlyContext)
                     }
                 }
             }
@@ -280,7 +331,7 @@ object InnerTubeParser {
 
         val result = OnlineSearchResult(
             artists = artists,
-            tracks = prioritizeExplicitTracks(if (preferStudio) prioritizeStudioTracks(tracks, true) else tracks)
+            tracks = prioritizeExplicitTracks(tracks)
         )
         return result to nextToken
     }
@@ -375,7 +426,8 @@ object InnerTubeParser {
         artists: MutableList<OnlineArtistSummary>,
         seenArtistIds: MutableSet<String>,
         tracks: MutableList<OnlineTrack>,
-        seenTrackIds: MutableSet<String>
+        seenTrackIds: MutableSet<String>,
+        isSongsOnlyContext: Boolean = false
     ) {
         val flexColumns = renderer.optJSONArray("flexColumns") ?: return
         if (flexColumns.length() < 1) return
@@ -477,8 +529,8 @@ object InnerTubeParser {
             return
         }
 
-        // Attempt parsing as track
-        val track = parseTrackItem(renderer)
+        // Attempt parsing as official ATV track
+        val track = parseTrackItem(renderer, isSongsOnlyContext)
         if (track != null && seenTrackIds.add(track.id)) {
             tracks.add(track)
         }
@@ -487,12 +539,12 @@ object InnerTubeParser {
     /**
      * Parses search response JSON into a list of [OnlineTrack] models.
      */
-    fun parseSearchResults(jsonString: String, preferStudio: Boolean = true): List<OnlineTrack> {
-        return parseMultiCategorySearch(jsonString, preferStudio).tracks
+    fun parseSearchResults(jsonString: String, isSongsOnlyContext: Boolean = false): List<OnlineTrack> {
+        return parseMultiCategorySearch(jsonString, isSongsOnlyContext).tracks
     }
 
-    private fun extractMusicVideoType(renderer: JSONObject): String? {
-        val paths = listOf(
+    internal fun extractMusicVideoType(renderer: JSONObject): String? {
+        val paths = mutableListOf(
             renderer.optJSONObject("doubleTapCommand")?.optJSONObject("watchEndpoint"),
             renderer.optJSONObject("navigationEndpoint")?.optJSONObject("watchEndpoint"),
             renderer.optJSONObject("overlay")
@@ -502,12 +554,6 @@ object InnerTubeParser {
                 ?.optJSONObject("playNavigationEndpoint")
                 ?.optJSONObject("watchEndpoint")
         )
-        for (endpoint in paths) {
-            val type = endpoint?.optJSONObject("watchEndpointMusicSupportedConfigs")
-                ?.optJSONObject("watchEndpointMusicConfig")
-                ?.optString("musicVideoType")
-            if (!type.isNullOrBlank()) return type
-        }
 
         val flexColumns = renderer.optJSONArray("flexColumns")
         if (flexColumns != null && flexColumns.length() > 0) {
@@ -516,17 +562,98 @@ object InnerTubeParser {
                 ?.optJSONObject("text")
                 ?.optJSONArray("runs")
             if (runs != null && runs.length() > 0) {
-                val runEndpoint = runs.optJSONObject(0)?.optJSONObject("navigationEndpoint")?.optJSONObject("watchEndpoint")
-                val type = runEndpoint?.optJSONObject("watchEndpointMusicSupportedConfigs")
-                    ?.optJSONObject("watchEndpointMusicConfig")
-                    ?.optString("musicVideoType")
-                if (!type.isNullOrBlank()) return type
+                paths.add(runs.optJSONObject(0)?.optJSONObject("navigationEndpoint")?.optJSONObject("watchEndpoint"))
+            }
+        }
+
+        val menuItems = renderer.optJSONObject("menu")
+            ?.optJSONObject("menuRenderer")
+            ?.optJSONArray("items")
+        if (menuItems != null) {
+            for (i in 0 until menuItems.length()) {
+                val navWatch = menuItems.optJSONObject(i)
+                    ?.optJSONObject("menuNavigationItemRenderer")
+                    ?.optJSONObject("navigationEndpoint")
+                    ?.optJSONObject("watchEndpoint")
+                if (navWatch != null) paths.add(navWatch)
+            }
+        }
+
+        for (endpoint in paths) {
+            val type = endpoint?.optJSONObject("watchEndpointMusicSupportedConfigs")
+                ?.optJSONObject("watchEndpointMusicConfig")
+                ?.optString("musicVideoType")
+            if (!type.isNullOrBlank()) return type
+        }
+        return null
+    }
+
+    internal fun extractMenuAlbumBrowseId(renderer: JSONObject): String? {
+        val menuItems = renderer.optJSONObject("menu")
+            ?.optJSONObject("menuRenderer")
+            ?.optJSONArray("items") ?: return null
+        for (i in 0 until menuItems.length()) {
+            val browseEndpoint = menuItems.optJSONObject(i)
+                ?.optJSONObject("menuNavigationItemRenderer")
+                ?.optJSONObject("navigationEndpoint")
+                ?.optJSONObject("browseEndpoint") ?: continue
+            val bId = browseEndpoint.optString("browseId").trim()
+            if (bId.isBlank() || bId.startsWith("MPSP") || bId.startsWith("MPED")) continue
+            val pageType = browseEndpoint
+                .optJSONObject("browseEndpointContextSupportedConfigs")
+                ?.optJSONObject("browseEndpointContextMusicConfig")
+                ?.optString("pageType")
+                .orEmpty()
+            if (pageType == "MUSIC_PAGE_TYPE_ALBUM" || bId.startsWith("MPRE")) {
+                return bId
             }
         }
         return null
     }
 
-    fun parseTrackItem(renderer: JSONObject): OnlineTrack? {
+    internal fun extractMenuArtistBrowseId(renderer: JSONObject): String? {
+        val menuItems = renderer.optJSONObject("menu")
+            ?.optJSONObject("menuRenderer")
+            ?.optJSONArray("items") ?: return null
+        for (i in 0 until menuItems.length()) {
+            val browseEndpoint = menuItems.optJSONObject(i)
+                ?.optJSONObject("menuNavigationItemRenderer")
+                ?.optJSONObject("navigationEndpoint")
+                ?.optJSONObject("browseEndpoint") ?: continue
+            val bId = browseEndpoint.optString("browseId").trim()
+            if (bId.isBlank() || bId.startsWith("MPSP") || bId.startsWith("MPED")) continue
+            val pageType = browseEndpoint
+                .optJSONObject("browseEndpointContextSupportedConfigs")
+                ?.optJSONObject("browseEndpointContextMusicConfig")
+                ?.optString("pageType")
+                .orEmpty()
+            if (pageType == "MUSIC_PAGE_TYPE_ARTIST" || bId.startsWith("UC")) {
+                return bId
+            }
+        }
+        return null
+    }
+
+    /** Backfills missing metadata fields onto [primary] from [secondary]. */
+    internal fun mergeTrackMetadata(primary: OnlineTrack, secondary: OnlineTrack): OnlineTrack {
+        return primary.copy(
+            album = primary.album?.takeIf { it.isNotBlank() } ?: secondary.album?.takeIf { it.isNotBlank() },
+            albumId = primary.albumId?.takeIf { it.isNotBlank() } ?: secondary.albumId?.takeIf { it.isNotBlank() },
+            artistId = primary.artistId?.takeIf { it.isNotBlank() } ?: secondary.artistId?.takeIf { it.isNotBlank() },
+            artworkUrl = primary.artworkUrl?.takeIf { it.isNotBlank() } ?: secondary.artworkUrl?.takeIf { it.isNotBlank() },
+            year = primary.year ?: secondary.year,
+            trackNumber = primary.trackNumber ?: secondary.trackNumber,
+            durationMs = if (primary.durationMs > 0L) primary.durationMs else secondary.durationMs,
+            isExplicit = primary.isExplicit || secondary.isExplicit,
+        )
+    }
+
+    internal fun trackMetadataCompletenessScore(track: OnlineTrack): Int =
+        (if (!track.albumId.isNullOrBlank()) 2 else 0) +
+            (if (!track.album.isNullOrBlank()) 1 else 0) +
+            (if (!track.artistId.isNullOrBlank()) 1 else 0)
+
+    fun parseTrackItem(renderer: JSONObject, isSongsOnlyContext: Boolean = false): OnlineTrack? {
         // Extract video ID
         val playlistItemData = renderer.optJSONObject("playlistItemData")
         var videoId = playlistItemData?.optString("videoId")
@@ -712,6 +839,13 @@ object InnerTubeParser {
             }
         }
 
+        if (albumId == null) {
+            albumId = extractMenuAlbumBrowseId(renderer)
+        }
+        if (artistId == null) {
+            artistId = extractMenuArtistBrowseId(renderer)
+        }
+
         // Badges check
         val badges = renderer.optJSONArray("badges")
         var hasExplicitBadge = parseExplicitFromBadges(badges)
@@ -734,22 +868,22 @@ object InnerTubeParser {
         }
         val isExplicit = hasExplicitBadge || EXPLICIT_TITLE_REGEX.containsMatchIn(title)
 
-        val musicVideoType = extractMusicVideoType(renderer)
-        val hasVideoInTitle = title.contains(Regex("""(?i)\b(official\s+video|video\s+oficial|music\s+video|official\s+music\s+video)\b"""))
-        val isStudioTrack = when {
-            musicVideoType == "MUSIC_VIDEO_TYPE_ATV" -> true
-            musicVideoType == "MUSIC_VIDEO_TYPE_OMV" || musicVideoType == "MUSIC_VIDEO_TYPE_UGC" -> false
-            hasVideoBadge -> false
-            hasSongBadge -> true
-            hasVideoInTitle -> false
-            else -> true
-        }
-
         // Thumbnail
         val thumbnails = renderer.optJSONObject("thumbnail")
             ?.optJSONObject("musicThumbnailRenderer")
             ?.optJSONObject("thumbnail")
             ?.optJSONArray("thumbnails")
+
+        val musicVideoType = extractMusicVideoType(renderer)
+        val hasVideoInTitle = isVideoTitle(title)
+        val isAtvTrack = when {
+            !musicVideoType.isNullOrBlank() -> musicVideoType == MUSIC_VIDEO_TYPE_ATV
+            hasVideoBadge || hasVideoInTitle || isVideoThumbnail(thumbnails) -> false
+            isSongsOnlyContext -> true
+            hasSongBadge || albumId?.startsWith("MPRE") == true -> true
+            else -> false
+        }
+        if (!isAtvTrack) return null
 
         var artworkUrl: String? = null
         if (thumbnails != null && thumbnails.length() > 0) {
@@ -764,7 +898,7 @@ object InnerTubeParser {
             album = album,
             durationMs = durationMs,
             artworkUrl = artworkUrl,
-            isStudioTrack = isStudioTrack,
+            isStudioTrack = true,
             albumId = albumId,
             artistId = artistId,
             isExplicit = isExplicit
@@ -774,7 +908,7 @@ object InnerTubeParser {
     /**
      * Parses artist catalog profile details from an InnerTube browse response.
      */
-    fun parseArtistDetail(browseId: String, jsonString: String, preferStudio: Boolean = true): OnlineArtistDetail {
+    fun parseArtistDetail(browseId: String, jsonString: String): OnlineArtistDetail {
         var name = ""
         var description: String? = null
         var avatarUrl: String? = null
@@ -971,6 +1105,7 @@ object InnerTubeParser {
                     if (shelf != null) {
                         val contents = shelf.optJSONArray("contents") ?: continue
                         val shelfTitle = shelf.optJSONObject("title")?.optJSONArray("runs")?.optJSONObject(0)?.optString("text") ?: ""
+                        if (isVideoShelfHeader(shelfTitle)) continue
                         val shelfHeaderNorm = normalizeHeader(shelfTitle)
                         for (j in 0 until contents.length()) {
                             val item = contents.getJSONObject(j)
@@ -1005,6 +1140,7 @@ object InnerTubeParser {
                             ?.optJSONArray("runs")
                             ?.optJSONObject(0)
                             ?.optString("text") ?: ""
+                        if (isVideoShelfHeader(headerTitle)) continue
                         val headerNorm = normalizeHeader(headerTitle)
 
                         val moreEndpoint = extractMoreBrowseEndpoint(carouselHeader, carousel)
@@ -1038,6 +1174,7 @@ object InnerTubeParser {
                             ?.optJSONArray("runs")
                             ?.optJSONObject(0)
                             ?.optString("text") ?: ""
+                        if (isVideoShelfHeader(gridTitle)) continue
                         val gridHeaderNorm = normalizeHeader(gridTitle)
                         val items = grid.optJSONArray("items") ?: continue
                         for (j in 0 until items.length()) {
@@ -1051,9 +1188,7 @@ object InnerTubeParser {
             L.w(e, "Failed to parse artist detail for %s", browseId)
         }
 
-        val prioritizedTopSongs = prioritizeExplicitTracks(
-            if (preferStudio) prioritizeStudioTracks(topSongs, true) else topSongs
-        )
+        val prioritizedTopSongs = prioritizeExplicitTracks(topSongs)
         val resolvedAvatarUrl = avatarUrl?.takeIf { it.isNotBlank() }
             ?: prioritizedTopSongs.firstOrNull { !it.artworkUrl.isNullOrBlank() }?.artworkUrl
             ?: albums.firstOrNull { !it.coverUrl.isNullOrBlank() }?.coverUrl
@@ -1273,6 +1408,15 @@ object InnerTubeParser {
 
     private fun extractArtistBrowseId(runs: JSONArray?): String? = extractArtistBrowseInfo(runs).first
 
+    private data class AlbumTrackRow(
+        val videoId: String,
+        val title: String,
+        val durationMs: Long,
+        val trackNumber: Int,
+        val isExplicit: Boolean,
+        val isConfirmedAtv: Boolean,
+    )
+
     /**
      * Parses album details and ordered tracklist from an InnerTube browse response.
      */
@@ -1286,6 +1430,7 @@ object InnerTubeParser {
         var artistId: String? = null
         var year: String? = null
         var coverUrl: String? = null
+        val candidateRows = mutableListOf<AlbumTrackRow>()
         val tracks = mutableListOf<OnlineTrack>()
 
         try {
@@ -1372,6 +1517,28 @@ object InnerTubeParser {
                             ?.optJSONObject(0)
                             ?.optString("text") ?: "Track ${j + 1}"
 
+                        if (JUNK_TRACK_TITLE_REGEX.containsMatchIn(trackTitle) || isVideoTitle(trackTitle)) {
+                            continue
+                        }
+
+                        val trackMusicVideoType = extractMusicVideoType(renderer)
+                        if (!trackMusicVideoType.isNullOrBlank() &&
+                            trackMusicVideoType != MUSIC_VIDEO_TYPE_ATV &&
+                            trackMusicVideoType != MUSIC_VIDEO_TYPE_OMV
+                        ) {
+                            continue
+                        }
+
+                        val trackThumbs = renderer.optJSONObject("thumbnail")
+                            ?.optJSONObject("musicThumbnailRenderer")
+                            ?.optJSONObject("thumbnail")
+                            ?.optJSONArray("thumbnails")
+                        val isConfirmedAtv = when (trackMusicVideoType) {
+                            MUSIC_VIDEO_TYPE_ATV -> true
+                            MUSIC_VIDEO_TYPE_OMV -> false
+                            else -> !isVideoThumbnail(trackThumbs)
+                        }
+
                         var durationMs = 0L
                         val fixedColumns = renderer.optJSONArray("fixedColumns")
                         if (fixedColumns != null && fixedColumns.length() > 0) {
@@ -1408,26 +1575,53 @@ object InnerTubeParser {
                             ?.optString("text")
                             ?.toIntOrNull()
                         val trackNum = parsedIndex ?: (j + 1)
-                        val albumYearInt = year?.toIntOrNull()
                         val trackExplicit = parseExplicitFromBadges(renderer.optJSONArray("badges")) ||
                             EXPLICIT_TITLE_REGEX.containsMatchIn(trackTitle)
 
-                        tracks.add(
-                            OnlineTrack(
-                                id = videoId,
+                        candidateRows.add(
+                            AlbumTrackRow(
+                                videoId = videoId,
                                 title = trackTitle,
-                                artist = artist,
-                                album = title.ifBlank { null },
                                 durationMs = durationMs,
-                                artworkUrl = coverUrl,
                                 trackNumber = trackNum,
-                                year = albumYearInt,
-                                isStudioTrack = true,
-                                isExplicit = trackExplicit
+                                isExplicit = trackExplicit,
+                                isConfirmedAtv = isConfirmedAtv,
                             )
                         )
                     }
                 }
+            }
+
+            val atvNormTitles = candidateRows
+                .filter { it.isConfirmedAtv }
+                .mapNotNull { row -> SongMatcher.normalizeTitle(row.title).takeIf { it.isNotEmpty() } }
+                .toSet()
+            val albumYearInt = year?.toIntOrNull()
+            val cleanAlbumId = browseId.takeIf { it.isNotBlank() }
+            val cleanArtistId = artistId?.takeIf { it.isNotBlank() }
+            val cleanAlbumTitle = title.ifBlank { null }
+
+            for (row in candidateRows) {
+                val normTitle = SongMatcher.normalizeTitle(row.title)
+                if (!row.isConfirmedAtv && normTitle.isNotEmpty() && normTitle in atvNormTitles) {
+                    continue
+                }
+                tracks.add(
+                    OnlineTrack(
+                        id = row.videoId,
+                        title = row.title,
+                        artist = artist,
+                        album = cleanAlbumTitle,
+                        durationMs = row.durationMs,
+                        artworkUrl = coverUrl,
+                        trackNumber = row.trackNumber,
+                        year = albumYearInt,
+                        isStudioTrack = row.isConfirmedAtv,
+                        albumId = cleanAlbumId,
+                        artistId = cleanArtistId,
+                        isExplicit = row.isExplicit,
+                    )
+                )
             }
         } catch (e: Exception) {
             L.w(e, "Failed to parse album detail for %s", browseId)
@@ -1442,36 +1636,6 @@ object InnerTubeParser {
             tracks = tracks,
             artistId = artistId,
         )
-    }
-
-    /**
-     * Prioritizes studio audio tracks over music videos, deduplicating video versions of tracks
-     * that already have a studio counterpart while retaining exclusive videos as fallbacks.
-     */
-    fun prioritizeStudioTracks(
-        tracks: List<OnlineTrack>,
-        preferStudio: Boolean = true
-    ): List<OnlineTrack> {
-        if (!preferStudio || tracks.isEmpty()) return tracks
-
-        val (studioTracks, videoTracks) = tracks.partition { it.isStudioTrack }
-        if (videoTracks.isEmpty()) return tracks
-        if (studioTracks.isEmpty()) return tracks
-
-        val studioKeys = studioTracks.map { track ->
-            Pair(SongMatcher.normalizeTitle(track.title), SongMatcher.normalizeArtist(track.artist))
-        }
-
-        // Deduplicate video tracks that match a studio track by normalized title and artist
-        val fallbackVideos = videoTracks.filterNot { video ->
-            val vTitle = SongMatcher.normalizeTitle(video.title)
-            val vArtist = SongMatcher.normalizeArtist(video.artist)
-            studioKeys.any { (sTitle, sArtist) ->
-                sTitle == vTitle && (sArtist.isEmpty() || vArtist.isEmpty() || sArtist == vArtist || sArtist.contains(vArtist) || vArtist.contains(sArtist))
-            }
-        }
-
-        return studioTracks + fallbackVideos
     }
 
     /**
@@ -1501,8 +1665,19 @@ object InnerTubeParser {
             )
             val signature = "${baseTitle(track.title)}|$primaryArtist"
             val existing = bestBySignature[signature]
-            if (existing == null || versionScore(track) > versionScore(existing)) {
+            if (existing == null) {
                 bestBySignature[signature] = track
+            } else {
+                val trackScore = versionScore(track)
+                val existingScore = versionScore(existing)
+                val preferNew = trackScore > existingScore ||
+                    (trackScore == existingScore &&
+                        trackMetadataCompletenessScore(track) > trackMetadataCompletenessScore(existing))
+                bestBySignature[signature] = if (preferNew) {
+                    mergeTrackMetadata(track, existing)
+                } else {
+                    mergeTrackMetadata(existing, track)
+                }
             }
         }
         return bestBySignature.values.toList()
@@ -1657,13 +1832,13 @@ object InnerTubeParser {
     }
 
     /**
-     * Parses home feed data from YouTube Music browse responses (Home, Explore, and Charts).
+     * Parses home feed data from YouTube Music browse responses (Home, Explore, and Charts),
+     * excluding music video carousels and non-ATV tracks.
      */
     fun parseHomeFeed(
         homeJson: String?,
         exploreJson: String?,
-        chartsJson: String?,
-        preferStudio: Boolean = true
+        chartsJson: String?
     ): org.nov0caina.sounder.online.model.HomeFeedData {
         val trendingTracks = mutableListOf<OnlineTrack>()
         val quickPicks = mutableListOf<OnlineTrack>()
@@ -1690,6 +1865,13 @@ object InnerTubeParser {
                         for (i in 0 until sections.length()) {
                             val section = sections.getJSONObject(i)
                             val carousel = section.optJSONObject("musicCarouselShelfRenderer") ?: continue
+                            val headerTitle = carousel.optJSONObject("header")
+                                ?.optJSONObject("musicCarouselShelfBasicHeaderRenderer")
+                                ?.optJSONObject("title")
+                                ?.optJSONArray("runs")
+                                ?.optJSONObject(0)
+                                ?.optString("text")
+                            if (isVideoShelfHeader(headerTitle)) continue
                             val contents = carousel.optJSONArray("contents") ?: continue
                             for (j in 0 until contents.length()) {
                                 val item = contents.getJSONObject(j)
@@ -1728,6 +1910,13 @@ object InnerTubeParser {
                         for (i in 0 until sections.length()) {
                             val section = sections.getJSONObject(i)
                             val carousel = section.optJSONObject("musicCarouselShelfRenderer") ?: continue
+                            val headerTitle = carousel.optJSONObject("header")
+                                ?.optJSONObject("musicCarouselShelfBasicHeaderRenderer")
+                                ?.optJSONObject("title")
+                                ?.optJSONArray("runs")
+                                ?.optJSONObject(0)
+                                ?.optString("text")
+                            if (isVideoShelfHeader(headerTitle)) continue
                             val contents = carousel.optJSONArray("contents") ?: continue
                             for (j in 0 until contents.length()) {
                                 val item = contents.getJSONObject(j)
@@ -1825,6 +2014,7 @@ object InnerTubeParser {
                                 ?.optJSONArray("runs")
                                 ?.optJSONObject(0)
                                 ?.optString("text") ?: ""
+                            if (isVideoShelfHeader(headerTitle)) continue
 
                             val isArtistsSection = headerTitle.contains("artista", ignoreCase = true) ||
                                 headerTitle.contains("artist", ignoreCase = true)
@@ -1901,12 +2091,8 @@ object InnerTubeParser {
             trendingTracks
         }
 
-        val prioritizedTrending = prioritizeExplicitTracks(
-            if (preferStudio) prioritizeStudioTracks(finalTrendingTracks, true) else finalTrendingTracks
-        )
-        val prioritizedQuickPicks = prioritizeExplicitTracks(
-            if (preferStudio) prioritizeStudioTracks(quickPicks, true) else quickPicks
-        )
+        val prioritizedTrending = prioritizeExplicitTracks(finalTrendingTracks)
+        val prioritizedQuickPicks = prioritizeExplicitTracks(quickPicks)
 
         return org.nov0caina.sounder.online.model.HomeFeedData(
             trendingTracks = prioritizedTrending,

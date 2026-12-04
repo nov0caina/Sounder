@@ -49,6 +49,16 @@ class InnerTubeParserTest {
                                     "playlistItemData": {
                                       "videoId": "test_video_123"
                                     },
+                                    "doubleTapCommand": {
+                                      "watchEndpoint": {
+                                        "videoId": "test_video_123",
+                                        "watchEndpointMusicSupportedConfigs": {
+                                          "watchEndpointMusicConfig": {
+                                            "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                                          }
+                                        }
+                                      }
+                                    },
                                     "flexColumns": [
                                       {
                                         "musicResponsiveListItemFlexColumnRenderer": {
@@ -77,7 +87,7 @@ class InnerTubeParserTest {
                                       "musicThumbnailRenderer": {
                                         "thumbnail": {
                                           "thumbnails": [
-                                            { "url": "https://i.ytimg.com/vi/test/hqdefault.jpg=w120-h120" }
+                                            { "url": "https://lh3.googleusercontent.com/test=w120-h120-l90-rj" }
                                           ]
                                         }
                                       }
@@ -314,6 +324,16 @@ class InnerTubeParserTest {
                                 {
                                   "musicResponsiveListItemRenderer": {
                                     "playlistItemData": { "videoId": "top_vid_1" },
+                                    "doubleTapCommand": {
+                                      "watchEndpoint": {
+                                        "videoId": "top_vid_1",
+                                        "watchEndpointMusicSupportedConfigs": {
+                                          "watchEndpointMusicConfig": {
+                                            "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                                          }
+                                        }
+                                      }
+                                    },
                                     "flexColumns": [
                                       {
                                         "musicResponsiveListItemFlexColumnRenderer": {
@@ -636,7 +656,7 @@ class InnerTubeParserTest {
     }
 
     @Test
-    fun testTrackStudioClassification() {
+    fun testStrictAtvTrackClassificationAndVideoRejection() {
         // 1. Studio track with MUSIC_VIDEO_TYPE_ATV
         val atvJson = JSONObject("""
         {
@@ -669,7 +689,39 @@ class InnerTubeParserTest {
         assertNotNull(atvTrack)
         assertTrue(atvTrack!!.isStudioTrack)
 
-        // 2. Video track with MUSIC_VIDEO_TYPE_OMV
+        // 2. ATV type found via menu item watchEndpoint
+        val menuAtvJson = JSONObject("""
+        {
+          "playlistItemData": { "videoId": "menu_atv_1" },
+          "menu": {
+            "menuRenderer": {
+              "items": [
+                {
+                  "menuNavigationItemRenderer": {
+                    "navigationEndpoint": {
+                      "watchEndpoint": {
+                        "videoId": "menu_atv_1",
+                        "watchEndpointMusicSupportedConfigs": {
+                          "watchEndpointMusicConfig": {
+                            "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "flexColumns": [
+            { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Back In Black" }] } } },
+            { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "AC/DC" }] } } }
+          ]
+        }
+        """.trimIndent())
+        assertNotNull(InnerTubeParser.parseTrackItem(menuAtvJson))
+
+        // 3. Video track with MUSIC_VIDEO_TYPE_OMV is strictly rejected (even in songs-only context)
         val omvJson = JSONObject("""
         {
           "playlistItemData": { "videoId": "video_1" },
@@ -697,11 +749,40 @@ class InnerTubeParserTest {
           ]
         }
         """.trimIndent())
-        val omvTrack = InnerTubeParser.parseTrackItem(omvJson)
-        assertNotNull(omvTrack)
-        assertFalse(omvTrack!!.isStudioTrack)
+        assertNull(InnerTubeParser.parseTrackItem(omvJson))
+        assertNull(InnerTubeParser.parseTrackItem(omvJson, isSongsOnlyContext = true))
 
-        // 3. Track with "Canción" run badge
+        // 4. UGC track with MUSIC_VIDEO_TYPE_UGC is strictly rejected
+        val ugcJson = JSONObject("""
+        {
+          "playlistItemData": { "videoId": "ugc_1" },
+          "overlay": {
+            "musicItemThumbnailOverlayRenderer": {
+              "content": {
+                "musicPlayButtonRenderer": {
+                  "playNavigationEndpoint": {
+                    "watchEndpoint": {
+                      "videoId": "ugc_1",
+                      "watchEndpointMusicSupportedConfigs": {
+                        "watchEndpointMusicConfig": {
+                          "musicVideoType": "MUSIC_VIDEO_TYPE_UGC"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "flexColumns": [
+            { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Live Cover" }] } } },
+            { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Fan Channel" }] } } }
+          ]
+        }
+        """.trimIndent())
+        assertNull(InnerTubeParser.parseTrackItem(ugcJson))
+
+        // 5. Track with "Canción" run badge and square thumbnail accepted
         val badgeSongJson = JSONObject("""
         {
           "playlistItemData": { "videoId": "badge_song" },
@@ -723,7 +804,7 @@ class InnerTubeParserTest {
         assertNotNull(badgeSongTrack)
         assertTrue(badgeSongTrack!!.isStudioTrack)
 
-        // 4. Track with "Vídeo" run badge
+        // 6. Track with "Vídeo" run badge is strictly rejected
         val badgeVideoJson = JSONObject("""
         {
           "playlistItemData": { "videoId": "badge_video" },
@@ -741,78 +822,337 @@ class InnerTubeParserTest {
           ]
         }
         """.trimIndent())
-        val badgeVideoTrack = InnerTubeParser.parseTrackItem(badgeVideoJson)
-        assertNotNull(badgeVideoTrack)
-        assertFalse(badgeVideoTrack!!.isStudioTrack)
+        assertNull(InnerTubeParser.parseTrackItem(badgeVideoJson))
+
+        // 7. Untyped track with widescreen ytimg thumbnail or video title marker is rejected
+        val widescreenUntypedJson = JSONObject("""
+        {
+          "playlistItemData": { "videoId": "ytimg_untyped" },
+          "flexColumns": [
+            { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Some Song" }] } } },
+            { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Artist" }] } } }
+          ],
+          "thumbnail": {
+            "musicThumbnailRenderer": {
+              "thumbnail": { "thumbnails": [{ "url": "https://i.ytimg.com/vi/abc/hqdefault.jpg", "width": 480, "height": 360 }] }
+            }
+          }
+        }
+        """.trimIndent())
+        assertNull(InnerTubeParser.parseTrackItem(widescreenUntypedJson))
+        assertNull(InnerTubeParser.parseTrackItem(widescreenUntypedJson, isSongsOnlyContext = true))
+
+        val lyricVideoTitleJson = JSONObject("""
+        {
+          "playlistItemData": { "videoId": "lyric_video_untyped" },
+          "flexColumns": [
+            { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Song (Lyric Video)" }] } } },
+            { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Artist" }] } } }
+          ]
+        }
+        """.trimIndent())
+        assertNull(InnerTubeParser.parseTrackItem(lyricVideoTitleJson, isSongsOnlyContext = true))
+
+        // 8. Fail-closed: untyped item with zero positive ATV context is rejected outside PARAMS_SONGS
+        val ambiguousUntypedJson = JSONObject("""
+        {
+          "playlistItemData": { "videoId": "ambiguous_1" },
+          "flexColumns": [
+            { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Mystery Track" }] } } },
+            { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Mystery Artist" }] } } }
+          ]
+        }
+        """.trimIndent())
+        assertNull(InnerTubeParser.parseTrackItem(ambiguousUntypedJson, isSongsOnlyContext = false))
+        assertNotNull(InnerTubeParser.parseTrackItem(ambiguousUntypedJson, isSongsOnlyContext = true))
     }
 
     @Test
-    fun testPrioritizeStudioTracksDeduplicationAndFallback() {
-        val videoThunderstruck = OnlineTrack(
-            id = "vid_thunder",
-            title = "Thunderstruck (Official Video)",
-            artist = "AC/DC",
-            album = null,
-            durationMs = 292000L,
-            artworkUrl = null,
-            isStudioTrack = false
-        )
-        val studioThunderstruck = OnlineTrack(
-            id = "studio_thunder",
-            title = "Thunderstruck",
-            artist = "AC/DC",
-            album = "The Razors Edge",
-            durationMs = 292000L,
-            artworkUrl = null,
-            isStudioTrack = true
-        )
-        val videoJam = OnlineTrack(
-            id = "vid_jam",
-            title = "Acoustic Live Jam",
-            artist = "AC/DC",
-            album = null,
-            durationMs = 180000L,
-            artworkUrl = null,
-            isStudioTrack = false
-        )
-        val studioHighway = OnlineTrack(
-            id = "studio_highway",
-            title = "Highway to Hell",
-            artist = "AC/DC",
-            album = "Highway to Hell",
-            durationMs = 208000L,
-            artworkUrl = null,
-            isStudioTrack = true
-        )
+    fun testVideoShelvesExcludedFromSearchHomeArtistAndAlbum() {
+        val searchWithVideoShelf = """
+        {
+          "contents": {
+            "tabbedSearchResultsRenderer": {
+              "tabs": [
+                {
+                  "tabRenderer": {
+                    "content": {
+                      "sectionListRenderer": {
+                        "contents": [
+                          {
+                            "musicShelfRenderer": {
+                              "title": { "runs": [{ "text": "Videos" }] },
+                              "contents": [
+                                {
+                                  "musicResponsiveListItemRenderer": {
+                                    "playlistItemData": { "videoId": "vid_shelf_1" },
+                                    "flexColumns": [
+                                      { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Some Clip" }] } } },
+                                      { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Song" }, { "text": " • " }, { "text": "Band" }] } } }
+                                    ]
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "musicShelfRenderer": {
+                              "title": { "runs": [{ "text": "Songs" }] },
+                              "contents": [
+                                {
+                                  "musicResponsiveListItemRenderer": {
+                                    "playlistItemData": { "videoId": "atv_song_1" },
+                                    "doubleTapCommand": {
+                                      "watchEndpoint": {
+                                        "watchEndpointMusicSupportedConfigs": {
+                                          "watchEndpointMusicConfig": { "musicVideoType": "MUSIC_VIDEO_TYPE_ATV" }
+                                        }
+                                      }
+                                    },
+                                    "flexColumns": [
+                                      { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Clean Audio" }] } } },
+                                      { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Band" }] } } }
+                                    ]
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+        """.trimIndent()
+        val searchRes = InnerTubeParser.parseMultiCategorySearch(searchWithVideoShelf)
+        assertEquals(listOf("atv_song_1"), searchRes.tracks.map { it.id })
 
-        val mixedTracks = listOf(videoThunderstruck, studioThunderstruck, videoJam, studioHighway)
+        val homeJson = """
+        {
+          "contents": {
+            "singleColumnBrowseResultsRenderer": {
+              "tabs": [
+                {
+                  "tabRenderer": {
+                    "content": {
+                      "sectionListRenderer": {
+                        "contents": [
+                          {
+                            "musicCarouselShelfRenderer": {
+                              "header": { "musicCarouselShelfBasicHeaderRenderer": { "title": { "runs": [{ "text": "Top music videos" }] } } },
+                              "contents": [
+                                {
+                                  "musicResponsiveListItemRenderer": {
+                                    "playlistItemData": { "videoId": "home_omv" },
+                                    "doubleTapCommand": { "watchEndpoint": { "watchEndpointMusicSupportedConfigs": { "watchEndpointMusicConfig": { "musicVideoType": "MUSIC_VIDEO_TYPE_OMV" } } } },
+                                    "flexColumns": [
+                                      { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Video Hit" }] } } },
+                                      { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Pop Star" }] } } }
+                                    ]
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "musicCarouselShelfRenderer": {
+                              "header": { "musicCarouselShelfBasicHeaderRenderer": { "title": { "runs": [{ "text": "Quick picks" }] } } },
+                              "contents": [
+                                {
+                                  "musicResponsiveListItemRenderer": {
+                                    "playlistItemData": { "videoId": "home_atv" },
+                                    "doubleTapCommand": { "watchEndpoint": { "watchEndpointMusicSupportedConfigs": { "watchEndpointMusicConfig": { "musicVideoType": "MUSIC_VIDEO_TYPE_ATV" } } } },
+                                    "flexColumns": [
+                                      { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Audio Hit" }] } } },
+                                      { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Pop Star" }] } } }
+                                    ]
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+        """.trimIndent()
+        val chartsJson = """
+        {
+          "contents": {
+            "singleColumnBrowseResultsRenderer": {
+              "tabs": [
+                {
+                  "tabRenderer": {
+                    "content": {
+                      "sectionListRenderer": {
+                        "contents": [
+                          {
+                            "musicCarouselShelfRenderer": {
+                              "header": { "musicCarouselShelfBasicHeaderRenderer": { "title": { "runs": [{ "text": "Videos musicales" }] } } },
+                              "contents": [
+                                {
+                                  "musicResponsiveListItemRenderer": {
+                                    "playlistItemData": { "videoId": "chart_omv" },
+                                    "doubleTapCommand": { "watchEndpoint": { "watchEndpointMusicSupportedConfigs": { "watchEndpointMusicConfig": { "musicVideoType": "MUSIC_VIDEO_TYPE_OMV" } } } },
+                                    "flexColumns": [
+                                      { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Chart Video" }] } } },
+                                      { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Star" }] } } }
+                                    ]
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+        """.trimIndent()
+        val feed = InnerTubeParser.parseHomeFeed(homeJson, null, chartsJson)
+        assertEquals(listOf("home_atv"), feed.quickPicks.map { it.id })
+        assertEquals(listOf("home_atv"), feed.trendingTracks.map { it.id })
 
-        // Prioritized: Studio tracks come first, duplicate video is dropped, non-duplicate video kept as fallback
-        val prioritized = InnerTubeParser.prioritizeStudioTracks(mixedTracks, preferStudio = true)
-        assertEquals(3, prioritized.size)
-        assertEquals("studio_thunder", prioritized[0].id)
-        assertEquals("studio_highway", prioritized[1].id)
-        assertEquals("vid_jam", prioritized[2].id)
+        val artistJson = """
+        {
+          "header": { "musicImmersiveHeaderRenderer": { "title": { "runs": [{ "text": "Pop Star" }] } } },
+          "contents": {
+            "singleColumnBrowseResultsRenderer": {
+              "tabs": [
+                {
+                  "tabRenderer": {
+                    "content": {
+                      "sectionListRenderer": {
+                        "contents": [
+                          {
+                            "musicShelfRenderer": {
+                              "title": { "runs": [{ "text": "Top songs" }] },
+                              "contents": [
+                                {
+                                  "musicResponsiveListItemRenderer": {
+                                    "playlistItemData": { "videoId": "artist_omv" },
+                                    "doubleTapCommand": { "watchEndpoint": { "watchEndpointMusicSupportedConfigs": { "watchEndpointMusicConfig": { "musicVideoType": "MUSIC_VIDEO_TYPE_OMV" } } } },
+                                    "flexColumns": [
+                                      { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Intro Video" }] } } },
+                                      { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Pop Star" }] } } }
+                                    ]
+                                  }
+                                },
+                                {
+                                  "musicResponsiveListItemRenderer": {
+                                    "playlistItemData": { "videoId": "artist_atv" },
+                                    "doubleTapCommand": { "watchEndpoint": { "watchEndpointMusicSupportedConfigs": { "watchEndpointMusicConfig": { "musicVideoType": "MUSIC_VIDEO_TYPE_ATV" } } } },
+                                    "flexColumns": [
+                                      { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Studio Hit" }] } } },
+                                      { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Pop Star" }] } } }
+                                    ]
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "musicShelfRenderer": {
+                              "title": { "runs": [{ "text": "Videos" }] },
+                              "contents": [
+                                {
+                                  "musicResponsiveListItemRenderer": {
+                                    "playlistItemData": { "videoId": "artist_vid_shelf" },
+                                    "doubleTapCommand": { "watchEndpoint": { "watchEndpointMusicSupportedConfigs": { "watchEndpointMusicConfig": { "musicVideoType": "MUSIC_VIDEO_TYPE_ATV" } } } },
+                                    "flexColumns": [
+                                      { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Video Shelf Track" }] } } },
+                                      { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Pop Star" }] } } }
+                                    ]
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+        """.trimIndent()
+        val artistDetail = InnerTubeParser.parseArtistDetail("UC_pop", artistJson)
+        assertEquals(listOf("artist_atv"), artistDetail.topSongs.map { it.id })
 
-        // Non-prioritized: exact original order and count preserved
-        val untouched = InnerTubeParser.prioritizeStudioTracks(mixedTracks, preferStudio = false)
-        assertEquals(4, untouched.size)
-        assertEquals("vid_thunder", untouched[0].id)
-        assertEquals("studio_thunder", untouched[1].id)
-        assertEquals("vid_jam", untouched[2].id)
-        assertEquals("studio_highway", untouched[3].id)
-    }
-
-    @Test
-    fun testPrioritizeStudioTracksAllVideosFallback() {
-        val video1 = OnlineTrack("v1", "Live Performance 1", "Artist", null, 200000L, null, isStudioTrack = false)
-        val video2 = OnlineTrack("v2", "Live Performance 2", "Artist", null, 250000L, null, isStudioTrack = false)
-        val videoList = listOf(video1, video2)
-
-        val result = InnerTubeParser.prioritizeStudioTracks(videoList, preferStudio = true)
-        assertEquals(2, result.size)
-        assertEquals("v1", result[0].id)
-        assertEquals("v2", result[1].id)
+        val visualAlbumJson = """
+        {
+          "contents": {
+            "twoColumnBrowseResultsRenderer": {
+              "tabs": [
+                {
+                  "tabRenderer": {
+                    "content": {
+                      "sectionListRenderer": {
+                        "contents": [
+                          {
+                            "musicResponsiveHeaderRenderer": {
+                              "title": { "runs": [{ "text": "Visual Deluxe" }] },
+                              "straplineTextOne": { "runs": [{ "text": "Pop Star" }] },
+                              "subtitle": { "runs": [{ "text": "Album • 2024" }] }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              ],
+              "secondaryContents": {
+                "sectionListRenderer": {
+                  "contents": [
+                    {
+                      "musicShelfRenderer": {
+                        "contents": [
+                          {
+                            "musicResponsiveListItemRenderer": {
+                              "playlistItemData": { "videoId": "alb_atv_1" },
+                              "doubleTapCommand": { "watchEndpoint": { "watchEndpointMusicSupportedConfigs": { "watchEndpointMusicConfig": { "musicVideoType": "MUSIC_VIDEO_TYPE_ATV" } } } },
+                              "flexColumns": [
+                                { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Track One" }] } } }
+                              ]
+                            }
+                          },
+                          {
+                            "musicResponsiveListItemRenderer": {
+                              "playlistItemData": { "videoId": "alb_omv_bonus" },
+                              "doubleTapCommand": { "watchEndpoint": { "watchEndpointMusicSupportedConfigs": { "watchEndpointMusicConfig": { "musicVideoType": "MUSIC_VIDEO_TYPE_OMV" } } } },
+                              "flexColumns": [
+                                { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Track One (Music Video)" }] } } }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+        """.trimIndent()
+        val albumDetail = InnerTubeParser.parseAlbumDetail("MPREb_visual", visualAlbumJson)
+        assertEquals(listOf("alb_atv_1"), albumDetail.tracks.map { it.id })
     }
 
     @Test
@@ -1296,6 +1636,14 @@ class InnerTubeParserTest {
         val explicitJson = JSONObject("""
         {
           "playlistItemData": { "videoId": "vid_explicit" },
+          "doubleTapCommand": {
+            "watchEndpoint": {
+              "videoId": "vid_explicit",
+              "watchEndpointMusicSupportedConfigs": {
+                "watchEndpointMusicConfig": { "musicVideoType": "MUSIC_VIDEO_TYPE_ATV" }
+              }
+            }
+          },
           "badges": [
             {
               "musicInlineBadgeRenderer": {
@@ -1691,6 +2039,14 @@ class InnerTubeParserTest {
         val trackRenderer = JSONObject("""
         {
           "playlistItemData": { "videoId": "vid_changes" },
+          "doubleTapCommand": {
+            "watchEndpoint": {
+              "videoId": "vid_changes",
+              "watchEndpointMusicSupportedConfigs": {
+                "watchEndpointMusicConfig": { "musicVideoType": "MUSIC_VIDEO_TYPE_ATV" }
+              }
+            }
+          },
           "flexColumns": [
             {
               "musicResponsiveListItemFlexColumnRenderer": {
@@ -1725,5 +2081,216 @@ class InnerTubeParserTest {
         assertNotNull(track)
         assertEquals("UC_2PAC", track?.artistId)
         assertEquals("2Pac", track?.artist)
+    }
+
+    @Test
+    fun testParseTrackItemExtractsMenuAlbumAndArtistBrowseIdsWithoutOverwritingAlbumText() {
+        val renderer = JSONObject("""
+        {
+          "playlistItemData": { "videoId": "atv_keine_lust" },
+          "doubleTapCommand": {
+            "watchEndpoint": {
+              "videoId": "atv_keine_lust",
+              "watchEndpointMusicSupportedConfigs": {
+                "watchEndpointMusicConfig": { "musicVideoType": "MUSIC_VIDEO_TYPE_ATV" }
+              }
+            }
+          },
+          "menu": {
+            "menuRenderer": {
+              "items": [
+                {
+                  "menuNavigationItemRenderer": {
+                    "text": { "runs": [{ "text": "Go to album" }] },
+                    "navigationEndpoint": {
+                      "browseEndpoint": {
+                        "browseId": "MPREb_reise_reise",
+                        "browseEndpointContextSupportedConfigs": {
+                          "browseEndpointContextMusicConfig": {
+                            "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "menuNavigationItemRenderer": {
+                    "text": { "runs": [{ "text": "Go to artist" }] },
+                    "navigationEndpoint": {
+                      "browseEndpoint": {
+                        "browseId": "UC_rammstein",
+                        "browseEndpointContextSupportedConfigs": {
+                          "browseEndpointContextMusicConfig": {
+                            "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "flexColumns": [
+            {
+              "musicResponsiveListItemFlexColumnRenderer": {
+                "text": { "runs": [{ "text": "Keine Lust" }] }
+              }
+            },
+            {
+              "musicResponsiveListItemFlexColumnRenderer": {
+                "text": { "runs": [{ "text": "Song" }, { "text": " • " }, { "text": "Rammstein" }, { "text": " • " }, { "text": "3:43" }] }
+              }
+            }
+          ]
+        }
+        """.trimIndent())
+
+        val track = InnerTubeParser.parseTrackItem(renderer)
+        assertNotNull(track)
+        assertEquals("MPREb_reise_reise", track?.albumId)
+        assertEquals("UC_rammstein", track?.artistId)
+        assertNull(track?.album)
+    }
+
+    @Test
+    fun testParseAlbumDetailRetainsOmvHijackedTracksForHealingAndDropsBonusVideosAndUgc() {
+        val mixedAlbumJson = """
+        {
+          "contents": {
+            "twoColumnBrowseResultsRenderer": {
+              "tabs": [
+                {
+                  "tabRenderer": {
+                    "content": {
+                      "sectionListRenderer": {
+                        "contents": [
+                          {
+                            "musicResponsiveHeaderRenderer": {
+                              "title": { "runs": [{ "text": "Reise, Reise" }] },
+                              "straplineTextOne": {
+                                "runs": [
+                                  {
+                                    "text": "Rammstein",
+                                    "navigationEndpoint": {
+                                      "browseEndpoint": { "browseId": "UC_rammstein" }
+                                    }
+                                  }
+                                ]
+                              },
+                              "subtitle": { "runs": [{ "text": "Album • 2004" }] }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              ],
+              "secondaryContents": {
+                "sectionListRenderer": {
+                  "contents": [
+                    {
+                      "musicShelfRenderer": {
+                        "contents": [
+                          {
+                            "musicResponsiveListItemRenderer": {
+                              "playlistItemData": { "videoId": "omv_reise" },
+                              "doubleTapCommand": { "watchEndpoint": { "watchEndpointMusicSupportedConfigs": { "watchEndpointMusicConfig": { "musicVideoType": "MUSIC_VIDEO_TYPE_OMV" } } } },
+                              "flexColumns": [{ "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Reise, Reise" }] } } }],
+                              "fixedColumns": [{ "musicResponsiveListItemFixedColumnRenderer": { "text": { "runs": [{ "text": "4:11" }] } } }]
+                            }
+                          },
+                          {
+                            "musicResponsiveListItemRenderer": {
+                              "playlistItemData": { "videoId": "atv_dalai" },
+                              "doubleTapCommand": { "watchEndpoint": { "watchEndpointMusicSupportedConfigs": { "watchEndpointMusicConfig": { "musicVideoType": "MUSIC_VIDEO_TYPE_ATV" } } } },
+                              "flexColumns": [{ "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Dalai Lama" }] } } }],
+                              "fixedColumns": [{ "musicResponsiveListItemFixedColumnRenderer": { "text": { "runs": [{ "text": "5:39" }] } } }]
+                            }
+                          },
+                          {
+                            "musicResponsiveListItemRenderer": {
+                              "playlistItemData": { "videoId": "omv_keine_lust" },
+                              "doubleTapCommand": { "watchEndpoint": { "watchEndpointMusicSupportedConfigs": { "watchEndpointMusicConfig": { "musicVideoType": "MUSIC_VIDEO_TYPE_OMV" } } } },
+                              "flexColumns": [{ "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Keine Lust" }] } } }],
+                              "fixedColumns": [{ "musicResponsiveListItemFixedColumnRenderer": { "text": { "runs": [{ "text": "5:59" }] } } }]
+                            }
+                          },
+                          {
+                            "musicResponsiveListItemRenderer": {
+                              "playlistItemData": { "videoId": "omv_dalai_dup" },
+                              "doubleTapCommand": { "watchEndpoint": { "watchEndpointMusicSupportedConfigs": { "watchEndpointMusicConfig": { "musicVideoType": "MUSIC_VIDEO_TYPE_OMV" } } } },
+                              "flexColumns": [{ "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Dalai Lama" }] } } }]
+                            }
+                          },
+                          {
+                            "musicResponsiveListItemRenderer": {
+                              "playlistItemData": { "videoId": "omv_video_title" },
+                              "doubleTapCommand": { "watchEndpoint": { "watchEndpointMusicSupportedConfigs": { "watchEndpointMusicConfig": { "musicVideoType": "MUSIC_VIDEO_TYPE_OMV" } } } },
+                              "flexColumns": [{ "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Mein Teil (Official Video)" }] } } }]
+                            }
+                          },
+                          {
+                            "musicResponsiveListItemRenderer": {
+                              "playlistItemData": { "videoId": "ugc_bonus" },
+                              "doubleTapCommand": { "watchEndpoint": { "watchEndpointMusicSupportedConfigs": { "watchEndpointMusicConfig": { "musicVideoType": "MUSIC_VIDEO_TYPE_UGC" } } } },
+                              "flexColumns": [{ "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Fan Live Clip" }] } } }]
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+        """.trimIndent()
+
+        val detail = InnerTubeParser.parseAlbumDetail("MPREb_reise_reise", mixedAlbumJson)
+        assertEquals(listOf("omv_reise", "atv_dalai", "omv_keine_lust"), detail.tracks.map { it.id })
+        assertFalse(detail.tracks[0].isStudioTrack)
+        assertTrue(detail.tracks[1].isStudioTrack)
+        assertFalse(detail.tracks[2].isStudioTrack)
+        assertTrue(detail.tracks.all { it.albumId == "MPREb_reise_reise" && it.artistId == "UC_rammstein" })
+    }
+
+    @Test
+    fun testPrioritizeExplicitTracksBackfillsMissingAlbumMetadata() {
+        val sparse = OnlineTrack(
+            id = "atv_1",
+            title = "Keine Lust",
+            artist = "Rammstein",
+            album = null,
+            durationMs = 0L,
+            artworkUrl = null,
+            albumId = null,
+            artistId = null,
+            isExplicit = true,
+        )
+        val rich = OnlineTrack(
+            id = "atv_2",
+            title = "Keine Lust (Explicit)",
+            artist = "Rammstein",
+            album = "Reise, Reise",
+            durationMs = 223_000L,
+            artworkUrl = "https://lh3.googleusercontent.com/cover=w544-h544-l90-rj",
+            albumId = "MPREb_reise_reise",
+            artistId = "UC_rammstein",
+            isExplicit = true,
+            year = 2004,
+            trackNumber = 4,
+        )
+
+        val merged = InnerTubeParser.prioritizeExplicitTracks(listOf(sparse, rich))
+        assertEquals(1, merged.size)
+        assertEquals("Reise, Reise", merged[0].album)
+        assertEquals("MPREb_reise_reise", merged[0].albumId)
+        assertEquals("UC_rammstein", merged[0].artistId)
+        assertEquals(223_000L, merged[0].durationMs)
+        assertEquals(2004, merged[0].year)
     }
 }

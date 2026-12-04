@@ -330,4 +330,40 @@ class OnlineMusicRepositoryTest {
         assertEquals(2, full2.tracks.size)
         allowPhase2.complete(Unit)
     }
+
+    @Test
+    fun testResolveStreamInfoUpdatesCachedTrackDurationWhenSelfHealed() = runTest {
+        val client = object : InnerTubeClient() {
+            override suspend fun resolveStreamInfo(
+                videoId: String,
+                quality: AudioQuality,
+                title: String?,
+                artist: String?,
+            ): StreamInfo {
+                return StreamInfo(
+                    url = "https://atv.cdn/stream",
+                    durationMs = 215_000L,
+                    resolvedVideoId = "new_atv_id",
+                    musicVideoType = "MUSIC_VIDEO_TYPE_ATV",
+                )
+            }
+        }
+
+        val repo = OnlineMusicRepositoryImpl(client = client)
+        repo.cacheTrack(
+            OnlineTrack(
+                id = "legacy_omv_id",
+                title = "Song",
+                artist = "Artist",
+                album = "Album",
+                durationMs = 290_000L,
+                artworkUrl = null,
+            )
+        )
+
+        val info = repo.resolveStreamInfo("legacy_omv_id", AudioQuality.HIGH_QUALITY, "Song", "Artist")
+        assertNotNull(info)
+        assertEquals("new_atv_id", info?.resolvedVideoId)
+        assertEquals(215_000L, repo.getCachedTrack("legacy_omv_id")?.durationMs)
+    }
 }

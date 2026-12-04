@@ -13,9 +13,11 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import org.nov0caina.sounder.online.OnlineSettings
+import org.nov0caina.sounder.online.cache.StreamingCacheManager
 import org.nov0caina.sounder.online.db.RecentArtistEntity
 import org.nov0caina.sounder.online.db.RecentArtistsDao
 import org.nov0caina.sounder.online.innertube.InnerTubeClient
+import org.nov0caina.sounder.online.innertube.InnerTubeParser
 import org.nov0caina.sounder.online.model.AudioQuality
 import org.nov0caina.sounder.online.model.OnlineAlbumDetail
 import org.nov0caina.sounder.online.model.OnlineArtistDetail
@@ -42,6 +44,7 @@ interface OnlineMusicRepository {
         searchCategorized(query, isCategory)
     suspend fun queryCategorized(query: String): OnlineSearchResult
     suspend fun queryQuickCategorized(query: String): OnlineSearchResult = queryCategorized(query)
+    suspend fun querySongs(query: String): List<OnlineTrack> = queryCategorized(query).tracks
     suspend fun recordRecentArtist(artist: RecentArtist)
     suspend fun removeRecentArtist(artist: RecentArtist) {}
     suspend fun browseArtist(browseId: String): OnlineArtistDetail
@@ -63,7 +66,8 @@ interface OnlineMusicRepository {
 class OnlineMusicRepositoryImpl @Inject constructor(
     private val client: InnerTubeClient,
     private val recentArtistsDao: RecentArtistsDao? = null,
-    private val settings: OnlineSettings? = null
+    private val settings: OnlineSettings? = null,
+    private val streamingCacheManager: StreamingCacheManager? = null,
 ) : OnlineMusicRepository {
 
     private val _searchResults = MutableStateFlow<List<OnlineTrack>>(emptyList())
@@ -111,9 +115,7 @@ class OnlineMusicRepositoryImpl @Inject constructor(
         searchCache[cacheKey]?.let { return it }
         return try {
             val result = client.searchCategorized(query, isCategory = isCategory)
-            result.tracks.forEach { track ->
-                trackCache[track.id] = track
-            }
+            result.tracks.forEach(::cacheTrack)
             if (result.tracks.isNotEmpty() || result.artists.isNotEmpty()) {
                 searchCache[cacheKey] = result
             }
@@ -123,6 +125,20 @@ class OnlineMusicRepositoryImpl @Inject constructor(
         } catch (e: Exception) {
             L.w(e, "Failed to perform online query for: %s", query)
             OnlineSearchResult()
+        }
+    }
+
+    override suspend fun querySongs(query: String): List<OnlineTrack> {
+        if (query.isBlank()) return emptyList()
+        return try {
+            val tracks = client.searchSongsLightweight(query)
+            tracks.forEach(::cacheTrack)
+            tracks
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            L.w(e, "Failed to perform online song query for: %s", query)
+            emptyList()
         }
     }
 
@@ -136,9 +152,7 @@ class OnlineMusicRepositoryImpl @Inject constructor(
                 client.searchCategorizedProgressive(query, isCategory = false)
                     .firstOrNull { it.tracks.isNotEmpty() || it.artists.isNotEmpty() }
                     ?: OnlineSearchResult()
-            result.tracks.forEach { track ->
-                trackCache[track.id] = track
-            }
+            result.tracks.forEach(::cacheTrack)
             if (result.tracks.isNotEmpty() || result.artists.isNotEmpty()) {
                 quickSearchCache[cacheKey] = result
             }
@@ -192,9 +206,7 @@ class OnlineMusicRepositoryImpl @Inject constructor(
             var latestResult = OnlineSearchResult()
             client.searchCategorizedProgressive(query, isCategory = isCategory).collect { partial ->
                 latestResult = partial
-                partial.tracks.forEach { track ->
-                    trackCache[track.id] = track
-                }
+                partial.tracks.forEach(::cacheTrack)
                 if (partial.tracks.isNotEmpty() || partial.artists.isNotEmpty()) {
                     searchCache[cacheKey] = partial
                 }
@@ -255,13 +267,13 @@ class OnlineMusicRepositoryImpl @Inject constructor(
                 )
             )
         }
-        detail.topSongs.forEach { trackCache[it.id] = it }
+        detail.topSongs.forEach(::cacheTrack)
         return detail
     }
 
     override suspend fun browseAlbum(browseId: String): OnlineAlbumDetail {
         val detail = client.browseAlbum(browseId)
-        detail.tracks.forEach { trackCache[it.id] = it }
+        detail.tracks.forEach(::cacheTrack)
         return detail
     }
 
@@ -280,8 +292,8 @@ class OnlineMusicRepositoryImpl @Inject constructor(
                 cachedHomeFeed?.let { return it }
             }
             val feed = client.browseHomeFeed()
-            feed.trendingTracks.forEach { trackCache[it.id] = it }
-            feed.quickPicks.forEach { trackCache[it.id] = it }
+            feed.trendingTracks.forEach(::cacheTrack)
+            feed.quickPicks.forEach(::cacheTrack)
             if (feed.trendingTracks.isNotEmpty() || feed.trendingAlbums.isNotEmpty() || feed.popularArtists.isNotEmpty()) {
                 cachedHomeFeed = feed
             }
@@ -293,8 +305,8 @@ class OnlineMusicRepositoryImpl @Inject constructor(
         }
 
         val feed = client.browseHomeFeed(category = normCat)
-        feed.trendingTracks.forEach { trackCache[it.id] = it }
-        feed.quickPicks.forEach { trackCache[it.id] = it }
+        feed.trendingTracks.forEach(::cacheTrack)
+        feed.quickPicks.forEach(::cacheTrack)
         if (feed.trendingTracks.isNotEmpty()) {
             cachedCategoryFeeds[normCat] = feed
         }
@@ -320,6 +332,9 @@ class OnlineMusicRepositoryImpl @Inject constructor(
         }
 
         val info = client.resolveStreamInfo(trackId, quality, title, artist) ?: return null
+        if (info.resolvedVideoId != null && info.resolvedVideoId != trackId) {
+            streamingCacheManager?.removeCachedTrack(trackId)
+        }
         if (cacheKey != null && info.url.isNotBlank()) {
             streamInfoCache[cacheKey] = CachedStreamEntry(
                 streamInfo = info,
@@ -328,7 +343,11 @@ class OnlineMusicRepositoryImpl @Inject constructor(
         }
         val cached = trackCache[trackId]
         if (cached != null) {
-            val updatedDuration = if (cached.durationMs > 0) cached.durationMs else info.durationMs
+            val updatedDuration = when {
+                info.resolvedVideoId != null && info.resolvedVideoId != trackId && info.durationMs > 0L -> info.durationMs
+                cached.durationMs > 0 -> cached.durationMs
+                else -> info.durationMs
+            }
             trackCache[trackId] = cached.copy(streamUrl = info.url, durationMs = updatedDuration)
         }
         return info
@@ -362,7 +381,10 @@ class OnlineMusicRepositoryImpl @Inject constructor(
     override fun getCachedTrack(trackId: String): OnlineTrack? = trackCache[trackId]
 
     override fun cacheTrack(track: OnlineTrack) {
-        trackCache[track.id] = track
+        if (track.id.isBlank()) return
+        trackCache.compute(track.id) { _, existing ->
+            if (existing != null) InnerTubeParser.mergeTrackMetadata(track, existing) else track
+        }
     }
 
     private fun computeExpiryMs(url: String, nowMs: Long): Long {
