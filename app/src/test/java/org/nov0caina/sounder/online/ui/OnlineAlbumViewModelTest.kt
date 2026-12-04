@@ -11,6 +11,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.nov0caina.sounder.online.model.OnlineTrack
+import org.nov0caina.sounder.online.model.StreamInfo
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class OnlineAlbumViewModelTest {
@@ -133,5 +135,46 @@ class OnlineAlbumViewModelTest {
         secondGate.complete(Unit)
         secondJob.join()
         assertNull(controller.loadingTrackId.value)
+    }
+
+    @Test
+    fun resolvePlayableTrackDurationMs_prefersHealedStreamDurationWhenVideoIdChanged() {
+        val track = OnlineTrack(
+            id = "omv_keine_lust",
+            title = "Keine Lust",
+            artist = "Rammstein",
+            album = "Reise, Reise",
+            durationMs = 359_000L,
+            artworkUrl = null,
+        )
+
+        // When self-healed to a different ATV videoId, override inflated video duration with ATV duration
+        val healedStream = StreamInfo(
+            url = "https://atv/audio",
+            durationMs = 223_000L,
+            resolvedVideoId = "atv_keine_lust",
+        )
+        assertEquals(223_000L, resolvePlayableTrackDurationMs(track, healedStream))
+
+        // When same videoId (already ATV), keep track duration
+        val sameStream = StreamInfo(
+            url = "https://atv/audio",
+            durationMs = 220_000L,
+            resolvedVideoId = "omv_keine_lust",
+        )
+        assertEquals(359_000L, resolvePlayableTrackDurationMs(track, sameStream))
+    }
+
+    @Test
+    fun findBestCanonicalAlbumTrack_prefersStudioAlbumOverLiveRemixAndHomonymousSingle() {
+        val candidates = listOf(
+            OnlineTrack("t_live", "Keine Lust (Live)", "Rammstein", "Völkerball", 240_000L, null, albumId = "MPREb_live"),
+            OnlineTrack("t_remix", "Keine Lust (Remix)", "Rammstein", "Keine Lust", 276_000L, null, albumId = "MPREb_single"),
+            OnlineTrack("t_single", "Keine Lust", "Rammstein", "Keine Lust", 223_000L, null, albumId = "MPREb_single"),
+            OnlineTrack("t_studio", "Keine Lust", "Rammstein", "Reise, Reise", 223_000L, null, albumId = "MPREb_reise"),
+        )
+
+        val picked = findBestCanonicalAlbumTrack(candidates, "Keine Lust", "Rammstein")
+        assertEquals("MPREb_reise", picked?.albumId)
     }
 }

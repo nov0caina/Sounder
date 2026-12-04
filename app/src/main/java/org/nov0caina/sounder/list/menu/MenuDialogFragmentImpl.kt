@@ -50,7 +50,9 @@ import org.nov0caina.sounder.music.resolveName
 import org.nov0caina.sounder.music.resolveNames
 import org.nov0caina.sounder.online.download.DownloadManager
 import org.nov0caina.sounder.online.exclusion.RecommendationExclusionManager
+import org.nov0caina.sounder.online.innertube.InnerTubeParser
 import org.nov0caina.sounder.online.model.OnlineSong
+import org.nov0caina.sounder.online.repository.OnlineMusicRepository
 import org.nov0caina.sounder.online.ui.UndoSnackbarHelper
 import org.nov0caina.sounder.playback.PlaybackViewModel
 import org.nov0caina.sounder.playback.formatDurationMs
@@ -85,6 +87,7 @@ class SongMenuDialogFragment : MenuDialogFragment<Menu.ForSong>() {
 
     @Inject lateinit var downloadManager: DownloadManager
     @Inject lateinit var exclusionManager: RecommendationExclusionManager
+    @Inject lateinit var onlineMusicRepository: OnlineMusicRepository
 
     override val parcel
         get() = args.parcel
@@ -359,20 +362,39 @@ class SongMenuDialogFragment : MenuDialogFragment<Menu.ForSong>() {
                 val context = requireContext()
                 val isOnline = NetworkUtil.isConnected(context)
                 if (menu.song is OnlineSong && isOnline) {
-                    val onlineTrack = (menu.song as OnlineSong).onlineTrack
-                    val rawAlbum = menu.song.album.name.resolve(context)
-                    val separators = setOf("&", ",", "+", "feat.", "feat", "ft.", "ft", "with", "vs.")
-                    val albumTitle = if (rawAlbum.isBlank() || rawAlbum.trim().lowercase() in separators) {
-                        onlineTrack.album?.takeIf { it.lowercase() !in separators } ?: onlineTrack.title
+                    val baseTrack = (menu.song as OnlineSong).onlineTrack
+                    val cachedTrack = onlineMusicRepository.getCachedTrack(baseTrack.id)
+                    val onlineTrack = if (cachedTrack != null) {
+                        InnerTubeParser.mergeTrackMetadata(baseTrack, cachedTrack)
                     } else {
-                        rawAlbum
+                        baseTrack
                     }
+                    val separators = setOf("&", ",", "+", "feat.", "feat", "ft.", "ft", "with", "vs.")
+                    val explicitAlbum = onlineTrack.album
+                        ?.trim()
+                        ?.takeIf { it.isNotBlank() && it.lowercase() !in separators }
+                        ?: menu.song.album.name.resolve(context)
+                            .trim()
+                            .takeIf {
+                                it.isNotBlank() &&
+                                    it.lowercase() !in separators &&
+                                    !it.equals(onlineTrack.title.trim(), ignoreCase = true)
+                            }
+                    val albumTitle = explicitAlbum ?: onlineTrack.title
+                    val fallbackTrackTitle = if (explicitAlbum == null) onlineTrack.title else ""
                     val artistName = menu.song.artists.firstOrNull()?.name?.resolve(context)?.ifBlank { null } ?: onlineTrack.artist
                     val albumId = onlineTrack.albumId ?: ""
+                    val artistId = onlineTrack.artistId ?: ""
                     if (albumTitle.isNotBlank()) {
                         val navController = requireActivity().findNavController(R.id.explore_nav_host)
                         BottomNavTabPolicy.ensureOnlineTabForCrossTabNav(navController)
-                        val args = bundleOf("albumId" to albumId, "albumTitle" to albumTitle, "artistName" to artistName)
+                        val args = bundleOf(
+                            "albumId" to albumId,
+                            "albumTitle" to albumTitle,
+                            "artistName" to artistName,
+                            "artistId" to artistId,
+                            "fallbackTrackTitle" to fallbackTrackTitle,
+                        )
                         navController.navigate(R.id.action_global_online_album, args)
                     } else {
                         detailModel.showAlbum(menu.song.album)

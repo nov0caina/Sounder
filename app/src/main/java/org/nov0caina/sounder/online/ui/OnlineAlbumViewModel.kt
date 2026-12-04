@@ -15,13 +15,16 @@ import kotlinx.coroutines.withContext
 import org.nov0caina.sounder.online.cache.StreamingCacheManager
 import org.nov0caina.sounder.online.download.DownloadItem
 import org.nov0caina.sounder.online.download.DownloadManager
+import org.nov0caina.sounder.online.innertube.InnerTubeParser
 import org.nov0caina.sounder.online.model.OnlineAlbumDetail
 import org.nov0caina.sounder.online.model.OnlineAlbumSummary
 import org.nov0caina.sounder.online.model.OnlineSong
 import org.nov0caina.sounder.online.model.OnlineTrack
+import org.nov0caina.sounder.online.model.StreamInfo
 import org.nov0caina.sounder.online.repository.OnlineMusicRepository
 import org.nov0caina.sounder.playback.PlaybackViewModel
 import org.nov0caina.sounder.playback.PlaySong
+import org.nov0caina.sounder.util.SongMatcher
 import org.oxycblt.musikr.Song
 import timber.log.Timber as L
 
@@ -122,6 +125,7 @@ class OnlineAlbumViewModel @Inject constructor(
         albumTitle: String? = null,
         artistName: String? = null,
         artistId: String? = null,
+        fallbackTrackTitle: String? = null,
     ) {
         val albumKey = browseId.ifBlank { "${albumTitle.orEmpty().trim()}|${artistName.orEmpty().trim()}" }
         uiStateHolder.onAlbumLoadStarted(albumKey)
@@ -130,7 +134,13 @@ class OnlineAlbumViewModel @Inject constructor(
         viewModelScope.launch {
             _isLoading.value = true
             try {
-                val resolvedDetail = resolveOnlineAlbumDetail(repository, browseId, albumTitle, artistName)
+                val resolvedDetail = resolveOnlineAlbumDetail(
+                    repository = repository,
+                    browseId = browseId,
+                    albumTitle = albumTitle,
+                    artistName = artistName,
+                    fallbackTrackTitle = fallbackTrackTitle,
+                )
                 if (resolvedDetail != null) {
                     val fallbackArtistId = artistId?.takeIf { it.isNotBlank() }
                     val hydratedDetail =
@@ -228,7 +238,7 @@ class OnlineAlbumViewModel @Inject constructor(
                 } else {
                     val streamInfo = repository.resolveStreamInfo(track.id, title = track.title, artist = track.artist)
                     if (streamInfo != null && streamInfo.url.isNotBlank()) {
-                        val resolvedDuration = if (track.durationMs > 0) track.durationMs else streamInfo.durationMs
+                        val resolvedDuration = resolvePlayableTrackDurationMs(track, streamInfo)
                         OnlineSong(track.copy(durationMs = resolvedDuration), Uri.parse(streamInfo.url))
                     } else {
                         toSong(track)
@@ -281,7 +291,7 @@ class OnlineAlbumViewModel @Inject constructor(
                 }
                 val streamInfo = repository.resolveStreamInfo(track.id, title = track.title, artist = track.artist)
                 if (streamInfo != null && streamInfo.url.isNotBlank()) {
-                    val resolvedDuration = if (track.durationMs > 0) track.durationMs else streamInfo.durationMs
+                    val resolvedDuration = resolvePlayableTrackDurationMs(track, streamInfo)
                     val onlineSong = OnlineSong(track.copy(durationMs = resolvedDuration), Uri.parse(streamInfo.url))
                     playbackModel.addToQueue(onlineSong)
                     onEnqueued?.invoke()
@@ -352,6 +362,49 @@ enum class AlbumDownloadStatus {
 
 private val TITLE_SEPARATORS = setOf("&", ",", "+", "feat.", "feat", "ft.", "ft", "with", "vs.")
 
+/** Chooses playable duration, preferring healed ATV [StreamInfo] duration when video ID changed. */
+internal fun resolvePlayableTrackDurationMs(track: OnlineTrack, streamInfo: StreamInfo): Long =
+    when {
+        streamInfo.resolvedVideoId != null &&
+            streamInfo.resolvedVideoId != track.id &&
+            streamInfo.durationMs > 0L -> streamInfo.durationMs
+        track.durationMs > 0L -> track.durationMs
+        else -> streamInfo.durationMs
+    }
+
+/** Selects the canonical studio album track for a song title to avoid homonymous remix singles. */
+internal fun findBestCanonicalAlbumTrack(
+    tracks: List<OnlineTrack>,
+    cleanTrackTitle: String,
+    cleanArtistName: String?,
+): OnlineTrack? {
+    val normTrackTitle = SongMatcher.normalizeTitle(cleanTrackTitle)
+    val cleanArtist = cleanArtistName?.trim().orEmpty()
+    val targetIsLive = InnerTubeParser.LIVE_TITLE_REGEX.containsMatchIn(cleanTrackTitle)
+    val targetIsRemix = InnerTubeParser.REMIX_TITLE_REGEX.containsMatchIn(cleanTrackTitle)
+
+    return tracks
+        .filter { cand ->
+            !cand.albumId.isNullOrBlank() &&
+                if (cleanArtist.isNotBlank()) {
+                    SongMatcher.matches(cand.title, cand.artist, cleanTrackTitle, cleanArtist)
+                } else {
+                    normTrackTitle.isNotEmpty() && SongMatcher.normalizeTitle(cand.title) == normTrackTitle
+                }
+        }
+        .maxByOrNull { cand ->
+            var score = 0
+            if (!cand.album.isNullOrBlank() && SongMatcher.normalizeTitle(cand.album) != normTrackTitle) {
+                score += 15
+            }
+            if (!targetIsLive && InnerTubeParser.LIVE_TITLE_REGEX.containsMatchIn(cand.title)) score -= 40
+            if (!targetIsRemix && InnerTubeParser.REMIX_TITLE_REGEX.containsMatchIn(cand.title)) score -= 40
+            if (cand.isExplicit) score += 10
+            if (InnerTubeParser.CLEAN_TITLE_REGEX.containsMatchIn(cand.title)) score -= 10
+            score
+        }
+}
+
 /** Selects the best matching release from an artist's catalog, preferring exact studio album matches. */
 internal fun findBestAlbumMatch(
     albums: List<OnlineAlbumSummary>,
@@ -395,12 +448,13 @@ internal fun findBestFallbackTrack(
     } ?: tracks.firstOrNull()
 }
 
-/** Resolves an [OnlineAlbumDetail] by browseId or falls back to artist catalog and track search. */
+/** Resolves an [OnlineAlbumDetail] by browseId, canonical song lookup, or artist/title fallback. */
 internal suspend fun resolveOnlineAlbumDetail(
     repository: OnlineMusicRepository,
     browseId: String,
     albumTitle: String? = null,
-    artistName: String? = null
+    artistName: String? = null,
+    fallbackTrackTitle: String? = null,
 ): OnlineAlbumDetail? {
     var resolvedDetail: OnlineAlbumDetail? = null
 
@@ -416,6 +470,29 @@ internal suspend fun resolveOnlineAlbumDetail(
         it.isNotBlank() && it !in TITLE_SEPARATORS && it.lowercase() !in TITLE_SEPARATORS
     }
     val cleanArtistName = artistName?.trim()?.takeIf { it.isNotBlank() }
+    val cleanFallbackTrackTitle = fallbackTrackTitle?.trim()?.takeIf {
+        it.isNotBlank() && it !in TITLE_SEPARATORS && it.lowercase() !in TITLE_SEPARATORS
+    }
+
+    if (resolvedDetail == null && !cleanFallbackTrackTitle.isNullOrBlank()) {
+        val trackQuery = if (!cleanArtistName.isNullOrBlank()) {
+            "$cleanFallbackTrackTitle $cleanArtistName"
+        } else {
+            cleanFallbackTrackTitle
+        }
+        try {
+            val songTracks = repository.querySongs(trackQuery)
+            val canonicalTrack = findBestCanonicalAlbumTrack(songTracks, cleanFallbackTrackTitle, cleanArtistName)
+            val canonicalAlbumId = canonicalTrack?.albumId
+            if (!canonicalAlbumId.isNullOrBlank()) {
+                resolvedDetail = repository.browseAlbum(canonicalAlbumId)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            L.w(e, "Could not resolve canonical album via song search for %s", cleanFallbackTrackTitle)
+        }
+    }
 
     if (resolvedDetail == null && !cleanAlbumTitle.isNullOrBlank()) {
         var foundBrowseId = ""

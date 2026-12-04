@@ -291,6 +291,10 @@
             android:name="artistId"
             app:argType="string"
             android:defaultValue="" />
+        <argument
+            android:name="fallbackTrackTitle"
+            app:argType="string"
+            android:defaultValue="" />
         <action
             android:id="@+id/show_online_artist"
             app:destination="@id/online_artist_fragment" />

@@ -64,8 +64,11 @@ import org.nov0caina.sounder.music.MusicViewModel
 import org.nov0caina.sounder.music.resolve
 import org.nov0caina.sounder.music.resolveNames
 import org.nov0caina.sounder.online.download.DownloadManager
+import org.nov0caina.sounder.online.innertube.InnerTubeParser
 import org.nov0caina.sounder.online.lyrics.LyricsBottomSheetDialogFragment
 import org.nov0caina.sounder.online.model.OnlineSong
+import org.nov0caina.sounder.online.model.OnlineTrack
+import org.nov0caina.sounder.online.repository.OnlineMusicRepository
 import org.nov0caina.sounder.playback.queue.QueueViewModel
 import org.nov0caina.sounder.playback.state.RepeatMode
 import org.nov0caina.sounder.playback.ui.StyledSeekBar
@@ -125,6 +128,7 @@ class PlaybackPanelFragment :
     @Inject lateinit var downloadManager: DownloadManager
     @Inject lateinit var musicRepository: MusicRepository
     @Inject lateinit var imageLoader: ImageLoader
+    @Inject lateinit var onlineMusicRepository: OnlineMusicRepository
 
     override fun onCreateBinding(inflater: LayoutInflater) =
         FragmentPlaybackPanelBinding.inflate(inflater)
@@ -666,25 +670,39 @@ class PlaybackPanelFragment :
         }
     }
 
+    private fun navigateToCurrentOnlineAlbum(baseTrack: OnlineTrack) {
+        val cached = onlineMusicRepository.getCachedTrack(baseTrack.id)
+        val track = if (cached != null) InnerTubeParser.mergeTrackMetadata(baseTrack, cached) else baseTrack
+        val albumId = track.albumId.orEmpty()
+        val explicitAlbum = track.album?.trim()?.takeIf { it.isNotBlank() }
+        val albumTitle = explicitAlbum ?: track.title
+        val fallbackTrackTitle = if (explicitAlbum == null) track.title else ""
+        val artistName = track.artist
+        val artistId = track.artistId.orEmpty()
+        val navController = requireActivity().findNavController(R.id.explore_nav_host)
+        BottomNavTabPolicy.ensureOnlineTabForCrossTabNav(navController)
+        if (albumId.isNotEmpty() || albumTitle.isNotBlank()) {
+            navController.navigateSafe(
+                InnerDirections.actionGlobalOnlineAlbum(
+                    albumId,
+                    albumTitle,
+                    artistName,
+                    artistId,
+                    fallbackTrackTitle,
+                )
+            )
+        } else {
+            navController.navigateSafe(
+                InnerDirections.actionGlobalOnlineArtist(artistId, artistName)
+            )
+        }
+    }
+
     private fun navigateToCurrentSong() {
         val song = playbackModel.song.value ?: return
         playbackModel.openMain()
         if (song is OnlineSong) {
-            val track = song.onlineTrack
-            val albumId = track.albumId.orEmpty()
-            val albumTitle = track.album?.takeIf { it.isNotBlank() } ?: track.title
-            val artistName = track.artist
-            val navController = requireActivity().findNavController(R.id.explore_nav_host)
-            BottomNavTabPolicy.ensureOnlineTabForCrossTabNav(navController)
-            if (albumId.isNotEmpty()) {
-                navController.navigateSafe(
-                    InnerDirections.actionGlobalOnlineAlbum(albumId, albumTitle, artistName)
-                )
-            } else {
-                navController.navigateSafe(
-                    InnerDirections.actionGlobalOnlineArtist(track.artistId.orEmpty(), artistName)
-                )
-            }
+            navigateToCurrentOnlineAlbum(song.onlineTrack)
         } else {
             detailModel.showAlbum(song)
         }
@@ -711,21 +729,7 @@ class PlaybackPanelFragment :
         val song = playbackModel.song.value ?: return
         playbackModel.openMain()
         if (song is OnlineSong) {
-            val track = song.onlineTrack
-            val albumId = track.albumId.orEmpty()
-            val albumTitle = track.album?.takeIf { it.isNotBlank() } ?: track.title
-            val artistName = track.artist
-            val navController = requireActivity().findNavController(R.id.explore_nav_host)
-            BottomNavTabPolicy.ensureOnlineTabForCrossTabNav(navController)
-            if (albumId.isNotEmpty()) {
-                navController.navigateSafe(
-                    InnerDirections.actionGlobalOnlineAlbum(albumId, albumTitle, artistName)
-                )
-            } else {
-                navController.navigateSafe(
-                    InnerDirections.actionGlobalOnlineArtist(track.artistId.orEmpty(), artistName)
-                )
-            }
+            navigateToCurrentOnlineAlbum(song.onlineTrack)
         } else {
             detailModel.showAlbum(song.album)
         }

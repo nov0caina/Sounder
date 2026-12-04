@@ -24,6 +24,7 @@ class OnlineAlbumResolverTest {
 
     private class StubOnlineMusicRepository(
         private val queries: Map<String, OnlineSearchResult> = emptyMap(),
+        private val songs: Map<String, List<OnlineTrack>> = emptyMap(),
         private val artists: Map<String, OnlineArtistDetail> = emptyMap(),
         private val albums: Map<String, OnlineAlbumDetail> = emptyMap(),
     ) : OnlineMusicRepository {
@@ -37,6 +38,8 @@ class OnlineAlbumResolverTest {
         override suspend fun searchCategorized(query: String): OnlineSearchResult = OnlineSearchResult()
         override suspend fun queryCategorized(query: String): OnlineSearchResult =
             queries[query] ?: OnlineSearchResult()
+        override suspend fun querySongs(query: String): List<OnlineTrack> =
+            songs[query] ?: queries[query]?.tracks ?: emptyList()
         override suspend fun recordRecentArtist(artist: RecentArtist) {}
         override suspend fun browseArtist(browseId: String): OnlineArtistDetail =
             artists[browseId] ?: error("Unknown artist $browseId")
@@ -156,5 +159,90 @@ class OnlineAlbumResolverTest {
         )
 
         assertEquals("MPREb_master", detail?.id)
+    }
+
+    @Test
+    fun resolveOnlineAlbumDetail_withFallbackTrackTitle_resolvesCanonicalAlbumOverHomonymousRemixSingle() = runTest {
+        val repo = StubOnlineMusicRepository(
+            queries = mapOf(
+                "Rammstein" to OnlineSearchResult(
+                    artists = listOf(OnlineArtistSummary("UC_rammstein", "Rammstein", null))
+                )
+            ),
+            songs = mapOf(
+                "Keine Lust Rammstein" to listOf(
+                    OnlineTrack(
+                        id = "atv_keine_live",
+                        title = "Keine Lust (Live)",
+                        artist = "Rammstein",
+                        album = "Völkerball",
+                        albumId = "MPREb_live",
+                        durationMs = 240_000L,
+                        artworkUrl = null,
+                    ),
+                    OnlineTrack(
+                        id = "atv_keine_single",
+                        title = "Keine Lust",
+                        artist = "Rammstein",
+                        album = "Keine Lust",
+                        albumId = "MPREb_keine_lust_single",
+                        durationMs = 223_000L,
+                        artworkUrl = null,
+                    ),
+                    OnlineTrack(
+                        id = "atv_keine_studio",
+                        title = "Keine Lust",
+                        artist = "Rammstein",
+                        album = "Reise, Reise",
+                        albumId = "MPREb_reise_reise",
+                        durationMs = 223_000L,
+                        artworkUrl = null,
+                    ),
+                ),
+                "Reise, Reise Rammstein" to listOf(
+                    OnlineTrack(
+                        id = "atv_reise_studio",
+                        title = "Reise, Reise",
+                        artist = "Rammstein",
+                        album = "Reise, Reise",
+                        albumId = "MPREb_reise_reise",
+                        durationMs = 251_000L,
+                        artworkUrl = null,
+                    )
+                ),
+            ),
+            artists = mapOf(
+                "UC_rammstein" to OnlineArtistDetail(
+                    id = "UC_rammstein",
+                    name = "Rammstein",
+                    avatarUrl = null,
+                    description = null,
+                    albums = listOf(OnlineAlbumSummary("MPREb_reise_reise", "Reise, Reise", "2004", null)),
+                    singles = listOf(OnlineAlbumSummary("MPREb_keine_lust_single", "Keine Lust", "2005", null)),
+                )
+            ),
+            albums = mapOf(
+                "MPREb_reise_reise" to OnlineAlbumDetail("MPREb_reise_reise", "Reise, Reise", "Rammstein", "2004", null),
+                "MPREb_keine_lust_single" to OnlineAlbumDetail("MPREb_keine_lust_single", "Keine Lust", "Rammstein", "2005", null),
+            ),
+        )
+
+        val detail = resolveOnlineAlbumDetail(
+            repository = repo,
+            browseId = "",
+            albumTitle = "Keine Lust",
+            artistName = "Rammstein",
+            fallbackTrackTitle = "Keine Lust",
+        )
+        assertEquals("MPREb_reise_reise", detail?.id)
+
+        val titleTrackDetail = resolveOnlineAlbumDetail(
+            repository = repo,
+            browseId = "",
+            albumTitle = "Reise, Reise",
+            artistName = "Rammstein",
+            fallbackTrackTitle = "Reise, Reise",
+        )
+        assertEquals("MPREb_reise_reise", titleTrackDetail?.id)
     }
 }

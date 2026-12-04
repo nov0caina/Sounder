@@ -353,11 +353,23 @@ class OnlineAlbumFragment :
         OfflineStateHelper.setup(
             binding = binding.albumOfflineLayout,
             onRetry = {
-                albumModel.loadAlbum(args.albumId, args.albumTitle, args.artistName, args.artistId)
+                albumModel.loadAlbum(
+                    args.albumId,
+                    args.albumTitle,
+                    args.artistName,
+                    args.artistId,
+                    args.fallbackTrackTitle,
+                )
             }
         )
 
-        albumModel.loadAlbum(args.albumId, args.albumTitle, args.artistName, args.artistId)
+        albumModel.loadAlbum(
+            args.albumId,
+            args.albumTitle,
+            args.artistName,
+            args.artistId,
+            args.fallbackTrackTitle,
+        )
         albumModel.albumDetail.value?.let { cachedDetail ->
             renderAlbumDetail(binding, cachedDetail, restoreScrollAndBanner = true)
         }
