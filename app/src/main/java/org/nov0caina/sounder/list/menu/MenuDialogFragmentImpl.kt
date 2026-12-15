@@ -27,6 +27,7 @@ import androidx.core.os.bundleOf
 import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.findNavController
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
@@ -44,21 +45,31 @@ import org.nov0caina.sounder.databinding.DialogMenuBinding
 import org.nov0caina.sounder.detail.DetailViewModel
 import org.nov0caina.sounder.image.ArtistCoverManager
 import org.nov0caina.sounder.list.ListViewModel
+import org.nov0caina.sounder.music.MusicRepository
 import org.nov0caina.sounder.music.MusicViewModel
 import org.nov0caina.sounder.music.resolve
 import org.nov0caina.sounder.music.resolveName
 import org.nov0caina.sounder.music.resolveNames
+import org.nov0caina.sounder.online.download.BatchDownloadActionHelper
 import org.nov0caina.sounder.online.download.DownloadManager
+import org.nov0caina.sounder.online.download.PlaylistDownloadResolver
 import org.nov0caina.sounder.online.exclusion.RecommendationExclusionManager
 import org.nov0caina.sounder.online.innertube.InnerTubeParser
+import org.nov0caina.sounder.online.model.OnlineAlbumDetail
 import org.nov0caina.sounder.online.model.OnlineSong
+import org.nov0caina.sounder.online.model.isSavedFavorite
+import org.nov0caina.sounder.online.model.onlineAlbumId
+import org.nov0caina.sounder.online.model.onlineArtistId
 import org.nov0caina.sounder.online.repository.OnlineMusicRepository
+import org.nov0caina.sounder.online.repository.SavedAlbumRepository
 import org.nov0caina.sounder.online.ui.UndoSnackbarHelper
 import org.nov0caina.sounder.playback.PlaybackViewModel
 import org.nov0caina.sounder.playback.formatDurationMs
 import org.nov0caina.sounder.ui.BottomNavTabPolicy
+import org.nov0caina.sounder.ui.ExploreNavHostOwner
 import org.nov0caina.sounder.util.MediaDeletionUtil
 import org.nov0caina.sounder.util.NetworkUtil
+import org.nov0caina.sounder.util.SongMatcher
 import org.nov0caina.sounder.util.StoragePermissionHelper
 import org.nov0caina.sounder.util.getPlural
 import org.nov0caina.sounder.util.navigateSafe
@@ -346,8 +357,8 @@ class SongMenuDialogFragment : MenuDialogFragment<Menu.ForSong>() {
                     val artistName = menu.song.artists.firstOrNull()?.name?.resolve(context)?.ifBlank { null } ?: onlineTrack.artist
                     val artistId = onlineTrack.artistId ?: ""
                     if (artistName.isNotBlank()) {
-                        val navController = requireActivity().findNavController(R.id.explore_nav_host)
-                        BottomNavTabPolicy.ensureOnlineTabForCrossTabNav(navController)
+                        val navController =
+                            ExploreNavHostOwner.ensureOnlineNavController(this) ?: return
                         val args = bundleOf("artistId" to artistId, "artistName" to artistName)
                         navController.navigate(R.id.action_global_online_artist, args)
                     } else {
@@ -386,8 +397,8 @@ class SongMenuDialogFragment : MenuDialogFragment<Menu.ForSong>() {
                     val albumId = onlineTrack.albumId ?: ""
                     val artistId = onlineTrack.artistId ?: ""
                     if (albumTitle.isNotBlank()) {
-                        val navController = requireActivity().findNavController(R.id.explore_nav_host)
-                        BottomNavTabPolicy.ensureOnlineTabForCrossTabNav(navController)
+                        val navController =
+                            ExploreNavHostOwner.ensureOnlineNavController(this) ?: return
                         val args = bundleOf(
                             "albumId" to albumId,
                             "albumTitle" to albumTitle,
@@ -439,6 +450,8 @@ class AlbumMenuDialogFragment : MenuDialogFragment<Menu.ForAlbum>() {
     private val args: AlbumMenuDialogFragmentArgs by navArgs()
 
     @Inject lateinit var downloadManager: DownloadManager
+    @Inject lateinit var savedAlbumRepository: SavedAlbumRepository
+    @Inject lateinit var musicRepository: MusicRepository
 
     override val parcel
         get() = args.parcel
@@ -448,11 +461,11 @@ class AlbumMenuDialogFragment : MenuDialogFragment<Menu.ForAlbum>() {
 
     @SuppressLint("RestrictedApi")
     override fun customizeMenu(builder: MenuBuilder, menu: Menu.ForAlbum) {
-        val deleteDownloadAlbumItem = builder.findItem(R.id.action_delete_download_album)
-        val hasLocalSongs = menu.album.songs.any { it !is OnlineSong }
-        deleteDownloadAlbumItem?.isVisible = hasLocalSongs
-        builder.findItem(R.id.action_online_album)?.isVisible =
-            hasLocalSongs && menu.album.name is Name.Known
+        val state = AlbumMenuVisibility.resolve(menu.album, downloadManager::isDownloaded)
+        builder.findItem(R.id.action_download_album)?.isVisible = state.showDownloadAlbum
+        builder.findItem(R.id.action_toggle_save_album)?.isVisible = state.showRemoveFromLibrary
+        builder.findItem(R.id.action_delete_download_album)?.isVisible = state.showDeleteDownloadAlbum
+        builder.findItem(R.id.action_online_album)?.isVisible = state.showOnlineAlbum
     }
 
     override fun updateMenu(binding: DialogMenuBinding, menu: Menu.ForAlbum) {
@@ -479,16 +492,65 @@ class AlbumMenuDialogFragment : MenuDialogFragment<Menu.ForAlbum>() {
             R.id.action_artist_details -> {
                 playbackModel.openMain()
                 val context = requireContext()
-                val artistName = menu.album.artists.firstOrNull()?.name?.resolve(context) ?: ""
-                val isOnline = NetworkUtil.isConnected(context)
-                val isOnlineAlbum = menu.album.songs.isNotEmpty() && menu.album.songs.all { it is OnlineSong }
-                if (isOnlineAlbum && isOnline && artistName.isNotBlank()) {
-                    val navController = requireActivity().findNavController(R.id.explore_nav_host)
-                    BottomNavTabPolicy.ensureOnlineTabForCrossTabNav(navController)
-                    val args = bundleOf("artistId" to "", "artistName" to artistName)
+                val localArtists = musicRepository.library?.artists.orEmpty()
+                val albumArtistNames = menu.album.artists.mapNotNull { (it.name as? Name.Known)?.raw }
+                val hasLocalArtist = menu.album.artists.any { a -> localArtists.any { it.uid == a.uid } } ||
+                    albumArtistNames.any { targetName ->
+                        val normTarget = SongMatcher.normalizeArtist(targetName)
+                        localArtists.any { local ->
+                            val raw = (local.name as? Name.Known)?.raw ?: return@any false
+                            SongMatcher.normalizeArtist(raw) == normTarget
+                        }
+                    }
+                val artistName = albumArtistNames.firstOrNull()
+                    ?: menu.album.artists.firstOrNull()?.name?.resolve(context)
+                    ?: ""
+                val artistId = menu.album.onlineArtistId.orEmpty()
+                if (!hasLocalArtist && NetworkUtil.isConnected(context) &&
+                    (artistName.isNotBlank() || artistId.isNotBlank())
+                ) {
+                    val navController =
+                        ExploreNavHostOwner.ensureOnlineNavController(this) ?: return
+                    val args = bundleOf("artistId" to artistId, "artistName" to artistName)
                     navController.navigate(R.id.action_global_online_artist, args)
                 } else {
                     detailModel.showArtist(menu.album)
+                }
+            }
+            R.id.action_download_album -> {
+                val ctx = requireContext()
+                if (!StoragePermissionHelper.hasPermission(ctx)) {
+                    ctx.showToast(R.string.msg_storage_permission_required)
+                    return
+                }
+                val undownloaded = menu.album.songs
+                    .filterIsInstance<OnlineSong>()
+                    .map { it.onlineTrack }
+                    .filterNot { downloadManager.isDownloaded(it) }
+                if (undownloaded.isEmpty()) {
+                    ctx.showToast(R.string.album_already_downloaded)
+                    return
+                }
+                val detail = OnlineAlbumDetail(
+                    id = menu.album.onlineAlbumId.orEmpty(),
+                    title = menu.album.name.resolve(ctx),
+                    artist = menu.album.artists.resolveNames(ctx),
+                    year = menu.album.dates?.min?.year?.toString(),
+                    coverUrl = undownloaded.firstOrNull()?.artworkUrl,
+                    tracks = undownloaded,
+                    artistId = menu.album.onlineArtistId,
+                )
+                downloadManager.enqueueAlbum(detail, allowMeteredNetwork = false)
+                ctx.showToast(ctx.getString(R.string.album_enqueued_for_download, undownloaded.size))
+            }
+            R.id.action_toggle_save_album -> {
+                val appContext = requireContext().applicationContext
+                val onlineAlbumId = menu.album.onlineAlbumId ?: return
+                CoroutineScope(Dispatchers.IO).launch {
+                    savedAlbumRepository.removeSavedAlbum(onlineAlbumId)
+                    withContext(Dispatchers.Main) {
+                        appContext.showToast(R.string.msg_album_removed_from_library)
+                    }
                 }
             }
             R.id.action_online_album -> {
@@ -504,13 +566,16 @@ class AlbumMenuDialogFragment : MenuDialogFragment<Menu.ForAlbum>() {
                     ?.name
                     ?.resolve(context)
                     ?: ""
-                if (albumTitle.isNotBlank()) {
-                    val navController = requireActivity().findNavController(R.id.explore_nav_host)
-                    BottomNavTabPolicy.ensureOnlineTabForCrossTabNav(navController)
+                val onlineId = menu.album.onlineAlbumId.orEmpty()
+                val artistId = menu.album.onlineArtistId.orEmpty()
+                if (onlineId.isNotBlank() || albumTitle.isNotBlank()) {
+                    val navController =
+                        ExploreNavHostOwner.ensureOnlineNavController(this) ?: return
                     val args = bundleOf(
-                        "albumId" to "",
+                        "albumId" to onlineId,
                         "albumTitle" to albumTitle,
                         "artistName" to artistName,
+                        "artistId" to artistId,
                     )
                     navController.navigate(R.id.action_global_online_album, args)
                 }
@@ -538,7 +603,9 @@ class AlbumMenuDialogFragment : MenuDialogFragment<Menu.ForAlbum>() {
                                 }
                                 withContext(Dispatchers.Main) {
                                     if (count > 0) {
-                                        detail.onAlbumDeleted(menu.album.uid)
+                                        if (!menu.album.isSavedFavorite) {
+                                            detail.onAlbumDeleted(menu.album.uid)
+                                        }
                                         music.pruneDeletedSongs(deletedUids)
                                         music.refreshDebounced()
                                         appContext.showToast(R.string.lbl_delete_download_album)
@@ -576,7 +643,9 @@ class AlbumMenuDialogFragment : MenuDialogFragment<Menu.ForAlbum>() {
                                 mainAct.requestMediaDeletion(intentSender) { granted ->
                                     if (granted) {
                                         playback.removeSongsFromQueue(deletedUids)
-                                        detail.onAlbumDeleted(menu.album.uid)
+                                        if (!menu.album.isSavedFavorite) {
+                                            detail.onAlbumDeleted(menu.album.uid)
+                                        }
                                         music.pruneDeletedSongs(deletedUids)
                                         CoroutineScope(Dispatchers.IO).launch {
                                             if (preResolvedItems.isNotEmpty()) {
@@ -704,8 +773,8 @@ class ArtistMenuDialogFragment : MenuDialogFragment<Menu.ForArtist>() {
                 }
                 val artistName = menu.artist.name.resolve(context)
                 if (artistName.isNotBlank()) {
-                    val navController = requireActivity().findNavController(R.id.explore_nav_host)
-                    BottomNavTabPolicy.ensureOnlineTabForCrossTabNav(navController)
+                    val navController =
+                        ExploreNavHostOwner.ensureOnlineNavController(this) ?: return
                     val args = bundleOf("artistId" to "", "artistName" to artistName)
                     navController.navigate(R.id.action_global_online_artist, args)
                 }
@@ -792,25 +861,40 @@ class PlaylistMenuDialogFragment : MenuDialogFragment<Menu.ForPlaylist>() {
     private val playbackModel: PlaybackViewModel by activityViewModels()
     private val args: PlaylistMenuDialogFragmentArgs by navArgs()
 
+    @Inject lateinit var downloadManager: DownloadManager
+    @Inject lateinit var musicRepository: MusicRepository
+
     override val parcel
         get() = args.parcel
 
-    override fun getDisabledItemIds(menu: Menu.ForPlaylist) =
-        if (menu.playlist.songs.isEmpty()) {
-            // Disable any operations that require some kind of songs to work with, as there won't
-            // be any in an empty playlist.
-            setOf(
-                R.id.action_play,
-                R.id.action_shuffle,
-                R.id.action_play_next,
-                R.id.action_queue_add,
-                R.id.action_playlist_add,
-                R.id.action_export,
-                R.id.action_share,
+    private fun resolveEffectiveSongs(playlist: Playlist): List<Song> {
+        val context = requireContext()
+        val playlistName = playlist.name.resolve(context)
+        val onlineTracks = musicRepository.getOnlineTracksForPlaylist(playlistName)
+        return SongMatcher.deduplicateSongs(playlist.songs + onlineTracks, context)
+    }
+
+    override fun getDisabledItemIds(menu: Menu.ForPlaylist): Set<Int> {
+        val effectiveSongs = resolveEffectiveSongs(menu.playlist)
+        val disabled = mutableSetOf<Int>()
+        if (effectiveSongs.isEmpty()) {
+            disabled.addAll(
+                listOf(
+                    R.id.action_play,
+                    R.id.action_shuffle,
+                    R.id.action_play_next,
+                    R.id.action_queue_add,
+                    R.id.action_playlist_add,
+                    R.id.action_export,
+                    R.id.action_share,
+                )
             )
-        } else {
-            setOf()
+        } else if (menu.playlist.songs.isEmpty()) {
+            // M3U export writes local file paths, so keep export disabled for online-only playlists.
+            disabled.add(R.id.action_export)
         }
+        return disabled
+    }
 
     @SuppressLint("RestrictedApi")
     override fun customizeMenu(builder: MenuBuilder, menu: Menu.ForPlaylist) {
@@ -820,16 +904,42 @@ class PlaylistMenuDialogFragment : MenuDialogFragment<Menu.ForPlaylist>() {
             builder.findItem(R.id.action_rename)?.isVisible = false
             builder.findItem(R.id.action_delete)?.isVisible = false
         }
+
+        val downloadItem = builder.findItem(R.id.action_download_playlist) ?: return
+        val effectiveSongs = resolveEffectiveSongs(menu.playlist)
+        val summary = PlaylistDownloadResolver.resolve(context, menu.playlist, musicRepository, downloadManager)
+        val state = PlaylistMenuPolicy.resolve(effectiveSongs.size, summary)
+        downloadItem.isVisible = state.showDownloadAction
+        when (state.downloadAction) {
+            PlaylistMenuDownloadAction.NONE -> {}
+            PlaylistMenuDownloadAction.DOWNLOAD_ALL -> {
+                downloadItem.setIcon(R.drawable.ic_download_24)
+                downloadItem.setTitle(R.string.lbl_download_playlist)
+            }
+            PlaylistMenuDownloadAction.DOWNLOAD_REMAINING -> {
+                downloadItem.setIcon(R.drawable.ic_download_24)
+                downloadItem.title = getString(R.string.lbl_download_playlist_remaining, state.remainingCount)
+            }
+            PlaylistMenuDownloadAction.CANCEL_DOWNLOADS -> {
+                downloadItem.setIcon(R.drawable.ic_close_24)
+                downloadItem.setTitle(R.string.lbl_cancel_playlist_downloads)
+            }
+            PlaylistMenuDownloadAction.DELETE_DOWNLOADS -> {
+                downloadItem.setIcon(R.drawable.ic_delete_24)
+                downloadItem.setTitle(R.string.lbl_delete_playlist_downloads)
+            }
+        }
     }
 
     override fun updateMenu(binding: DialogMenuBinding, menu: Menu.ForPlaylist) {
         val context = requireContext()
-        binding.menuCover.bind(menu.playlist)
+        val effectiveSongs = resolveEffectiveSongs(menu.playlist)
+        binding.menuCover.bind(menu.playlist, effectiveSongs)
         binding.menuType.text = getString(R.string.lbl_playlist)
         binding.menuName.text = menu.playlist.resolveName(context)
         binding.menuInfo.text =
-            if (menu.playlist.songs.isNotEmpty()) {
-                context.getPlural(R.plurals.fmt_song_count, menu.playlist.songs.size)
+            if (effectiveSongs.isNotEmpty()) {
+                context.getPlural(R.plurals.fmt_song_count, effectiveSongs.size)
             } else {
                 getString(R.string.def_song_count)
             }
@@ -847,6 +957,22 @@ class PlaylistMenuDialogFragment : MenuDialogFragment<Menu.ForPlaylist>() {
             R.id.action_queue_add -> {
                 playbackModel.addToQueue(menu.playlist)
                 requireContext().showToast(R.string.lng_queue_added)
+            }
+            R.id.action_download_playlist -> {
+                val act = activity ?: return
+                val music = ViewModelProvider(act)[MusicViewModel::class.java]
+                val playback = ViewModelProvider(act)[PlaybackViewModel::class.java]
+                val summary = PlaylistDownloadResolver.resolve(act, menu.playlist, musicRepository, downloadManager)
+                BatchDownloadActionHelper.handlePlaylistAction(
+                    activity = act,
+                    scope = act.lifecycleScope,
+                    downloadManager = downloadManager,
+                    musicRepository = musicRepository,
+                    musicModel = music,
+                    playbackModel = playback,
+                    playlist = menu.playlist,
+                    summary = summary,
+                )
             }
             R.id.action_rename -> {
                 val context = requireContext()
@@ -879,11 +1005,25 @@ class SelectionMenuDialogFragment : MenuDialogFragment<Menu.ForSelection>() {
     private val playbackModel: PlaybackViewModel by activityViewModels()
     private val args: SelectionMenuDialogFragmentArgs by navArgs()
 
+    @Inject lateinit var downloadManager: DownloadManager
+
     override val parcel
         get() = args.parcel
 
     // Nothing to disable in song menus.
     override fun getDisabledItemIds(menu: Menu.ForSelection) = setOf<Int>()
+
+    @SuppressLint("RestrictedApi")
+    override fun customizeMenu(builder: MenuBuilder, menu: Menu.ForSelection) {
+        val downloadItem = builder.findItem(R.id.action_download) ?: return
+        val downloadableTracks = SelectionDownloadPolicy.extractDownloadableTracks(menu.songs) { track ->
+            downloadManager.isDownloaded(track)
+        }
+        downloadItem.isVisible = downloadableTracks.isNotEmpty()
+        if (downloadableTracks.isNotEmpty()) {
+            downloadItem.title = getString(R.string.lbl_download_selected_count, downloadableTracks.size)
+        }
+    }
 
     override fun updateMenu(binding: DialogMenuBinding, menu: Menu.ForSelection) {
         binding.menuCover.bind(
@@ -911,6 +1051,19 @@ class SelectionMenuDialogFragment : MenuDialogFragment<Menu.ForSelection>() {
                 requireContext().showToast(R.string.lng_queue_added)
             }
             R.id.action_playlist_add -> musicModel.addToPlaylist(menu.songs)
+            R.id.action_download -> {
+                val act = activity ?: return
+                val downloadableTracks = SelectionDownloadPolicy.extractDownloadableTracks(menu.songs) { track ->
+                    downloadManager.isDownloaded(track)
+                }
+                if (downloadableTracks.isEmpty()) return
+                BatchDownloadActionHelper.handleBatchDownload(
+                    context = act,
+                    downloadManager = downloadManager,
+                    tracks = downloadableTracks,
+                    labelForWaitingToast = act.getString(R.string.lbl_selection),
+                )
+            }
             R.id.action_share -> requireContext().share(menu.songs)
             else -> error("Unexpected menu item selected $item")
         }

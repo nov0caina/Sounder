@@ -18,10 +18,7 @@
  
 package org.nov0caina.sounder.detail
 
-import android.content.Context
 import android.graphics.Color
-import android.net.ConnectivityManager
-import android.net.Network
 import android.net.Uri
 import android.os.Bundle
 import android.view.MenuItem
@@ -35,6 +32,7 @@ import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.FragmentDetailBinding
@@ -46,12 +44,17 @@ import org.nov0caina.sounder.image.coil.extractOrderedDistinctCovers
 import org.nov0caina.sounder.list.Item
 import org.nov0caina.sounder.list.ListFragment
 import org.nov0caina.sounder.list.menu.Menu
+import org.nov0caina.sounder.music.IndexingState
 import org.nov0caina.sounder.music.MusicRepository
 import org.nov0caina.sounder.music.PlaylistDecision
 import org.nov0caina.sounder.music.PlaylistMessage
 import org.nov0caina.sounder.music.resolve
 import org.nov0caina.sounder.music.resolveName
+import org.nov0caina.sounder.online.download.BatchDownloadActionHelper
 import org.nov0caina.sounder.online.download.DownloadManager
+import org.nov0caina.sounder.online.download.DownloadStatus
+import org.nov0caina.sounder.online.download.PlaylistDownloadResolver
+import org.nov0caina.sounder.online.download.PlaylistDownloadSummary
 import org.nov0caina.sounder.online.model.OnlineCover
 import org.nov0caina.sounder.util.SongMatcher
 import org.nov0caina.sounder.online.model.OnlineSong
@@ -59,7 +62,7 @@ import org.nov0caina.sounder.online.repository.OnlineMusicRepository
 import org.nov0caina.sounder.playback.PlaybackDecision
 import org.nov0caina.sounder.playback.formatDurationMs
 import org.nov0caina.sounder.ui.DialogAwareNavigationListener
-import org.nov0caina.sounder.util.NetworkUtil
+import org.nov0caina.sounder.util.ConnectivityObserver
 import org.nov0caina.sounder.util.collect
 import org.nov0caina.sounder.util.collectImmediately
 import org.nov0caina.sounder.util.context
@@ -88,11 +91,15 @@ class PlaylistDetailFragment :
     private var editNavigationListener: DialogAwareNavigationListener? = null
     private var getContentLauncher: ActivityResultLauncher<String>? = null
     private var pendingImportTarget: Playlist? = null
-    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var currentDownloadSummary: PlaylistDownloadSummary = PlaylistDownloadSummary.HIDDEN
+    private var lastSongDownloadStatuses: Map<String, DownloadStatus> = emptyMap()
+    private var lastObservedConnected: Boolean? = null
+    private var downloadSummaryJob: Job? = null
 
     @Inject lateinit var downloadManager: DownloadManager
     @Inject lateinit var onlineMusicRepository: OnlineMusicRepository
     @Inject lateinit var musicRepository: MusicRepository
+    @Inject lateinit var connectivityObserver: ConnectivityObserver
 
     override fun getDetailListAdapter() = playlistListAdapter
 
@@ -156,8 +163,25 @@ class PlaylistDetailFragment :
             ::updatePlayback,
         )
         collect(playbackModel.playbackDecision.flow, ::handlePlaybackDecision)
-        collect(downloadManager.downloads) {
-            view?.post { playlistListAdapter.notifyItemRangeChanged(0, playlistListAdapter.itemCount) }
+        lastObservedConnected = connectivityObserver.currentConnection
+        lastSongDownloadStatuses = downloadManager.downloadStatuses.value
+        collect(downloadManager.downloadStatuses) { statusMap ->
+            if (statusMap != lastSongDownloadStatuses) {
+                lastSongDownloadStatuses = statusMap
+                refreshDownloadSummary()
+                playlistListAdapter.notifyOfflineStateChanged()
+            }
+        }
+        collect(connectivityObserver.isConnected) { connected ->
+            if (connected != lastObservedConnected) {
+                lastObservedConnected = connected
+                playlistListAdapter.notifyOfflineStateChanged()
+            }
+        }
+        collect(musicModel.indexingState) { state ->
+            if (state is IndexingState.Completed || state == null) {
+                refreshDownloadSummary()
+            }
         }
         collect(org.nov0caina.sounder.image.PlaylistCoverManager.coverChanges) {
             updatePlaylist(detailModel.currentPlaylist.value, detailModel.editedPlaylist.value)
@@ -183,48 +207,17 @@ class PlaylistDetailFragment :
         // so handle that by resetting the flag.
         requireNotNull(editNavigationListener) { "NavigationListener was not available" }
             .attach(findNavController())
-
-        val cm = context?.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-        if (cm != null) {
-            val callback = object : ConnectivityManager.NetworkCallback() {
-                override fun onAvailable(network: Network) {
-                    view?.post { playlistListAdapter.notifyItemRangeChanged(0, playlistListAdapter.itemCount) }
-                }
-                override fun onLost(network: Network) {
-                    view?.post { playlistListAdapter.notifyItemRangeChanged(0, playlistListAdapter.itemCount) }
-                }
-            }
-            networkCallback = callback
-            try {
-                cm.registerDefaultNetworkCallback(callback)
-            } catch (e: Exception) {
-                L.w(e, "Failed to register network callback")
-            }
-        }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        playlistListAdapter.notifyItemRangeChanged(0, playlistListAdapter.itemCount)
     }
 
     override fun onStop() {
         super.onStop()
         requireNotNull(editNavigationListener) { "NavigationListener was not available" }
             .release(findNavController())
-
-        networkCallback?.let {
-            val cm = context?.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            try {
-                cm?.unregisterNetworkCallback(it)
-            } catch (e: Exception) {
-                L.w(e, "Failed to unregister network callback")
-            }
-            networkCallback = null
-        }
     }
 
     override fun onDestroyBinding(binding: FragmentDetailBinding) {
+        downloadSummaryJob?.cancel()
+        downloadSummaryJob = null
         super.onDestroyBinding(binding)
         binding.detailNormalToolbar.setOnMenuItemClickListener(null)
         touchHelper = null
@@ -237,7 +230,7 @@ class PlaylistDetailFragment :
 
     override fun isSongDisabledOffline(song: Song): Boolean {
         if (song is OnlineSong) {
-            return !NetworkUtil.isConnected(requireContext()) && !downloadManager.isDownloaded(song.onlineTrack.id)
+            return !connectivityObserver.currentConnection && !downloadManager.isDownloaded(song.onlineTrack.id)
         }
         return false
     }
@@ -259,7 +252,7 @@ class PlaylistDetailFragment :
             playlist.songs + musicRepository.getOnlineTracksForPlaylist(playlist.name.resolve(requireContext())),
             requireContext()
         )
-        val isOnline = NetworkUtil.isConnected(requireContext())
+        val isOnline = connectivityObserver.currentConnection
         if (!isOnline) {
             val offlineSongs = allSongs.filter { song ->
                 if (song is OnlineSong) downloadManager.isDownloaded(song.onlineTrack.id) else true
@@ -287,7 +280,7 @@ class PlaylistDetailFragment :
         if (item is OnlineSong) {
             val isDownloaded = downloadManager.isDownloaded(item.onlineTrack.id)
             if (!isDownloaded) {
-                if (!NetworkUtil.isConnected(requireContext())) {
+                if (!connectivityObserver.currentConnection) {
                     requireContext().showToast(R.string.error_offline_track_requires_connection)
                     return
                 }
@@ -320,6 +313,26 @@ class PlaylistDetailFragment :
 
     override fun onStartEdit() {
         detailModel.startPlaylistEdit()
+    }
+
+    override fun onPlaylistDownloadClick() {
+        val playlist = detailModel.currentPlaylist.value ?: return
+        val act = activity ?: return
+        refreshDownloadSummary()
+        BatchDownloadActionHelper.handlePlaylistAction(
+            activity = act,
+            scope = act.lifecycleScope,
+            downloadManager = downloadManager,
+            musicRepository = musicRepository,
+            musicModel = musicModel,
+            playbackModel = playbackModel,
+            playlist = playlist,
+            summary = currentDownloadSummary,
+            onStateChanged = {
+                refreshDownloadSummary()
+                playlistListAdapter.notifyOfflineStateChanged()
+            },
+        )
     }
 
     override fun onPickUp(viewHolder: RecyclerView.ViewHolder) {
@@ -370,20 +383,8 @@ class PlaylistDetailFragment :
 
         val songs = editedPlaylist ?: allSongs
         val customCoverFile = PlaylistCoverManager.getCoverFile(requireContext(), resolvedName)
-        if (customCoverFile != null) {
-            val cacheKey = "${customCoverFile.absolutePath}_${customCoverFile.lastModified()}"
-            bindHeaderGlow(customCoverFile, cacheKey)
-        } else {
-            val distinctCovers = extractOrderedDistinctCovers(songs)
-            if (distinctCovers.isNotEmpty()) {
-                val composition = GridCoverComposition(distinctCovers, 0f, Color.TRANSPARENT)
-                val key = distinctCovers.joinToString("|") {
-                    (it as? OnlineCover)?.artworkUrl?.takeIf { u -> u.isNotBlank() } ?: it.id
-                }
-                bindHeaderGlow(composition, key)
-            } else {
-                clearHeaderGlow()
-            }
+        if (customCoverFile == null && extractOrderedDistinctCovers(songs).isEmpty()) {
+            clearHeaderGlow()
         }
 
         val durationMs = songs.sumOf { it.durationMs }
@@ -413,6 +414,7 @@ class PlaylistDetailFragment :
             setOnClickListener { playPlaylist(playlist, shuffle = true) }
         }
         setToolbarPlaybackButtonsEnabled(playable)
+        refreshDownloadSummary()
         updatePlayback(
             playbackModel.song.value,
             playbackModel.parent.value,
@@ -422,6 +424,30 @@ class PlaylistDetailFragment :
 
     private fun updateList(list: List<Item>) {
         playlistListAdapter.update(list, detailModel.playlistSongInstructions.consume())
+        refreshDownloadSummary()
+    }
+
+    private fun refreshDownloadSummary() {
+        val playlist = detailModel.currentPlaylist.value
+        if (playlist == null || detailModel.editedPlaylist.value != null) {
+            downloadSummaryJob?.cancel()
+            currentDownloadSummary = PlaylistDownloadSummary.HIDDEN
+            playlistListAdapter.setDownloadSummary(PlaylistDownloadSummary.HIDDEN)
+            return
+        }
+        val appContext = context?.applicationContext ?: return
+        downloadSummaryJob?.cancel()
+        downloadSummaryJob = viewLifecycleOwner.lifecycleScope.launch {
+            val summary = PlaylistDownloadResolver.resolveAsync(
+                appContext,
+                playlist,
+                musicRepository,
+                downloadManager,
+            )
+            if (view == null) return@launch
+            currentDownloadSummary = summary
+            playlistListAdapter.setDownloadSummary(summary)
+        }
     }
 
     private fun updateEditedList(editedPlaylist: List<Song>?) {

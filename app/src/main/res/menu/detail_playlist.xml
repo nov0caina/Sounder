@@ -17,6 +17,10 @@
         android:icon="@drawable/ic_queue_add_24"
         android:title="@string/lbl_queue_add" />
     <item
+        android:id="@+id/action_download_playlist"
+        android:icon="@drawable/ic_download_24"
+        android:title="@string/lbl_download_playlist" />
+    <item
         android:id="@+id/action_rename"
         android:icon="@drawable/ic_edit_24"
         android:title="@string/lbl_edit_playlist" />

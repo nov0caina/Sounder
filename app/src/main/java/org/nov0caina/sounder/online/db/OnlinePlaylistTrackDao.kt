@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface OnlinePlaylistTrackDao {
@@ -15,6 +16,9 @@ interface OnlinePlaylistTrackDao {
 
     @Query("SELECT * FROM online_playlist_tracks")
     suspend fun getAll(): List<OnlinePlaylistTrackEntity>
+
+    @Query("SELECT * FROM online_playlist_tracks")
+    fun observeAll(): Flow<List<OnlinePlaylistTrackEntity>>
 
     @Query("DELETE FROM online_playlist_tracks WHERE playlistName = :playlistName AND songUid = :songUid")
     suspend fun delete(playlistName: String, songUid: String)

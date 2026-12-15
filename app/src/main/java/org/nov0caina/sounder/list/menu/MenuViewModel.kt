@@ -24,7 +24,10 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.nov0caina.sounder.music.MusicRepository
+import org.nov0caina.sounder.online.repository.SavedAlbumRepository
 import org.nov0caina.sounder.playback.PlaySong
+import org.oxycblt.musikr.Library
+import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.MusicParent
 import org.oxycblt.musikr.Song
 import timber.log.Timber as L
@@ -35,8 +38,13 @@ import timber.log.Timber as L
  * @author Alexander Capehart (OxygenCobalt)
  */
 @HiltViewModel
-class MenuViewModel @Inject constructor(private val musicRepository: MusicRepository) :
-    ViewModel(), MusicRepository.UpdateListener {
+class MenuViewModel
+@Inject
+constructor(
+    private val musicRepository: MusicRepository,
+    private val savedAlbumRepository: SavedAlbumRepository,
+) :
+    ViewModel(), MusicRepository.UpdateListener, SavedAlbumRepository.Listener {
     private val _currentMenu = MutableStateFlow<Menu?>(null)
     /** The current [Menu] information being shown in a dialog. */
     val currentMenu: StateFlow<Menu?> = _currentMenu
@@ -44,17 +52,35 @@ class MenuViewModel @Inject constructor(private val musicRepository: MusicReposi
     companion object {
         @Volatile
         var pendingSong: Song? = null
+
+        @Volatile
+        var pendingSelectionSongs: List<Song>? = null
+
+        fun resolveSelectionSongs(
+            library: Library?,
+            pendingSongs: List<Song>?,
+            songUids: List<Music.UID>,
+        ): List<Song> =
+            songUids.mapNotNull { uid ->
+                library?.findSong(uid) ?: pendingSongs?.firstOrNull { it.uid == uid }
+            }
     }
 
     init {
         musicRepository.addUpdateListener(this)
+        savedAlbumRepository.addListener(this)
     }
 
     override fun onMusicChanges(changes: MusicRepository.Changes) {
         _currentMenu.value = _currentMenu.value?.let { unpackParcel(it.parcel) }
     }
 
+    override fun onSavedAlbumsChanged() {
+        _currentMenu.value = _currentMenu.value?.let { unpackParcel(it.parcel) }
+    }
+
     override fun onCleared() {
+        savedAlbumRepository.removeListener(this)
         musicRepository.removeUpdateListener(this)
     }
 
@@ -79,13 +105,18 @@ class MenuViewModel @Inject constructor(private val musicRepository: MusicReposi
         val song = musicRepository.library?.findSong(parcel.songUid)
             ?: pendingSong?.takeIf { it.uid == parcel.songUid }
             ?: return null
-        val parent = parcel.playWithUid?.let(musicRepository::find) as MusicParent?
+        val parent = parcel.playWithUid?.let { uid ->
+            savedAlbumRepository.findAlbum(uid) ?: musicRepository.find(uid)
+        } as MusicParent?
         val playWith = PlaySong.fromIntCode(parcel.playWithCode, parent) ?: PlaySong.ByItself
         return Menu.ForSong(parcel.res, song, playWith)
     }
 
     private fun unpackAlbumParcel(parcel: Menu.ForAlbum.Parcel): Menu.ForAlbum? {
-        val album = musicRepository.library?.findAlbum(parcel.albumUid) ?: return null
+        val album =
+            savedAlbumRepository.findAlbum(parcel.albumUid)
+                ?: musicRepository.library?.findAlbum(parcel.albumUid)
+                ?: return null
         return Menu.ForAlbum(parcel.res, album)
     }
 
@@ -105,8 +136,8 @@ class MenuViewModel @Inject constructor(private val musicRepository: MusicReposi
     }
 
     private fun unpackSelectionParcel(parcel: Menu.ForSelection.Parcel): Menu.ForSelection? {
-        val library = musicRepository.library ?: return null
-        val songs = parcel.songUids.mapNotNull(library::findSong)
+        val songs = resolveSelectionSongs(musicRepository.library, pendingSelectionSongs, parcel.songUids)
+        if (songs.isEmpty()) return null
         return Menu.ForSelection(parcel.res, songs)
     }
 }
