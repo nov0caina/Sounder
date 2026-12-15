@@ -17,8 +17,8 @@ android {
 
     defaultConfig {
         applicationId namespace
-        versionName "1.0.3"
-        versionCode 78
+        versionName "1.0.4"
+        versionCode 79
 
         minSdk min_sdk
         // randomly flickers between deprecated and required depending on what mood my gradle is in
@@ -87,8 +87,6 @@ kotlin {
 dependencies {
     // Kotlin
     implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version"
-    implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk8:$kotlin_version"
-    implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk7:$kotlin_version"
 
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:$kotlin_coroutines_version"
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-guava:$kotlin_coroutines_version"
@@ -147,6 +145,7 @@ dependencies {
 
     // Build
     coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:$desugaring_version"
+    implementation "androidx.profileinstaller:profileinstaller:1.4.1"
 
     // --- SECOND PARTY ---
 
@@ -158,6 +157,7 @@ dependencies {
     // Exoplayer (Vendored)
     implementation "androidx.media3:media3-exoplayer:1.11.0"
     implementation "androidx.media3:media3-decoder-ffmpeg:1.11.0"
+    implementation "androidx.media3:media3-datasource-okhttp:1.11.0"
 
     // Image loading
     implementation 'io.coil-kt.coil3:coil-core:3.6.0'
