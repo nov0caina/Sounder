@@ -21,7 +21,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -384,28 +386,46 @@ class DiscoverViewModel @Inject constructor(
         val records: List<PlaybackRecord>,
         val favArtists: List<FavoriteArtistEntity>,
         val playlistTracks: List<OnlinePlaylistTrackEntity>,
-        val downloadItems: List<DownloadItem>,
+        val dlTracks: List<OnlineTrack>,
         val exclusion: RecommendationExclusionFilter,
     )
 
     private fun observeAffinitySignals() {
         viewModelScope.launch {
+            val completedDownloadsFlow = downloadManager.downloads
+                .map { downloadItems ->
+                    downloadItems
+                        .filter { it.status == DownloadStatus.COMPLETED && it.trackId.isNotBlank() }
+                        .map { item ->
+                            OnlineTrack(
+                                id = item.trackId,
+                                title = item.title,
+                                artist = item.artist,
+                                album = item.album,
+                                durationMs = item.durationMs,
+                                artworkUrl = item.artworkUrl,
+                                isStudioTrack = OnDeviceAffinityEngine.isYoutubeVideoId(item.trackId),
+                            )
+                        }
+                }
+                .distinctUntilChanged()
+
             combine(
                 combine(
                     playbackRecordDao.observeRecentRecords(800),
                     favoriteArtistDao.observeFavoriteArtists(),
                     onlinePlaylistTrackDao.observeAll(),
-                    downloadManager.downloads,
+                    completedDownloadsFlow,
                     exclusionManager.filter,
-                ) { records, favArtists, playlistTracks, downloadItems, exclusion ->
-                    AffinityRawInputs(records, favArtists, playlistTracks, downloadItems, exclusion)
+                ) { records, favArtists, playlistTracks, dlTracks, exclusion ->
+                    AffinityRawInputs(records, favArtists, playlistTracks, dlTracks, exclusion)
                 },
                 savedAlbumDao.observeAllAlbums(),
             ) { raw, savedAlbumEntities ->
                 val records = raw.records
                 val favArtists = raw.favArtists
                 val playlistTracks = raw.playlistTracks
-                val downloadItems = raw.downloadItems
+                val dlTracks = raw.dlTracks
                 val exclusion = raw.exclusion
                 val insightsEnabled = onlineSettings.enableLocalListeningInsights
                 val nowMs = System.currentTimeMillis()
@@ -423,19 +443,6 @@ class DiscoverViewModel @Inject constructor(
                             durationMs = entity.durationMs,
                             artworkUrl = entity.artworkUrl,
                             isStudioTrack = OnDeviceAffinityEngine.isYoutubeVideoId(entity.trackId),
-                        )
-                    }
-                val dlTracks = downloadItems
-                    .filter { it.status == DownloadStatus.COMPLETED && it.trackId.isNotBlank() }
-                    .map { item ->
-                        OnlineTrack(
-                            id = item.trackId,
-                            title = item.title,
-                            artist = item.artist,
-                            album = item.album,
-                            durationMs = item.durationMs,
-                            artworkUrl = item.artworkUrl,
-                            isStudioTrack = OnDeviceAffinityEngine.isYoutubeVideoId(item.trackId),
                         )
                     }
                 val snapshot = OnDeviceAffinityEngine.buildSnapshot(

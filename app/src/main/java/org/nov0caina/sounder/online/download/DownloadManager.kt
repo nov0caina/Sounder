@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.MediaScannerConnection
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.os.Looper
 import java.io.File
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -16,6 +17,8 @@ import androidx.work.workDataOf
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
@@ -24,6 +27,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -85,6 +89,9 @@ class DownloadManager @Inject constructor(
     private val lastProgressEmitMs = ConcurrentHashMap<String, Long>()
     private val observedWorkIds = ConcurrentHashMap<String, java.util.UUID>()
     private val observedWorkJobs = ConcurrentHashMap<String, Job>()
+    private val workTokenByTrackId = ConcurrentHashMap<String, AtomicLong>()
+    private val workIoQueue = Channel<() -> Unit>(Channel.UNLIMITED)
+    private val isWarmingLibraryIndex = AtomicBoolean(false)
 
     @Volatile
     private var downloadedTrackIds: Set<String> = emptySet()
@@ -111,7 +118,7 @@ class DownloadManager @Inject constructor(
             enqueueWorkRequest(track, ExistingWorkPolicy.REPLACE, allowMeteredNetwork = allowMetered)
         },
         onCancelPreemptedWork = { trackId ->
-            workManager.cancelUniqueWork("download_$trackId")
+            cancelUniqueWorkAsync(trackId)
             observedWorkIds.remove(trackId)
             observedWorkJobs.remove(trackId)?.cancel()
         },
@@ -128,9 +135,15 @@ class DownloadManager @Inject constructor(
 
     init {
         scope.launch(Dispatchers.IO) {
+            for (op in workIoQueue) {
+                runCatching(op).onFailure { L.w(it, "Download IO queue task failed") }
+            }
+        }
+        scope.launch(Dispatchers.IO) {
             try {
                 loadPersistedDownloadsSync()
                 pruneMissingPersistedFiles()
+                warmLibraryIndexIfNeeded()
                 batchScheduler.reconcileAndDispatchIfIdle { id -> isWorkRunningOrEnqueued(id) }
             } finally {
                 hydrationComplete.complete(Unit)
@@ -350,12 +363,33 @@ class DownloadManager @Inject constructor(
         return batchScheduler.enqueueBatch(tracks, allowMeteredNetwork)
     }
 
+    private fun nextWorkToken(trackId: String): Long =
+        workTokenByTrackId.computeIfAbsent(trackId) { AtomicLong(0L) }.incrementAndGet()
+
+    private fun currentWorkToken(trackId: String): Long =
+        workTokenByTrackId[trackId]?.get() ?: 0L
+
+    private fun enqueueWorkIo(block: () -> Unit) {
+        workIoQueue.trySend(block)
+    }
+
+    private fun cancelUniqueWorkAsync(trackId: String, removePendingTrackPref: Boolean = false) {
+        val token = nextWorkToken(trackId)
+        enqueueWorkIo {
+            if (currentWorkToken(trackId) != token) return@enqueueWorkIo
+            workManager.cancelUniqueWork("download_$trackId")
+            if (removePendingTrackPref) {
+                prefs.edit().remove("$PENDING_TRACK_PREFIX$trackId").apply()
+            }
+        }
+    }
+
     private fun prepareBatchState(
         accepted: List<QueuedDownloadEntry>,
         upgradedIds: Set<String>,
     ) {
         if (accepted.isEmpty() && upgradedIds.isEmpty()) return
-        val editor = prefs.edit()
+        val serializedTracks = ArrayList<Pair<String, OnlineTrack>>(accepted.size)
         for (entry in accepted) {
             val track = entry.track
             val item = DownloadItem(
@@ -369,7 +403,7 @@ class DownloadManager @Inject constructor(
             )
             itemsMap[track.id] = item
             pendingTracks[track.id] = track
-            editor.putString("$PENDING_TRACK_PREFIX${track.id}", serializeTrackJson(track))
+            serializedTracks.add(track.id to track)
         }
         for (id in upgradedIds) {
             val existing = itemsMap[id]
@@ -377,39 +411,60 @@ class DownloadManager @Inject constructor(
                 itemsMap[id] = existing.copy(status = DownloadStatus.QUEUED, error = null)
             }
         }
-        editor.apply()
+        if (serializedTracks.isNotEmpty()) {
+            enqueueWorkIo {
+                val editor = prefs.edit()
+                for ((id, track) in serializedTracks) {
+                    editor.putString("$PENDING_TRACK_PREFIX$id", serializeTrackJson(track))
+                }
+                editor.apply()
+            }
+        }
     }
 
     private fun applyBatchCancellationState(cancelledIds: Set<String>) {
         if (cancelledIds.isEmpty()) return
-        val editor = prefs.edit()
+        val tokenSnapshot = HashMap<String, Long>(cancelledIds.size)
         for (trackId in cancelledIds) {
-            workManager.cancelUniqueWork("download_$trackId")
+            tokenSnapshot[trackId] = nextWorkToken(trackId)
             observedWorkIds.remove(trackId)
             observedWorkJobs.remove(trackId)?.cancel()
             pendingTracks.remove(trackId)
             lastProgressEmitMs.remove(trackId)
-            editor.remove("$PENDING_TRACK_PREFIX$trackId")
             itemsMap[trackId]?.let { current ->
                 if (current.status != DownloadStatus.COMPLETED) {
                     itemsMap[trackId] = current.copy(status = DownloadStatus.CANCELLED)
                 }
             }
         }
-        editor.apply()
+        enqueueWorkIo {
+            val editor = prefs.edit()
+            for ((trackId, token) in tokenSnapshot) {
+                if (currentWorkToken(trackId) == token) {
+                    workManager.cancelUniqueWork("download_$trackId")
+                }
+                if (pendingTracks[trackId] == null) {
+                    editor.remove("$PENDING_TRACK_PREFIX$trackId")
+                }
+            }
+            editor.apply()
+        }
     }
 
     private fun persistQueuedNetworkOrder(entries: List<QueuedDownloadEntry>) {
-        val arr = JSONArray()
-        for (entry in entries) {
-            arr.put(
-                JSONObject().apply {
-                    put("id", entry.track.id)
-                    put("allowMetered", entry.allowMeteredNetwork)
-                }
-            )
+        val snapshot = entries.toList()
+        enqueueWorkIo {
+            val arr = JSONArray()
+            for (entry in snapshot) {
+                arr.put(
+                    JSONObject().apply {
+                        put("id", entry.track.id)
+                        put("allowMetered", entry.allowMeteredNetwork)
+                    }
+                )
+            }
+            prefs.edit().putString(QUEUED_NETWORK_ORDER_KEY, arr.toString()).apply()
         }
-        prefs.edit().putString(QUEUED_NETWORK_ORDER_KEY, arr.toString()).apply()
     }
 
     fun onNetworkDownloadFinished(trackId: String, didUseNetwork: Boolean) {
@@ -425,33 +480,40 @@ class DownloadManager @Inject constructor(
         policy: ExistingWorkPolicy,
         allowMeteredNetwork: Boolean = false
     ) {
-        val isFullyCached = streamingCacheManager.isTrackFullyCached(track.id)
-        val constraints = Constraints.Builder().apply {
-            if (isFullyCached) {
-                setRequiredNetworkType(NetworkType.NOT_REQUIRED)
-            } else if (onlineSettings.wifiOnlyDownloads && !allowMeteredNetwork) {
-                setRequiredNetworkType(NetworkType.UNMETERED)
-            } else {
-                setRequiredNetworkType(NetworkType.CONNECTED)
-            }
-        }.build()
+        val token = nextWorkToken(track.id)
+        val allowMetered = allowMeteredNetwork
+        enqueueWorkIo {
+            if (currentWorkToken(track.id) != token) return@enqueueWorkIo
+            val isFullyCached = streamingCacheManager.isTrackFullyCached(track.id)
+            val constraints = Constraints.Builder().apply {
+                if (isFullyCached) {
+                    setRequiredNetworkType(NetworkType.NOT_REQUIRED)
+                } else if (onlineSettings.wifiOnlyDownloads && !allowMetered) {
+                    setRequiredNetworkType(NetworkType.UNMETERED)
+                } else {
+                    setRequiredNetworkType(NetworkType.CONNECTED)
+                }
+            }.build()
 
-        val inputData = buildDownloadInputData(track)
+            val inputData = buildDownloadInputData(track)
 
-        val workRequest = OneTimeWorkRequestBuilder<DownloadWorker>()
-            .setConstraints(constraints)
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.SECONDS)
-            .setInputData(inputData)
-            .addTag("download_${track.id}")
-            .build()
+            val workRequest = OneTimeWorkRequestBuilder<DownloadWorker>()
+                .setConstraints(constraints)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.SECONDS)
+                .setInputData(inputData)
+                .addTag("download_${track.id}")
+                .build()
 
-        workManager.enqueueUniqueWork(
-            "download_${track.id}",
-            policy,
-            workRequest
-        )
+            if (currentWorkToken(track.id) != token) return@enqueueWorkIo
 
-        observeWork(track.id, workRequest.id)
+            workManager.enqueueUniqueWork(
+                "download_${track.id}",
+                policy,
+                workRequest
+            )
+
+            observeWork(track.id, workRequest.id)
+        }
     }
 
     /**
@@ -595,17 +657,22 @@ class DownloadManager @Inject constructor(
     }
 
     fun removeDownload(trackId: String) {
-        workManager.cancelUniqueWork("download_$trackId")
+        val token = nextWorkToken(trackId)
         observedWorkIds.remove(trackId)
         observedWorkJobs.remove(trackId)?.cancel()
         localFileByTrackId.remove(trackId)
         val removed = itemsMap.remove(trackId)
         pendingTracks.remove(trackId)
         lastProgressEmitMs.remove(trackId)
-        prefs.edit()
-            .remove(trackId)
-            .remove("$PENDING_TRACK_PREFIX$trackId")
-            .apply()
+        enqueueWorkIo {
+            if (currentWorkToken(trackId) == token) {
+                workManager.cancelUniqueWork("download_$trackId")
+            }
+            prefs.edit()
+                .remove(trackId)
+                .remove("$PENDING_TRACK_PREFIX$trackId")
+                .apply()
+        }
         if (removed != null) {
             completedMatcherPaths.remove(matcherKey(removed.title, removed.artist))
         }
@@ -641,8 +708,27 @@ class DownloadManager @Inject constructor(
         }
     }
 
-    private fun getLibrarySongsByNormalizedTitle(): Map<String, List<Song>> {
-        val lib = musicRepositoryProvider.get().library ?: return emptyMap()
+    private fun isOnMainThread(): Boolean =
+        try {
+            Looper.getMainLooper().isCurrentThread
+        } catch (_: Throwable) {
+            false
+        }
+
+    private fun warmLibraryIndexIfNeeded() {
+        val lib = musicRepositoryProvider.get().library ?: return
+        if (cachedLibraryPair?.first === lib) return
+        if (!isWarmingLibraryIndex.compareAndSet(false, true)) return
+        scope.launch(Dispatchers.Default) {
+            try {
+                buildNormalizedTitleIndex(lib)
+            } finally {
+                isWarmingLibraryIndex.set(false)
+            }
+        }
+    }
+
+    private fun buildNormalizedTitleIndex(lib: org.oxycblt.musikr.Library): Map<String, List<Song>> {
         val cached = cachedLibraryPair
         if (cached != null && cached.first === lib) {
             return cached.second
@@ -654,6 +740,19 @@ class DownloadManager @Inject constructor(
         }
         cachedLibraryPair = lib to grouped
         return grouped
+    }
+
+    private fun getLibrarySongsByNormalizedTitle(): Map<String, List<Song>> {
+        val lib = musicRepositoryProvider.get().library ?: return emptyMap()
+        val cached = cachedLibraryPair
+        if (cached != null && cached.first === lib) {
+            return cached.second
+        }
+        if (isOnMainThread()) {
+            warmLibraryIndexIfNeeded()
+            return cached?.second ?: emptyMap()
+        }
+        return buildNormalizedTitleIndex(lib)
     }
 
     fun findSongInLibrary(track: OnlineTrack): Song? {

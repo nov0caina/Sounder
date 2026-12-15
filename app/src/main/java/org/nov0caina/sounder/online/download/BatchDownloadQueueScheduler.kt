@@ -170,39 +170,39 @@ class BatchDownloadQueueScheduler(
             val wasActive = activeNetworkEntry?.track?.id == trackId
             if (!wasActive) {
                 networkOrderSnapshot = snapshotNetworkOrderLocked()
+            } else {
+                activeNetworkEntry = null
+                if (networkQueue.isEmpty()) {
+                    nextImmediate = null
+                    preemptedId = null
+                    shouldScheduleCooldown = false
+                } else if (!didUseNetwork) {
+                    val dispatchResult = takeNextDispatchableNetworkLocked()
+                    nextImmediate = dispatchResult.first
+                    preemptedId = dispatchResult.second
+                    shouldScheduleCooldown = false
+                } else {
+                    nextImmediate = null
+                    preemptedId = null
+                    shouldScheduleCooldown = true
+                }
+                networkOrderSnapshot = snapshotNetworkOrderLocked()
                 onPersistNetworkOrder(networkOrderSnapshot)
+                preemptedId?.let { onCancelPreemptedWork(it) }
+
+                if (nextImmediate != null) {
+                    onDispatchNetworkDownload(nextImmediate.track, nextImmediate.allowMeteredNetwork)
+                    return
+                }
+
+                if (shouldScheduleCooldown) {
+                    scheduleCooldownDispatch()
+                }
                 return
             }
-
-            activeNetworkEntry = null
-            if (networkQueue.isEmpty()) {
-                nextImmediate = null
-                preemptedId = null
-                shouldScheduleCooldown = false
-            } else if (!didUseNetwork) {
-                val dispatchResult = takeNextDispatchableNetworkLocked()
-                nextImmediate = dispatchResult.first
-                preemptedId = dispatchResult.second
-                shouldScheduleCooldown = false
-            } else {
-                nextImmediate = null
-                preemptedId = null
-                shouldScheduleCooldown = true
-            }
-            networkOrderSnapshot = snapshotNetworkOrderLocked()
         }
 
         onPersistNetworkOrder(networkOrderSnapshot)
-        preemptedId?.let { onCancelPreemptedWork(it) }
-
-        if (nextImmediate != null) {
-            onDispatchNetworkDownload(nextImmediate.track, nextImmediate.allowMeteredNetwork)
-            return
-        }
-
-        if (shouldScheduleCooldown) {
-            scheduleCooldownDispatch()
-        }
     }
 
     fun cancelBatch(trackIds: Collection<String>) {
@@ -263,11 +263,12 @@ class BatchDownloadQueueScheduler(
     }
 
     fun reconcileAndDispatchIfIdle(isTrackRunningOrEnqueued: (String) -> Boolean) {
+        val current = synchronized(lock) { activeNetworkEntry }
+        val isCurrentActiveRunning = if (current != null) isTrackRunningOrEnqueued(current.track.id) else true
         val toDispatch: QueuedDownloadEntry?
         val preemptedId: String?
         synchronized(lock) {
-            val current = activeNetworkEntry
-            if (current != null && !isTrackRunningOrEnqueued(current.track.id)) {
+            if (current != null && activeNetworkEntry === current && !isCurrentActiveRunning) {
                 // Re-insert interrupted track at front if it wasn't completed yet.
                 if (!isDownloaded(current.track) && networkQueue.none { it.track.id == current.track.id }) {
                     networkQueue.add(0, current)

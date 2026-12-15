@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -442,25 +443,39 @@ class HomeFeedViewModel @Inject constructor(
 
     private fun observeDownloadedTracks() {
         viewModelScope.launch {
-            downloadManager.downloads.collect { items ->
-                _downloadedTracks.value = items
-                    .filter { it.status == DownloadStatus.COMPLETED && it.trackId.isNotBlank() }
-                    .map { item ->
-                        OnlineTrack(
-                            id = item.trackId,
-                            title = item.title,
-                            artist = item.artist,
-                            album = item.album,
-                            durationMs = item.durationMs,
-                            artworkUrl = item.artworkUrl,
-                            isStudioTrack = OnDeviceAffinityEngine.isYoutubeVideoId(item.trackId),
+            downloadManager.downloads
+                .map { items -> completedTracksFromDownloads(items) }
+                .distinctUntilChanged()
+                .collect { completed ->
+                    val changedFromPrevious = _downloadedTracks.value != completed
+                    _downloadedTracks.value = completed
+                    if (changedFromPrevious || completed.isNotEmpty()) {
+                        rebuildQuickAccess(
+                            _feedData.value,
+                            _recentRecords.value,
+                            debounceMs = REACTIVE_REBUILD_DEBOUNCE_MS,
                         )
+                        refreshBecauseYouListen(_recentRecords.value)
                     }
-                rebuildQuickAccess(_feedData.value, _recentRecords.value, debounceMs = REACTIVE_REBUILD_DEBOUNCE_MS)
-                refreshBecauseYouListen(_recentRecords.value)
-            }
+                }
         }
     }
+
+    private fun completedTracksFromDownloads(items: List<DownloadItem>): List<OnlineTrack> =
+        items.asSequence()
+            .filter { it.status == DownloadStatus.COMPLETED && it.trackId.isNotBlank() }
+            .map { item ->
+                OnlineTrack(
+                    id = item.trackId,
+                    title = item.title,
+                    artist = item.artist,
+                    album = item.album,
+                    durationMs = item.durationMs,
+                    artworkUrl = item.artworkUrl,
+                    isStudioTrack = OnDeviceAffinityEngine.isYoutubeVideoId(item.trackId),
+                )
+            }
+            .toList()
 
     private fun collectAllFavoritedTracks(): List<OnlineTrack> {
         val onlineFavs = _onlineFavoritedTracks.value
@@ -564,9 +579,13 @@ class HomeFeedViewModel @Inject constructor(
         val exclusionFilter = exclusionManager.filter.value
         val (currentTimeOfDay, currentDayOfWeek) = PlaybackRecord.currentContext(nowMs)
 
-        viewModelScope.launch {
-            val signals = loadLocalSignalInputs(records, collectAllFavoritedTracks(), _downloadedTracks.value)
-            val resolvedSeeds = resolveSeedPlan(signals, insightsEnabled, nowMs, exclusionFilter, currentTimeOfDay, currentDayOfWeek)
+        becauseYouListenJob?.cancel()
+        becauseYouListenJob = viewModelScope.launch {
+            val favTracks = withContext(Dispatchers.Default) { collectAllFavoritedTracks() }
+            val signals = loadLocalSignalInputs(records, favTracks, _downloadedTracks.value)
+            val resolvedSeeds = withContext(Dispatchers.Default) {
+                resolveSeedPlan(signals, insightsEnabled, nowMs, exclusionFilter, currentTimeOfDay, currentDayOfWeek)
+            }
 
             if (resolvedSeeds.topArtist == null) {
                 _becauseYouListenArtist.value = null
@@ -576,7 +595,6 @@ class HomeFeedViewModel @Inject constructor(
             }
 
             if (resolvedSeeds.seedArtists.isEmpty()) {
-                becauseYouListenJob?.cancel()
                 lastLoadedSeedKey = null
                 _artistRecommendedAlbums.value = emptyList()
                 _favoriteArtistTracks.value = emptyList()
@@ -596,35 +614,34 @@ class HomeFeedViewModel @Inject constructor(
             }
             if (!NetworkUtil.isConnected(context)) return@launch
 
-            becauseYouListenJob?.cancel()
-            becauseYouListenJob = viewModelScope.launch {
-                try {
-                    val payload = executePersonalizationPass(resolvedSeeds, signals, exclusionFilter) ?: return@launch
-                    applyPersonalizationPayload(payload)
-                    rebuildPersonalizedFeedSections(_feedData.value, _recentRecords.value)
-                    if (onlineSettings.enableLocalListeningInsights && currentLoadedCategory == null) {
-                        val feedSnapshot = _feedData.value
-                        if (feedSnapshot.trendingTracks.isNotEmpty() || feedSnapshot.trendingAlbums.isNotEmpty()) {
-                            val snap = HomeFeedSnapshot(
-                                savedAtMs = System.currentTimeMillis(),
-                                locale = HomeFeedSnapshotCache.currentLocaleKey(),
-                                becauseYouListenArtist = payload.becauseYouListenArtist,
-                                becauseYouListenTracks = payload.becauseYouListenTracks,
-                                multiSeedDiscoveryTracks = payload.multiSeedDiscoveryTracks,
-                                favoriteArtistTracks = payload.favoriteArtistTracks,
-                                heroTimeRadioTracks = payload.heroTimeRadioTracks,
-                                artistRecommendedAlbums = payload.artistRecommendedAlbums,
-                                recommendedPopularArtists = payload.recommendedPopularArtists,
-                                feedData = feedSnapshot,
-                            )
-                            withContext(Dispatchers.IO) { snapshotCache.write(snap) }
-                        }
+            try {
+                val payload = withContext(Dispatchers.Default) {
+                    executePersonalizationPass(resolvedSeeds, signals, exclusionFilter)
+                } ?: return@launch
+                applyPersonalizationPayload(payload)
+                rebuildPersonalizedFeedSections(_feedData.value, _recentRecords.value)
+                if (onlineSettings.enableLocalListeningInsights && currentLoadedCategory == null) {
+                    val feedSnapshot = _feedData.value
+                    if (feedSnapshot.trendingTracks.isNotEmpty() || feedSnapshot.trendingAlbums.isNotEmpty()) {
+                        val snap = HomeFeedSnapshot(
+                            savedAtMs = System.currentTimeMillis(),
+                            locale = HomeFeedSnapshotCache.currentLocaleKey(),
+                            becauseYouListenArtist = payload.becauseYouListenArtist,
+                            becauseYouListenTracks = payload.becauseYouListenTracks,
+                            multiSeedDiscoveryTracks = payload.multiSeedDiscoveryTracks,
+                            favoriteArtistTracks = payload.favoriteArtistTracks,
+                            heroTimeRadioTracks = payload.heroTimeRadioTracks,
+                            artistRecommendedAlbums = payload.artistRecommendedAlbums,
+                            recommendedPopularArtists = payload.recommendedPopularArtists,
+                            feedData = feedSnapshot,
+                        )
+                        withContext(Dispatchers.IO) { snapshotCache.write(snap) }
                     }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    L.w(e, "Failed to load contextual recommendations for %s", resolvedSeeds.topArtist ?: resolvedSeeds.seedArtists.firstOrNull())
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                L.w(e, "Failed to load contextual recommendations for %s", resolvedSeeds.topArtist ?: resolvedSeeds.seedArtists.firstOrNull())
             }
         }
     }
@@ -1192,7 +1209,10 @@ class HomeFeedViewModel @Inject constructor(
                         }
                     }
                 }
-                val signals = loadLocalSignalInputs(initialRecords, collectAllFavoritedTracks().ifEmpty { initialOnlineFavs }, _downloadedTracks.value)
+                val favTracks = withContext(Dispatchers.Default) {
+                    collectAllFavoritedTracks().ifEmpty { initialOnlineFavs }
+                }
+                val signals = loadLocalSignalInputs(initialRecords, favTracks, _downloadedTracks.value)
                 val nowMs = System.currentTimeMillis()
                 val exclusionFilter = exclusionManager.filter.value
                 val (currentTimeOfDay, currentDayOfWeek) = PlaybackRecord.currentContext(nowMs)
