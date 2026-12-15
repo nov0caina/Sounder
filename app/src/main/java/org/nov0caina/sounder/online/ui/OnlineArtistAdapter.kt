@@ -6,80 +6,30 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.view.isVisible
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
-import coil3.load
-import coil3.request.crossfade
-import coil3.util.CoilUtils
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.ItemOnlineArtistBinding
 import org.nov0caina.sounder.databinding.ItemOnlineArtistGridBinding
 import org.nov0caina.sounder.online.model.OnlineArtistSummary
 import org.nov0caina.sounder.playback.ui.AmbientGlowView
+import org.nov0caina.sounder.playback.ui.loadWithPairedGlow
 
 class OnlineArtistAdapter(
     private val onArtistClick: (OnlineArtistSummary) -> Unit,
     private val onArtistLongClick: ((OnlineArtistSummary) -> Unit)? = null,
-) : RecyclerView.Adapter<OnlineArtistAdapter.ViewHolder>() {
-
-    private var items: List<OnlineArtistSummary> = emptyList()
-
-    val currentList: List<OnlineArtistSummary>
-        get() = items
+) : ListAdapter<OnlineArtistSummary, OnlineArtistAdapter.ViewHolder>(DiffCallback) {
 
     var useGridLayout: Boolean = false
         set(value) {
             if (field != value) {
                 field = value
-                notifyDataSetChanged()
+                if (itemCount > 0) {
+                    notifyItemRangeChanged(0, itemCount)
+                }
             }
         }
-
-    fun submitList(newList: List<OnlineArtistSummary>?) {
-        val target = newList ?: emptyList()
-        val old = items
-        if (old === target) return
-
-        when {
-            old.isEmpty() && target.isEmpty() -> return
-            old.isEmpty() -> {
-                items = target
-                notifyItemRangeInserted(0, target.size)
-            }
-            target.isEmpty() -> {
-                val count = old.size
-                items = emptyList()
-                notifyItemRangeRemoved(0, count)
-            }
-            isIdPrefix(old, target) -> {
-                val start = old.size
-                items = target
-                notifyItemRangeInserted(start, target.size - start)
-            }
-            isIdPrefix(target, old) -> {
-                val removeStart = target.size
-                val removeCount = old.size - target.size
-                items = target
-                notifyItemRangeRemoved(removeStart, removeCount)
-            }
-            else -> {
-                items = target
-                notifyDataSetChanged()
-            }
-        }
-    }
-
-    private fun isIdPrefix(
-        shorter: List<OnlineArtistSummary>,
-        longer: List<OnlineArtistSummary>
-    ): Boolean {
-        if (shorter.size >= longer.size) return false
-        for (i in shorter.indices) {
-            if (shorter[i].id != longer[i].id) return false
-        }
-        return true
-    }
-
-    override fun getItemCount(): Int = items.size
 
     override fun getItemViewType(position: Int): Int =
         if (useGridLayout) VIEW_TYPE_GRID else VIEW_TYPE_LIST
@@ -102,7 +52,7 @@ class OnlineArtistAdapter(
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-        holder.bind(items[position])
+        holder.bind(getItem(position))
     }
 
     inner class ViewHolder(
@@ -113,21 +63,23 @@ class OnlineArtistAdapter(
         private val ambientGlowView: AmbientGlowView? = null,
     ) : RecyclerView.ViewHolder(rootView) {
 
+        private var boundCoverKey: String? = null
+
         fun bind(artist: OnlineArtistSummary) {
             nameView.text = artist.name
             subtitleView.isVisible = !artist.subtitle.isNullOrBlank()
             subtitleView.text = artist.subtitle
 
-            CoilUtils.dispose(avatarView)
-            avatarView.setImageDrawable(null)
-            if (!artist.avatarUrl.isNullOrBlank()) {
-                avatarView.load(artist.avatarUrl) {
-                    crossfade(true)
-                }
-                ambientGlowView?.bindData(artist.avatarUrl, artist.avatarUrl)
-            } else {
-                avatarView.setImageResource(R.drawable.ic_artist_24)
-                ambientGlowView?.clearGlow()
+            val nextCoverKey = "url:${artist.avatarUrl.orEmpty()}"
+            if (boundCoverKey != nextCoverKey) {
+                boundCoverKey = nextCoverKey
+                avatarView.loadWithPairedGlow(
+                    data = artist.avatarUrl,
+                    glowView = ambientGlowView,
+                    key = artist.avatarUrl,
+                    crossfade = true,
+                    fallbackRes = R.drawable.ic_artist_24,
+                )
             }
 
             itemView.setOnClickListener {
@@ -144,8 +96,25 @@ class OnlineArtistAdapter(
         }
     }
 
-    private companion object {
-        const val VIEW_TYPE_LIST = 0
-        const val VIEW_TYPE_GRID = 1
+    companion object {
+        private const val VIEW_TYPE_LIST = 0
+        private const val VIEW_TYPE_GRID = 1
+
+        internal object DiffCallback : DiffUtil.ItemCallback<OnlineArtistSummary>() {
+            override fun areItemsTheSame(
+                oldItem: OnlineArtistSummary,
+                newItem: OnlineArtistSummary,
+            ): Boolean =
+                if (oldItem.id.isNotBlank() && newItem.id.isNotBlank()) {
+                    oldItem.id == newItem.id
+                } else {
+                    oldItem.name.equals(newItem.name, ignoreCase = true)
+                }
+
+            override fun areContentsTheSame(
+                oldItem: OnlineArtistSummary,
+                newItem: OnlineArtistSummary,
+            ): Boolean = oldItem == newItem
+        }
     }
 }

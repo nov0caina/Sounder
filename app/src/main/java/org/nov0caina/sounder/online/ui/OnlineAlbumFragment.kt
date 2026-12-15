@@ -4,6 +4,7 @@ import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.net.Uri
 import android.os.Bundle
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -15,12 +16,12 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
+import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import coil3.ImageLoader
-import coil3.load
-import coil3.request.crossfade
+import org.nov0caina.sounder.playback.ui.loadWithPairedGlow
 import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.progressindicator.CircularProgressIndicatorSpec
@@ -37,6 +38,8 @@ import kotlinx.coroutines.withContext
 import org.nov0caina.sounder.InnerDirections
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.FragmentOnlineAlbumBinding
+import org.nov0caina.sounder.databinding.LayoutOfflineStateBinding
+import org.nov0caina.sounder.databinding.LayoutOnlineAlbumSectionsBinding
 import org.nov0caina.sounder.list.ListViewModel
 import org.nov0caina.sounder.list.menu.Menu
 import org.nov0caina.sounder.list.recycler.SwipeToQueueHelper
@@ -53,12 +56,15 @@ import org.nov0caina.sounder.online.model.OnlineTrack
 import org.nov0caina.sounder.playback.PlaySong
 import org.nov0caina.sounder.playback.PlaybackViewModel
 import org.oxycblt.musikr.Song
+import org.nov0caina.sounder.ui.MotionPhysics
 import org.nov0caina.sounder.ui.ResponsiveLayoutMetrics
 import org.nov0caina.sounder.ui.ScrollToTopPillController
 import org.nov0caina.sounder.ui.ScrollableToTop
 import org.nov0caina.sounder.ui.SmartScrollToTop
 import org.nov0caina.sounder.ui.ViewBindingFragment
+import org.nov0caina.sounder.ui.attachSpringTouchFeedback
 import org.nov0caina.sounder.ui.createButtonLoadingDrawable
+import org.nov0caina.sounder.ui.performSpringPop
 import org.nov0caina.sounder.util.collect
 import org.nov0caina.sounder.util.getAttrColorCompat
 import org.nov0caina.sounder.util.navigateSafe
@@ -79,10 +85,16 @@ class OnlineAlbumFragment :
     private val listModel: ListViewModel by activityViewModels()
     private val args: OnlineAlbumFragmentArgs by navArgs()
 
+    private var sectionsBinding: LayoutOnlineAlbumSectionsBinding? = null
+    private var albumConcatAdapter: ConcatAdapter? = null
+    private var albumTracksHeaderSectionAdapter: ConcatSectionAdapter? = null
+    private var albumMoreSectionAdapter: ConcatSectionAdapter? = null
     private var tracklistAdapter: OnlineAlbumTrackAdapter? = null
     private var moreAlbumsAdapter: OnlineAlbumCardAdapter? = null
     private var albumTouchHelper: ItemTouchHelper? = null
-    private var skeletonAnimator: ObjectAnimator? = null
+    private val skeletonPulse = SkeletonPulseController()
+    private var albumLoadingView: View? = null
+    private var albumOfflineBinding: LayoutOfflineStateBinding? = null
     private var scrollToTopController: ScrollToTopPillController? = null
     private var spacingSmall: Int = 0
     private var lastAppBarVerticalOffset: Int = 0
@@ -128,7 +140,7 @@ class OnlineAlbumFragment :
         }
         scrollToTopController =
             ScrollToTopPillController(binding.scrollToTopPill.root) { scrollToTop() }.apply {
-                attachNestedScrollView(binding.albumScroll)
+                attachRecyclerView(binding.albumScroll)
                 setSuppressed(!binding.albumScroll.isVisible)
             }
         animateToolbarTitle(binding, 1f)
@@ -163,7 +175,12 @@ class OnlineAlbumFragment :
             }
         }
 
-        tracklistAdapter = OnlineAlbumTrackAdapter(
+        val sections = LayoutOnlineAlbumSectionsBinding.inflate(
+            LayoutInflater.from(requireContext()),
+        )
+        sectionsBinding = sections
+
+        val tracksAdapter = OnlineAlbumTrackAdapter(
             onPlayClick = { track ->
                 if (isCurrentTrack(track)) {
                     playbackModel.togglePlaying()
@@ -193,10 +210,7 @@ class OnlineAlbumFragment :
                 openSongMenu(track)
             }
         )
-        binding.albumTracklistRecycler.apply {
-            layoutManager = LinearLayoutManager(requireContext())
-            adapter = tracklistAdapter
-        }
+        tracklistAdapter = tracksAdapter
 
         moreAlbumsAdapter = OnlineAlbumCardAdapter(
             onAlbumClick = { album ->
@@ -219,15 +233,33 @@ class OnlineAlbumFragment :
             },
             onAlbumLongClick = { album -> openMoreAlbumMenu(album) },
         )
-        binding.albumMoreRecycler.adapter = moreAlbumsAdapter
+        sections.albumMoreRecycler.adapter = moreAlbumsAdapter
+
+        val tracksHeaderSection = ConcatSectionAdapter(sections.albumTracksHeader, initiallyVisible = true)
+            .also { albumTracksHeaderSectionAdapter = it }
+        val moreAlbumsSection = ConcatSectionAdapter(sections.albumMoreSection, initiallyVisible = false)
+            .also { albumMoreSectionAdapter = it }
+
+        val concatAdapter = ConcatAdapter(
+            tracksHeaderSection,
+            tracksAdapter,
+            moreAlbumsSection,
+        )
+        albumConcatAdapter = concatAdapter
+        binding.albumScroll.apply {
+            layoutManager = LinearLayoutManager(requireContext())
+            adapter = concatAdapter
+            itemAnimator = null
+            setHasFixedSize(false)
+        }
 
         albumTouchHelper = ItemTouchHelper(
             SwipeToQueueHelper(
-                canSwipe = { true },
+                canSwipe = { viewHolder -> viewHolder.bindingAdapter === tracksAdapter },
                 onEnqueue = { viewHolder ->
                     val pos = viewHolder.bindingAdapterPosition
                     if (pos != RecyclerView.NO_POSITION) {
-                        val track = tracklistAdapter?.currentList?.getOrNull(pos)
+                        val track = tracksAdapter.currentList.getOrNull(pos)
                         if (track != null) {
                             albumModel.enqueueTrack(track, playbackModel) {
                                 context?.showToast(R.string.lng_queue_added)
@@ -236,7 +268,7 @@ class OnlineAlbumFragment :
                     }
                 }
             )
-        ).also { it.attachToRecyclerView(binding.albumTracklistRecycler) }
+        ).also { it.attachToRecyclerView(binding.albumScroll) }
 
         binding.albumPlayButton.setOnClickListener {
             if (albumModel.isAlbumPlayLoading.value) return@setOnClickListener
@@ -244,6 +276,24 @@ class OnlineAlbumFragment :
                 playbackModel.togglePlaying()
             } else {
                 albumModel.playAlbum(playbackModel)
+            }
+        }
+
+        binding.albumFavoriteButton.apply {
+            attachSpringTouchFeedback(MotionPhysics.ICON_SQUISH_SCALE)
+            setOnClickListener { button ->
+                albumModel.toggleSaveToLibrary { isSaved ->
+                    if (!isAdded || this@OnlineAlbumFragment.binding == null) {
+                        return@toggleSaveToLibrary
+                    }
+                    if (MotionPhysics.shouldTriggerFavoritePop(isSaved)) {
+                        button.performSpringPop()
+                    }
+                    context?.showToast(
+                        if (isSaved) R.string.msg_album_saved_to_library
+                        else R.string.msg_album_removed_from_library
+                    )
+                }
             }
         }
 
@@ -350,19 +400,6 @@ class OnlineAlbumFragment :
             }
         }
 
-        OfflineStateHelper.setup(
-            binding = binding.albumOfflineLayout,
-            onRetry = {
-                albumModel.loadAlbum(
-                    args.albumId,
-                    args.albumTitle,
-                    args.artistName,
-                    args.artistId,
-                    args.fallbackTrackTitle,
-                )
-            }
-        )
-
         albumModel.loadAlbum(
             args.albumId,
             args.albumTitle,
@@ -376,7 +413,7 @@ class OnlineAlbumFragment :
         val cachedMoreAlbums = albumModel.moreAlbums.value
         if (cachedMoreAlbums.isNotEmpty()) {
             moreAlbumsAdapter?.submitList(cachedMoreAlbums)
-            binding.albumMoreSection.isVisible = true
+            albumMoreSectionAdapter?.setVisible(true)
         }
 
         collect(playbackModel.song) {
@@ -402,36 +439,42 @@ class OnlineAlbumFragment :
 
         collect(albumModel.moreAlbums) { albums ->
             moreAlbumsAdapter?.submitList(albums)
-            binding.albumMoreSection.isVisible = albums.isNotEmpty()
+            albumMoreSectionAdapter?.setVisible(albums.isNotEmpty())
         }
 
         collect(albumModel.isLoading) { isLoading ->
             val hasData = albumModel.albumDetail.value != null
             if (isLoading && !hasData) {
-                binding.albumLoadingLayout.isVisible = true
+                showSkeleton(binding)
                 binding.albumScroll.isVisible = false
                 binding.albumHeaderContainer.isVisible = false
                 binding.albumAmbientGlow.isVisible = false
-                binding.albumOfflineLayout.root.isVisible = false
+                albumOfflineBinding?.root?.isVisible = false
                 animateToolbarTitle(binding, 1f)
-                startSkeletonPulse()
             } else if (!isLoading && !hasData) {
-                stopSkeletonPulse()
-                binding.albumLoadingLayout.isVisible = false
+                hideSkeleton()
                 binding.albumScroll.isVisible = false
                 binding.albumHeaderContainer.isVisible = false
                 binding.albumAmbientGlow.isVisible = false
-                binding.albumOfflineLayout.root.isVisible = true
                 animateToolbarTitle(binding, 1f)
-                OfflineStateHelper.applyProposal(
-                    binding = binding.albumOfflineLayout,
-                    proposal = OfflineStateHelper.getNextProposal(requireContext())
+                OfflineStateHelper.showOrInflate(
+                    existingBinding = albumOfflineBinding,
+                    stub = binding.albumOfflineStub,
+                    onInflated = { albumOfflineBinding = it },
+                    onRetry = {
+                        albumModel.loadAlbum(
+                            args.albumId,
+                            args.albumTitle,
+                            args.artistName,
+                            args.artistId,
+                            args.fallbackTrackTitle,
+                        )
+                    },
                 )
             } else {
-                stopSkeletonPulse()
+                hideSkeleton()
                 val wasHeaderHidden = !binding.albumHeaderContainer.isVisible
-                binding.albumLoadingLayout.isVisible = false
-                binding.albumOfflineLayout.root.isVisible = false
+                albumOfflineBinding?.root?.isVisible = false
                 binding.albumHeaderContainer.isVisible = true
                 binding.albumAmbientGlow.isVisible = true
                 binding.albumScroll.isVisible = true
@@ -450,12 +493,27 @@ class OnlineAlbumFragment :
             updateAlbumPlayButton()
         }
 
+        collect(albumModel.isSavedInLibrary) { isSaved ->
+            binding.albumFavoriteButton.apply {
+                setIconResource(
+                    if (isSaved) R.drawable.ic_favorite_24 else R.drawable.ic_favorite_border_24
+                )
+                iconTint = context?.getAttrColorCompat(
+                    if (isSaved) androidx.appcompat.R.attr.colorPrimary
+                    else com.google.android.material.R.attr.colorOnSurfaceVariant
+                )
+                contentDescription = getString(
+                    if (isSaved) R.string.lbl_remove_from_library
+                    else R.string.lbl_save_to_library
+                )
+            }
+        }
+
         collect(albumModel.loadingTrackId) {
             tracklistAdapter?.refreshTrackStates()
         }
 
-        collect(albumModel.downloads) { items ->
-            val statusMap = items.associate { it.trackId to it.status }
+        collect(albumModel.downloadStatuses) { statusMap ->
             if (statusMap != lastDownloadStatuses) {
                 lastDownloadStatuses = statusMap
                 updateAlbumDownloadButton()
@@ -660,27 +718,15 @@ class OnlineAlbumFragment :
         }
     }
 
-    private fun startSkeletonPulse() {
-        val b = binding ?: return
-        val target = b.albumLoadingLayout.findViewById<View>(R.id.skeleton_root) ?: b.albumLoadingLayout
-        if (skeletonAnimator == null) {
-            skeletonAnimator = ObjectAnimator.ofFloat(target, "alpha", 0.35f, 0.85f).apply {
-                duration = 900
-                repeatMode = ValueAnimator.REVERSE
-                repeatCount = ValueAnimator.INFINITE
-                interpolator = AccelerateDecelerateInterpolator()
-            }
-        }
-        if (skeletonAnimator?.isStarted != true) {
-            skeletonAnimator?.start()
-        }
+    private fun showSkeleton(b: FragmentOnlineAlbumBinding) {
+        val target = albumLoadingView ?: b.albumLoadingStub.inflate().also { albumLoadingView = it }
+        target.isVisible = true
+        skeletonPulse.start(target)
     }
 
-    private fun stopSkeletonPulse() {
-        skeletonAnimator?.cancel()
-        val b = binding ?: return
-        val target = b.albumLoadingLayout.findViewById<View>(R.id.skeleton_root) ?: b.albumLoadingLayout
-        target.alpha = 1.0f
+    private fun hideSkeleton() {
+        skeletonPulse.stop(albumLoadingView)
+        albumLoadingView?.isVisible = false
     }
 
     private fun applyCollapsedHeaderVisualState(
@@ -710,10 +756,9 @@ class OnlineAlbumFragment :
         val previousDetail = lastRenderedDetail
         lastRenderedDetail = detail
 
-        stopSkeletonPulse()
+        hideSkeleton()
         val wasHeaderHidden = !binding.albumHeaderContainer.isVisible
-        binding.albumLoadingLayout.isVisible = false
-        binding.albumOfflineLayout.root.isVisible = false
+        albumOfflineBinding?.root?.isVisible = false
         binding.albumHeaderContainer.isVisible = true
         binding.albumAmbientGlow.isVisible = true
         binding.albumScroll.isVisible = true
@@ -742,21 +787,20 @@ class OnlineAlbumFragment :
             totalDurationStr.takeIf { it.isNotBlank() }
         )
         binding.albumHeaderInfo.text = infoParts.joinToString(" • ")
-        binding.albumMoreHeader.text = getString(R.string.header_more_by, detail.artist)
+        sectionsBinding?.albumMoreHeader?.text = getString(R.string.header_more_by, detail.artist)
 
         val coverChanged =
             previousDetail == null ||
                 previousDetail.id != detail.id ||
                 previousDetail.coverUrl != detail.coverUrl
         if (coverChanged) {
-            if (!detail.coverUrl.isNullOrBlank()) {
-                binding.albumCoverImage.load(detail.coverUrl) {
-                    crossfade(!restoreScrollAndBanner)
-                }
-                binding.albumAmbientGlow.bindData(detail.coverUrl, detail.coverUrl, imageLoader)
-            } else {
-                binding.albumAmbientGlow.clearGlow()
-            }
+            binding.albumCoverImage.loadWithPairedGlow(
+                data = detail.coverUrl,
+                glowView = binding.albumAmbientGlow,
+                key = detail.coverUrl,
+                crossfade = !restoreScrollAndBanner,
+                imageLoader = imageLoader,
+            )
         }
 
         tracklistAdapter?.submitList(detail.tracks)
@@ -775,7 +819,8 @@ class OnlineAlbumFragment :
                         applyCollapsedHeaderVisualState(b, collapsed = true)
                     }
                     if (uiState.scrollY > 0) {
-                        b.albumScroll.scrollTo(0, uiState.scrollY)
+                        val delta = uiState.scrollY - b.albumScroll.computeVerticalScrollOffset()
+                        if (delta > 0) b.albumScroll.scrollBy(0, delta)
                     }
                 }
             } else {
@@ -791,7 +836,7 @@ class OnlineAlbumFragment :
     override fun scrollToTop() {
         val b = binding ?: return
         scrollToTopController?.reset()
-        SmartScrollToTop.scrollNestedToTop(b.albumScroll, b.albumAppbar)
+        SmartScrollToTop.scrollRecyclerToTop(b.albumScroll, b.albumAppbar)
     }
 
     override fun onOffsetChanged(appBarLayout: AppBarLayout, verticalOffset: Int) {
@@ -845,7 +890,7 @@ class OnlineAlbumFragment :
             albumModel.uiState.value.isAppBarCollapsed
         }
         albumModel.saveScrollState(
-            scrollY = binding.albumScroll.scrollY,
+            scrollY = binding.albumScroll.computeVerticalScrollOffset(),
             isAppBarCollapsed = isCollapsed,
         )
         lastAppBarVerticalOffset = 0
@@ -858,14 +903,19 @@ class OnlineAlbumFragment :
         binding.albumAppbar.removeOnOffsetChangedListener(this)
         albumTouchHelper?.attachToRecyclerView(null)
         albumTouchHelper = null
-        binding.albumTracklistRecycler.adapter = null
-        binding.albumMoreRecycler.adapter = null
+        binding.albumScroll.adapter = null
+        sectionsBinding?.albumMoreRecycler?.adapter = null
+        sectionsBinding = null
+        albumConcatAdapter = null
+        albumTracksHeaderSectionAdapter = null
+        albumMoreSectionAdapter = null
         tracklistAdapter = null
         moreAlbumsAdapter = null
         binding.albumPlayButton.icon = null
         albumPlayLoadingDrawable = null
-        stopSkeletonPulse()
-        skeletonAnimator = null
+        skeletonPulse.release()
+        albumLoadingView = null
+        albumOfflineBinding = null
     }
 
     private fun applyResponsiveAlbumActionsLayout(binding: FragmentOnlineAlbumBinding) {
@@ -873,9 +923,12 @@ class OnlineAlbumFragment :
         val container = binding.albumActionsContainer
         val playParams = binding.albumPlayButton.layoutParams as LinearLayout.LayoutParams
         val downloadParams = binding.albumDownloadButton.layoutParams as LinearLayout.LayoutParams
+        val favoriteParams = binding.albumFavoriteButton.layoutParams as LinearLayout.LayoutParams
+        val buttonSize = (44f * resources.displayMetrics.density).toInt()
 
         if (stackButtons) {
             container.orientation = LinearLayout.VERTICAL
+            container.gravity = Gravity.CENTER_HORIZONTAL
             playParams.width = ViewGroup.LayoutParams.MATCH_PARENT
             playParams.weight = 0f
             playParams.marginEnd = 0
@@ -883,8 +936,14 @@ class OnlineAlbumFragment :
             downloadParams.weight = 0f
             downloadParams.marginStart = 0
             downloadParams.topMargin = spacingSmall
+            favoriteParams.width = buttonSize
+            favoriteParams.height = buttonSize
+            favoriteParams.weight = 0f
+            favoriteParams.marginStart = 0
+            favoriteParams.topMargin = spacingSmall
         } else {
             container.orientation = LinearLayout.HORIZONTAL
+            container.gravity = Gravity.CENTER_VERTICAL
             playParams.width = 0
             playParams.weight = 1f
             playParams.marginEnd = spacingSmall
@@ -892,9 +951,15 @@ class OnlineAlbumFragment :
             downloadParams.weight = 1f
             downloadParams.marginStart = spacingSmall
             downloadParams.topMargin = 0
+            favoriteParams.width = buttonSize
+            favoriteParams.height = buttonSize
+            favoriteParams.weight = 0f
+            favoriteParams.marginStart = spacingSmall
+            favoriteParams.topMargin = 0
         }
         binding.albumPlayButton.layoutParams = playParams
         binding.albumDownloadButton.layoutParams = downloadParams
+        binding.albumFavoriteButton.layoutParams = favoriteParams
     }
 }
 

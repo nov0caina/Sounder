@@ -45,12 +45,20 @@ import timber.log.Timber as L
 abstract class BaseBottomSheetBehavior<V : View>(context: Context, attributeSet: AttributeSet?) :
     BackportBottomSheetBehavior<V>(context, attributeSet) {
     private var initalized = false
+    private var lastBarMeasuredHeight = 0
+    private var attachedChild: View? = null
     private val idealBottomGestureInsets = context.getDimenPixels(R.dimen.spacing_medium)
 
     // I can't manually inject this, MainFragment must be the one to do it.
     // TODO: Just use another library. Tired of Hilt.
     lateinit var uiSettings: UISettings
     var additionalBottomOffset: Int = 0
+        set(value) {
+            if (field != value) {
+                field = value
+                attachedChild?.requestApplyInsets()
+            }
+        }
 
     init {
         // Disable isFitToContents to make the bottom sheet expand to the top of the screen and
@@ -108,6 +116,7 @@ abstract class BaseBottomSheetBehavior<V : View>(context: Context, attributeSet:
 
     override fun onLayoutChild(parent: CoordinatorLayout, child: V, layoutDirection: Int): Boolean {
         val layout = super.onLayoutChild(parent, child, layoutDirection)
+        attachedChild = child
         // Don't repeat redundant initialization.
         if (!initalized) {
             L.d("Not initialized, setting up child")
@@ -120,10 +129,15 @@ abstract class BaseBottomSheetBehavior<V : View>(context: Context, attributeSet:
             }
             initalized = true
             peekHeight = getIdealBarHeight(child.context) + idealBottomGestureInsets
+            // Seed initial inset dispatch once upon attachment.
+            child.requestApplyInsets()
+        } else {
+            val barHeight = getBarView(child).measuredHeight
+            if (barHeight > 0 && barHeight != lastBarMeasuredHeight) {
+                lastBarMeasuredHeight = barHeight
+                child.requestApplyInsets()
+            }
         }
-        // Sometimes CoordinatorLayout doesn't dispatch window insets to us, likely due to how
-        // much we overload it. Ensure that we get them.
-        child.requestApplyInsets()
         return layout
     }
 }

@@ -1,19 +1,26 @@
 package org.nov0caina.sounder.online.lyrics
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.LayoutInflater
-import android.view.View
+import android.view.MotionEvent
 import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.LinearSmoothScroller
+import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.SimpleItemAnimator
+import com.google.android.material.bottomsheet.BackportBottomSheetBehavior
+import com.google.android.material.bottomsheet.BackportBottomSheetDialog
 import dagger.hilt.android.AndroidEntryPoint
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.nov0caina.sounder.R
@@ -21,17 +28,80 @@ import org.nov0caina.sounder.databinding.DialogLyricsBinding
 import org.nov0caina.sounder.music.resolve
 import org.nov0caina.sounder.music.resolveNames
 import org.nov0caina.sounder.online.cache.StreamingCacheManager
+import org.nov0caina.sounder.online.model.LrcLine
 import org.nov0caina.sounder.online.model.LyricsResult
 import org.nov0caina.sounder.online.model.OnlineSong
 import org.nov0caina.sounder.playback.PlaybackViewModel
-import com.google.android.material.bottomsheet.BackportBottomSheetBehavior
-import com.google.android.material.bottomsheet.BackportBottomSheetDialog
 import org.nov0caina.sounder.ui.ViewBindingBottomSheetDialogFragment
 import org.nov0caina.sounder.util.NetworkUtil
 import org.nov0caina.sounder.util.StorageVolumeHelper
 import org.nov0caina.sounder.util.collect
 import org.oxycblt.musikr.tag.Name
 import timber.log.Timber as L
+
+/**
+ * Pure-JVM helpers for binary-searching synced timestamps and enforcing a manual-scroll cooldown.
+ */
+internal object LyricsSyncPolicy {
+    /**
+     * Upper-bound O(log N) lookup returning the LAST index `i` where `lines[i].timeMs <= currentMs`,
+     * matching `indexOfLast { it.timeMs <= currentMs }` even when duplicate timestamps appear.
+     */
+    fun findActiveLineIndex(lines: List<LrcLine>, currentMs: Long): Int {
+        if (lines.isEmpty()) return -1
+        var low = 0
+        var high = lines.lastIndex
+        var ans = -1
+        while (low <= high) {
+            val mid = (low + high) ushr 1
+            if (lines[mid].timeMs <= currentMs) {
+                ans = mid
+                low = mid + 1
+            } else {
+                high = mid - 1
+            }
+        }
+        return ans
+    }
+}
+
+internal class LyricsManualScrollCooldown(private val cooldownMs: Long = DEFAULT_COOLDOWN_MS) {
+    private var isUserDragging = false
+    private var cooldownUntilMs = Long.MIN_VALUE
+
+    fun onUserDragStart() {
+        isUserDragging = true
+        cooldownUntilMs = Long.MIN_VALUE
+    }
+
+    fun onUserScrollSettled(nowMs: Long) {
+        isUserDragging = false
+        cooldownUntilMs = nowMs + cooldownMs
+    }
+
+    fun onPlainTouch(actionMasked: Int, nowMs: Long) {
+        when (actionMasked) {
+            MotionEvent.ACTION_DOWN,
+            MotionEvent.ACTION_MOVE -> onUserDragStart()
+            MotionEvent.ACTION_UP,
+            MotionEvent.ACTION_CANCEL -> onUserScrollSettled(nowMs)
+        }
+    }
+
+    fun clear() {
+        isUserDragging = false
+        cooldownUntilMs = Long.MIN_VALUE
+    }
+
+    fun shouldAutoScroll(isAutoScrollEnabled: Boolean, nowMs: Long): Boolean {
+        if (!isAutoScrollEnabled || isUserDragging) return false
+        return cooldownUntilMs == Long.MIN_VALUE || nowMs >= cooldownUntilMs
+    }
+
+    companion object {
+        const val DEFAULT_COOLDOWN_MS = 3500L
+    }
+}
 
 @AndroidEntryPoint
 class LyricsBottomSheetDialogFragment : ViewBindingBottomSheetDialogFragment<DialogLyricsBinding>() {
@@ -43,6 +113,27 @@ class LyricsBottomSheetDialogFragment : ViewBindingBottomSheetDialogFragment<Dia
     private var lyricLineAdapter: LyricLineAdapter? = null
     private var currentLyricsResult: LyricsResult? = null
     private var isAutoScrollEnabled: Boolean = true
+    private var lyricsLoadJob: Job? = null
+    private val scrollCooldown = LyricsManualScrollCooldown()
+    private var recyclerUserScrolling = false
+
+    private val lyricsScrollListener =
+        object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                when (newState) {
+                    RecyclerView.SCROLL_STATE_DRAGGING -> {
+                        recyclerUserScrolling = true
+                        scrollCooldown.onUserDragStart()
+                    }
+                    RecyclerView.SCROLL_STATE_IDLE -> {
+                        if (recyclerUserScrolling) {
+                            recyclerUserScrolling = false
+                            scrollCooldown.onUserScrollSettled(SystemClock.uptimeMillis())
+                        }
+                    }
+                }
+            }
+        }
 
     override fun onCreateBinding(inflater: LayoutInflater): DialogLyricsBinding =
         DialogLyricsBinding.inflate(inflater)
@@ -54,6 +145,7 @@ class LyricsBottomSheetDialogFragment : ViewBindingBottomSheetDialogFragment<Dia
         dialog.behavior.skipCollapsed = true
     }
 
+    @SuppressLint("ClickableViewAccessibility")
     override fun onBindingCreated(binding: DialogLyricsBinding, savedInstanceState: Bundle?) {
         super.onBindingCreated(binding, savedInstanceState)
 
@@ -62,12 +154,14 @@ class LyricsBottomSheetDialogFragment : ViewBindingBottomSheetDialogFragment<Dia
             setOnCheckedChangeListener { _, isChecked ->
                 isAutoScrollEnabled = isChecked
                 if (isChecked) {
+                    scrollCooldown.clear()
                     val result = currentLyricsResult
                     if (result?.hasSyncedLyrics == true) {
                         val currentMs = playbackModel.positionDs.value * 100
-                        val activeIndex = result.syncedLyrics.indexOfLast { it.timeMs <= currentMs }
+                        val activeIndex =
+                            LyricsSyncPolicy.findActiveLineIndex(result.syncedLyrics, currentMs)
                         if (activeIndex >= 0) {
-                            scrollToActivePosition(activeIndex, smooth = true)
+                            scrollToActivePosition(activeIndex, smooth = true, ignoreCooldown = true)
                         }
                     }
                 }
@@ -76,23 +170,31 @@ class LyricsBottomSheetDialogFragment : ViewBindingBottomSheetDialogFragment<Dia
 
         lyricLineAdapter = LyricLineAdapter { position, line ->
             // Tap-to-seek: seek player directly to the selected line's timestamp (in deciseconds)
+            scrollCooldown.clear()
             val targetDs = line.timeMs / 100
             playbackModel.seekTo(targetDs)
             lyricLineAdapter?.setActiveLine(position)
             if (isAutoScrollEnabled) {
-                scrollToActivePosition(position, smooth = true)
+                scrollToActivePosition(position, smooth = true, ignoreCooldown = true)
             }
         }
 
         binding.lyricsRecycler.apply {
             layoutManager = LinearLayoutManager(requireContext())
             adapter = lyricLineAdapter
+            (itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
+            addOnScrollListener(lyricsScrollListener)
             doOnLayout {
                 val active = lyricLineAdapter?.activeIndex ?: -1
                 if (active >= 0 && isAutoScrollEnabled) {
-                    scrollToActivePosition(active, smooth = false)
+                    scrollToActivePosition(active, smooth = false, ignoreCooldown = true)
                 }
             }
+        }
+
+        binding.lyricsPlainScroll.setOnTouchListener { _, event ->
+            scrollCooldown.onPlainTouch(event.actionMasked, SystemClock.uptimeMillis())
+            false
         }
 
         collect(playbackModel.song) { song ->
@@ -143,16 +245,18 @@ class LyricsBottomSheetDialogFragment : ViewBindingBottomSheetDialogFragment<Dia
             val result = currentLyricsResult ?: return@collect
             if (result.hasSyncedLyrics) {
                 val currentMs = positionDs * 100
-                val lines = result.syncedLyrics
-                val activeIndex = lines.indexOfLast { it.timeMs <= currentMs }
+                val activeIndex = LyricsSyncPolicy.findActiveLineIndex(result.syncedLyrics, currentMs)
 
                 if (activeIndex >= 0) {
                     val changed = lyricLineAdapter?.setActiveLine(activeIndex) == true
-                    if (changed && isAutoScrollEnabled) {
+                    if (changed) {
                         scrollToActivePosition(activeIndex, smooth = true)
                     }
                 }
-            } else if (result.hasPlainLyrics && isAutoScrollEnabled) {
+            } else if (
+                result.hasPlainLyrics &&
+                    scrollCooldown.shouldAutoScroll(isAutoScrollEnabled, SystemClock.uptimeMillis())
+            ) {
                 val durationMs = playbackModel.song.value?.durationMs ?: 0L
                 if (durationMs > 0) {
                     val progress = (positionDs * 100).toFloat() / durationMs.toFloat()
@@ -166,8 +270,18 @@ class LyricsBottomSheetDialogFragment : ViewBindingBottomSheetDialogFragment<Dia
         }
     }
 
-    private fun scrollToActivePosition(position: Int, smooth: Boolean = true) {
-        if (!isAutoScrollEnabled) return
+    private fun scrollToActivePosition(
+        position: Int,
+        smooth: Boolean = true,
+        ignoreCooldown: Boolean = false,
+    ) {
+        if (ignoreCooldown) {
+            if (!isAutoScrollEnabled) return
+        } else if (
+            !scrollCooldown.shouldAutoScroll(isAutoScrollEnabled, SystemClock.uptimeMillis())
+        ) {
+            return
+        }
         val recycler = binding?.lyricsRecycler ?: return
         val layoutManager = recycler.layoutManager as? LinearLayoutManager ?: return
         val adapter = lyricLineAdapter ?: return
@@ -230,75 +344,89 @@ class LyricsBottomSheetDialogFragment : ViewBindingBottomSheetDialogFragment<Dia
         path: String?,
         onlineTrackId: String? = null,
     ) {
+        lyricsLoadJob?.cancel()
+        lyricsLoadJob = null
+        currentLyricsResult = null
+        scrollCooldown.clear()
+        recyclerUserScrolling = false
+        lyricLineAdapter?.submitList(emptyList())
+
         val binding = requireBinding()
         binding.lyricsProgress.isVisible = true
         binding.lyricsRecycler.isVisible = false
         binding.lyricsPlainScroll.isVisible = false
         binding.lyricsEmptyState.isVisible = false
 
-        viewLifecycleOwner.lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                // 1. Check local offline LRC file first across storage volumes
-                checkOfflineLrcFile(appContext, cleanArtist, cleanTitle, album, path)
-                    // 2. Check rotating streaming cache lyrics (zero-network offline parity)
-                    ?: onlineTrackId?.let { streamingCacheManager.getCachedLyrics(it) }
-                    // 3. Fetch from progressive LrcLib network client only when metadata is known
-                    ?: if (remoteTitle.isNotBlank() && remoteArtist.isNotBlank()) {
-                        lrcLibClient.getLyrics(remoteTitle, remoteArtist, remoteAlbum, durationSec)
-                    } else {
-                        LyricsResult()
-                    }
-            }
-
-            currentLyricsResult = result
-            binding.lyricsProgress.isVisible = false
-
-            when {
-                result.hasSyncedLyrics -> {
-                    lyricLineAdapter?.submitList(result.syncedLyrics)
-                    binding.lyricsRecycler.isVisible = true
-                    binding.lyricsPlainScroll.isVisible = false
-                    binding.lyricsEmptyState.isVisible = false
-
-                    // Immediately jump to current playback position on load
-                    val currentMs = playbackModel.positionDs.value * 100
-                    val activeIndex = result.syncedLyrics.indexOfLast { it.timeMs <= currentMs }
-                    if (activeIndex >= 0) {
-                        lyricLineAdapter?.setActiveLine(activeIndex)
-                        if (isAutoScrollEnabled) {
-                            binding.lyricsRecycler.post {
-                                scrollToActivePosition(activeIndex, smooth = false)
-                            }
+        lyricsLoadJob =
+            viewLifecycleOwner.lifecycleScope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    // 1. Check local offline LRC file first across storage volumes
+                    checkOfflineLrcFile(appContext, cleanArtist, cleanTitle, album, path)
+                        // 2. Check rotating streaming cache lyrics (zero-network offline parity)
+                        ?: onlineTrackId?.let { streamingCacheManager.getCachedLyrics(it) }
+                        // 3. Fetch from progressive LrcLib network client only when metadata is known
+                        ?: if (remoteTitle.isNotBlank() && remoteArtist.isNotBlank()) {
+                            lrcLibClient.getLyrics(remoteTitle, remoteArtist, remoteAlbum, durationSec)
                         } else {
-                            binding.lyricsRecycler.scrollToPosition(activeIndex)
+                            LyricsResult()
+                        }
+                }
+
+                val activeBinding = this@LyricsBottomSheetDialogFragment.binding ?: return@launch
+                currentLyricsResult = result
+                activeBinding.lyricsProgress.isVisible = false
+
+                when {
+                    result.hasSyncedLyrics -> {
+                        lyricLineAdapter?.submitList(result.syncedLyrics)
+                        activeBinding.lyricsRecycler.isVisible = true
+                        activeBinding.lyricsPlainScroll.isVisible = false
+                        activeBinding.lyricsEmptyState.isVisible = false
+
+                        // Immediately jump to current playback position on load
+                        val currentMs = playbackModel.positionDs.value * 100
+                        val activeIndex =
+                            LyricsSyncPolicy.findActiveLineIndex(result.syncedLyrics, currentMs)
+                        if (activeIndex >= 0) {
+                            lyricLineAdapter?.setActiveLine(activeIndex)
+                            if (isAutoScrollEnabled) {
+                                activeBinding.lyricsRecycler.post {
+                                    scrollToActivePosition(
+                                        activeIndex,
+                                        smooth = false,
+                                        ignoreCooldown = true,
+                                    )
+                                }
+                            } else {
+                                activeBinding.lyricsRecycler.scrollToPosition(activeIndex)
+                            }
                         }
                     }
-                }
-                result.hasPlainLyrics -> {
-                    binding.lyricsPlainText.text = result.plainLyrics
-                    binding.lyricsPlainScroll.isVisible = true
-                    binding.lyricsRecycler.isVisible = false
-                    binding.lyricsEmptyState.isVisible = false
-                }
-                result.isInstrumental -> {
-                    binding.lyricsEmptyState.text = getString(R.string.lyrics_instrumental)
-                    binding.lyricsEmptyState.isVisible = true
-                    binding.lyricsRecycler.isVisible = false
-                    binding.lyricsPlainScroll.isVisible = false
-                }
-                else -> {
-                    val isOffline = !NetworkUtil.isConnected(appContext)
-                    binding.lyricsEmptyState.text = if (isOffline) {
-                        getString(R.string.lyrics_offline)
-                    } else {
-                        getString(R.string.lyrics_none)
+                    result.hasPlainLyrics -> {
+                        activeBinding.lyricsPlainText.text = result.plainLyrics
+                        activeBinding.lyricsPlainScroll.isVisible = true
+                        activeBinding.lyricsRecycler.isVisible = false
+                        activeBinding.lyricsEmptyState.isVisible = false
                     }
-                    binding.lyricsEmptyState.isVisible = true
-                    binding.lyricsRecycler.isVisible = false
-                    binding.lyricsPlainScroll.isVisible = false
+                    result.isInstrumental -> {
+                        activeBinding.lyricsEmptyState.text = getString(R.string.lyrics_instrumental)
+                        activeBinding.lyricsEmptyState.isVisible = true
+                        activeBinding.lyricsRecycler.isVisible = false
+                        activeBinding.lyricsPlainScroll.isVisible = false
+                    }
+                    else -> {
+                        val isOffline = !NetworkUtil.isConnected(appContext)
+                        activeBinding.lyricsEmptyState.text = if (isOffline) {
+                            getString(R.string.lyrics_offline)
+                        } else {
+                            getString(R.string.lyrics_none)
+                        }
+                        activeBinding.lyricsEmptyState.isVisible = true
+                        activeBinding.lyricsRecycler.isVisible = false
+                        activeBinding.lyricsPlainScroll.isVisible = false
+                    }
                 }
             }
-        }
     }
 
     private fun checkOfflineLrcFile(
@@ -376,6 +504,14 @@ class LyricsBottomSheetDialogFragment : ViewBindingBottomSheetDialogFragment<Dia
 
     override fun onDestroyBinding(binding: DialogLyricsBinding) {
         super.onDestroyBinding(binding)
+        lyricsLoadJob?.cancel()
+        lyricsLoadJob = null
+        currentLyricsResult = null
+        scrollCooldown.clear()
+        recyclerUserScrolling = false
+        binding.lyricsRecycler.removeOnScrollListener(lyricsScrollListener)
+        binding.lyricsPlainScroll.setOnTouchListener(null)
+        binding.lyricsRecycler.adapter = null
         lyricLineAdapter = null
     }
 }

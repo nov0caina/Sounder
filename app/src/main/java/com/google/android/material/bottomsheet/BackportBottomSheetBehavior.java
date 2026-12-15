@@ -118,7 +118,7 @@ public class BackportBottomSheetBehavior<V extends View> extends CoordinatorLayo
      */
     public abstract void onSlide(@NonNull View bottomSheet, float slideOffset);
 
-    void onLayout(@NonNull View bottomSheet) {}
+    public void onLayout(@NonNull View bottomSheet) {}
   }
 
   /** The bottom sheet is dragging. */
@@ -308,6 +308,8 @@ public class BackportBottomSheetBehavior<V extends View> extends CoordinatorLayo
   @Nullable ViewDragHelper viewDragHelper;
 
   private boolean ignoreEvents;
+
+  private boolean isMidLayout = false;
 
   private int lastNestedScrollDy;
 
@@ -567,41 +569,46 @@ public class BackportBottomSheetBehavior<V extends View> extends CoordinatorLayo
     }
 
     int savedTop = child.getTop();
-    // First let the parent lay it out
-    parent.onLayoutChild(child, layoutDirection);
-    // Offset the bottom sheet
-    parentWidth = parent.getWidth();
-    parentHeight = parent.getHeight();
-    childHeight = child.getHeight();
-    if (parentHeight - childHeight < insetTop) {
-      if (paddingTopSystemWindowInsets) {
-        // If the bottomsheet would land in the middle of the status bar when fully expanded add
-        // extra space to make sure it goes all the way up or up to max height if it is specified.
-        childHeight = (maxHeight == NO_MAX_SIZE) ? parentHeight : min(parentHeight, maxHeight);
-      } else {
-        // If we don't want the bottomsheet to go under the status bar we cap its height
-        int insetHeight = parentHeight - insetTop;
-        childHeight = (maxHeight == NO_MAX_SIZE) ? insetHeight : min(insetHeight, maxHeight);
+    isMidLayout = true;
+    try {
+      // First let the parent lay it out
+      parent.onLayoutChild(child, layoutDirection);
+      // Offset the bottom sheet
+      parentWidth = parent.getWidth();
+      parentHeight = parent.getHeight();
+      childHeight = child.getHeight();
+      if (parentHeight - childHeight < insetTop) {
+        if (paddingTopSystemWindowInsets) {
+          // If the bottomsheet would land in the middle of the status bar when fully expanded add
+          // extra space to make sure it goes all the way up or up to max height if it is specified.
+          childHeight = (maxHeight == NO_MAX_SIZE) ? parentHeight : min(parentHeight, maxHeight);
+        } else {
+          // If we don't want the bottomsheet to go under the status bar we cap its height
+          int insetHeight = parentHeight - insetTop;
+          childHeight = (maxHeight == NO_MAX_SIZE) ? insetHeight : min(insetHeight, maxHeight);
+        }
       }
-    }
-    fitToContentsOffset = max(0, parentHeight - childHeight);
-    calculateHalfExpandedOffset();
-    calculateCollapsedOffset();
+      fitToContentsOffset = max(0, parentHeight - childHeight);
+      calculateHalfExpandedOffset();
+      calculateCollapsedOffset();
 
-    if (state == STATE_EXPANDED) {
-      ViewCompat.offsetTopAndBottom(child, getExpandedOffset());
-    } else if (state == STATE_HALF_EXPANDED) {
-      ViewCompat.offsetTopAndBottom(child, halfExpandedOffset);
-    } else if (hideable && state == STATE_HIDDEN) {
-      ViewCompat.offsetTopAndBottom(child, parentHeight);
-    } else if (state == STATE_COLLAPSED) {
-      ViewCompat.offsetTopAndBottom(child, collapsedOffset);
-    } else if (state == STATE_DRAGGING || state == STATE_SETTLING) {
-      ViewCompat.offsetTopAndBottom(child, savedTop - child.getTop());
-    }
-    updateDrawableForTargetState(state, /* animate= */ false);
+      if (state == STATE_EXPANDED) {
+        ViewCompat.offsetTopAndBottom(child, getExpandedOffset());
+      } else if (state == STATE_HALF_EXPANDED) {
+        ViewCompat.offsetTopAndBottom(child, halfExpandedOffset);
+      } else if (hideable && state == STATE_HIDDEN) {
+        ViewCompat.offsetTopAndBottom(child, parentHeight);
+      } else if (state == STATE_COLLAPSED) {
+        ViewCompat.offsetTopAndBottom(child, collapsedOffset);
+      } else if (state == STATE_DRAGGING || state == STATE_SETTLING) {
+        ViewCompat.offsetTopAndBottom(child, savedTop - child.getTop());
+      }
+      updateDrawableForTargetState(state, /* animate= */ false);
 
-    nestedScrollingChildRef = new WeakReference<>(findScrollingChild(child));
+      nestedScrollingChildRef = new WeakReference<>(findScrollingChild(child));
+    } finally {
+      isMidLayout = false;
+    }
 
     for (int i = 0; i < callbacks.size(); i++) {
       callbacks.get(i).onLayout(child);
@@ -1116,6 +1123,15 @@ public class BackportBottomSheetBehavior<V extends View> extends CoordinatorLayo
     if (viewRef == null || viewRef.get() == null) {
       return -1;
     }
+    if (isMidLayout) {
+      if (state == STATE_EXPANDED) {
+        return 1f;
+      } else if (state == STATE_HIDDEN) {
+        return -1f;
+      } else {
+        return 0f;
+      }
+    }
 
     return calculateSlideOffsetWithTop(viewRef.get().getTop());
   }
@@ -1559,10 +1575,13 @@ public class BackportBottomSheetBehavior<V extends View> extends CoordinatorLayo
   }
 
   private float calculateSlideOffsetWithTop(int top) {
-      return
-          (top > collapsedOffset || collapsedOffset == getExpandedOffset())
-              ? (float) (collapsedOffset - top) / (parentHeight - collapsedOffset)
-              : (float) (collapsedOffset - top) / (collapsedOffset - getExpandedOffset());
+    if (top > collapsedOffset || collapsedOffset == getExpandedOffset()) {
+      int denom = parentHeight - collapsedOffset;
+      return denom == 0 ? 0f : (float) (collapsedOffset - top) / denom;
+    } else {
+      int denom = collapsedOffset - getExpandedOffset();
+      return denom == 0 ? 0f : (float) (collapsedOffset - top) / denom;
+    }
   }
 
   private void reset() {

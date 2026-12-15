@@ -84,6 +84,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     private val hapticThrottle = SeekBarHapticThrottle()
     private var baseThumbHeightPx: Int = 0
     private var baseThumbWidthPx: Int = 0
+    private var lastFormattedSeconds: Long = -1L
     private var thumbHeightAnimation: SpringAnimation? = null
     private var thumbWidthAnimation: SpringAnimation? = null
 
@@ -115,9 +116,12 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
             // to jump around).
             if (from <= durationDs && !isActivated) {
                 binding.seekBarSlider.value = from.toFloat()
-                // We would want to keep this in the listener, but the listener only fires when
-                // a value changes completely, and sometimes that does not happen with this view.
-                binding.seekBarPosition.text = from.formatDurationDs(true)
+                // Format position text only when the whole-second value changes (1 Hz instead of 10 Hz).
+                val wholeSeconds = from / 10L
+                if (wholeSeconds != lastFormattedSeconds) {
+                    lastFormattedSeconds = wholeSeconds
+                    binding.seekBarPosition.text = from.formatDurationDs(true)
+                }
             }
         }
 
@@ -187,7 +191,12 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     }
 
     override fun onValueChange(slider: Slider, value: Float, fromUser: Boolean) {
-        binding.seekBarPosition.text = value.toLong().formatDurationDs(true)
+        val posDs = value.toLong()
+        val wholeSeconds = posDs / 10L
+        if (wholeSeconds != lastFormattedSeconds || fromUser) {
+            lastFormattedSeconds = wholeSeconds
+            binding.seekBarPosition.text = posDs.formatDurationDs(true)
+        }
         if (
             fromUser &&
                 isActivated &&

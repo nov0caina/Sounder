@@ -9,11 +9,12 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import coil3.load
-import coil3.request.crossfade
+import coil3.request.transitionFactory
 import coil3.util.CoilUtils
 import kotlin.math.roundToInt
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.ItemHomeQuickAccessBinding
+import org.nov0caina.sounder.image.coil.NetworkOnlyCrossfadeTransitionFactory
 import org.nov0caina.sounder.online.model.QuickAccessItem
 import org.nov0caina.sounder.ui.MotionPhysics
 import org.nov0caina.sounder.ui.ResponsiveLayoutMetrics.QuickAccessLayoutMode
@@ -81,6 +82,7 @@ class HomeQuickAccessAdapter(
     ) : RecyclerView.ViewHolder(binding.root) {
 
         private var appliedMode: QuickAccessLayoutMode? = null
+        private var boundCoverKey: String? = null
 
         init {
             binding.root.attachSpringTouchFeedback(MotionPhysics.DEFAULT_SQUISH_SCALE)
@@ -224,43 +226,55 @@ class HomeQuickAccessAdapter(
                     org.nov0caina.sounder.online.cache.StreamingCacheManager.findCachedCoverFile(it)
                 }
 
-            CoilUtils.dispose(binding.quickAccessImage)
-            if (item.isFavorites) {
-                binding.quickAccessImage.setImageDrawable(null)
-                binding.quickAccessImage.isVisible = false
-                binding.quickAccessIcon.isVisible = true
-                binding.quickAccessIcon.setImageResource(item.iconRes ?: R.drawable.ic_favorite_24)
-            } else if (localCoverFile != null) {
-                binding.quickAccessIcon.isVisible = false
-                binding.quickAccessImage.isVisible = true
-                binding.quickAccessImage.load(localCoverFile) {
-                    crossfade(true)
-                    listener(
-                        onError = { _, _ ->
-                            binding.quickAccessImage.isVisible = false
-                            binding.quickAccessIcon.isVisible = true
-                            binding.quickAccessIcon.setImageResource(item.iconRes ?: R.drawable.ic_song_24)
-                        }
-                    )
+            val fallbackIconRes = item.iconRes ?: if (item.isFavorites) R.drawable.ic_favorite_24 else R.drawable.ic_song_24
+            val nextCoverKey = when {
+                item.isFavorites -> "favorites:$fallbackIconRes"
+                localCoverFile != null -> "file:${localCoverFile.absolutePath}:${localCoverFile.lastModified()}"
+                !item.imageUrl.isNullOrBlank() -> "url:${item.imageUrl}"
+                else -> "placeholder:$fallbackIconRes"
+            }
+
+            if (boundCoverKey != nextCoverKey) {
+                boundCoverKey = nextCoverKey
+                if (item.isFavorites) {
+                    CoilUtils.dispose(binding.quickAccessImage)
+                    binding.quickAccessImage.setImageDrawable(null)
+                    binding.quickAccessImage.isVisible = false
+                    binding.quickAccessIcon.isVisible = true
+                    binding.quickAccessIcon.setImageResource(fallbackIconRes)
+                } else if (localCoverFile != null) {
+                    binding.quickAccessIcon.isVisible = false
+                    binding.quickAccessImage.isVisible = true
+                    binding.quickAccessImage.load(localCoverFile) {
+                        transitionFactory(NetworkOnlyCrossfadeTransitionFactory.INSTANCE)
+                        listener(
+                            onError = { _, _ ->
+                                binding.quickAccessImage.isVisible = false
+                                binding.quickAccessIcon.isVisible = true
+                                binding.quickAccessIcon.setImageResource(fallbackIconRes)
+                            }
+                        )
+                    }
+                } else if (!item.imageUrl.isNullOrBlank()) {
+                    binding.quickAccessIcon.isVisible = false
+                    binding.quickAccessImage.isVisible = true
+                    binding.quickAccessImage.load(item.imageUrl) {
+                        transitionFactory(NetworkOnlyCrossfadeTransitionFactory.INSTANCE)
+                        listener(
+                            onError = { _, _ ->
+                                binding.quickAccessImage.isVisible = false
+                                binding.quickAccessIcon.isVisible = true
+                                binding.quickAccessIcon.setImageResource(fallbackIconRes)
+                            }
+                        )
+                    }
+                } else {
+                    CoilUtils.dispose(binding.quickAccessImage)
+                    binding.quickAccessImage.setImageDrawable(null)
+                    binding.quickAccessImage.isVisible = false
+                    binding.quickAccessIcon.isVisible = true
+                    binding.quickAccessIcon.setImageResource(fallbackIconRes)
                 }
-            } else if (!item.imageUrl.isNullOrBlank()) {
-                binding.quickAccessIcon.isVisible = false
-                binding.quickAccessImage.isVisible = true
-                binding.quickAccessImage.load(item.imageUrl) {
-                    crossfade(true)
-                    listener(
-                        onError = { _, _ ->
-                            binding.quickAccessImage.isVisible = false
-                            binding.quickAccessIcon.isVisible = true
-                            binding.quickAccessIcon.setImageResource(item.iconRes ?: R.drawable.ic_song_24)
-                        }
-                    )
-                }
-            } else {
-                binding.quickAccessImage.setImageDrawable(null)
-                binding.quickAccessImage.isVisible = false
-                binding.quickAccessIcon.isVisible = true
-                binding.quickAccessIcon.setImageResource(item.iconRes ?: R.drawable.ic_song_24)
             }
 
             bindInteractiveState(item)

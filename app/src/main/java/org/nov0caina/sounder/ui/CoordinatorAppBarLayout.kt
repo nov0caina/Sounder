@@ -22,14 +22,12 @@ import android.content.Context
 import android.util.AttributeSet
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewTreeObserver
 import android.view.animation.AnimationUtils
 import androidx.annotation.AttrRes
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.content.res.ResourcesCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.appbar.AppBarLayout
-import org.nov0caina.sounder.util.coordinatorLayoutBehavior
 import timber.log.Timber as L
 
 /**
@@ -49,30 +47,11 @@ open class CoordinatorAppBarLayout
 constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr: Int = 0) :
     AppBarLayout(context, attrs, defStyleAttr) {
     private var scrollingChild: View? = null
-
-    private val tConsumed = IntArray(2)
-    private val onPreDraw = ViewTreeObserver.OnPreDrawListener {
-        val child = findScrollingChild()
-
-        if (child != null) {
-            val coordinator = parent as CoordinatorLayout
-            coordinatorLayoutBehavior?.onNestedPreScroll(
-                coordinator,
-                this,
-                coordinator,
-                0,
-                0,
-                tConsumed,
-                0,
-            )
-        }
-
-        true
-    }
+    private val childLayoutListener =
+        View.OnLayoutChangeListener { view, _, _, _, _, _, _, _, _ -> syncLiftState(view) }
 
     init {
         fitsSystemWindows = true
-        viewTreeObserver.addOnPreDrawListener(onPreDraw)
     }
 
     /**
@@ -87,29 +66,53 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
         }
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        post { syncLiftState() }
+    }
+
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        viewTreeObserver.removeOnPreDrawListener(onPreDraw)
-        scrollingChild = null
+        clearScrollingChild()
+    }
+
+    override fun setLiftOnScrollTargetView(liftOnScrollTargetView: View?) {
+        clearScrollingChild()
+        super.setLiftOnScrollTargetView(liftOnScrollTargetView)
+        scrollingChild = liftOnScrollTargetView
+        liftOnScrollTargetView?.addOnLayoutChangeListener(childLayoutListener)
+        syncLiftState(liftOnScrollTargetView)
     }
 
     override fun setLiftOnScrollTargetViewId(liftOnScrollTargetViewId: Int) {
+        clearScrollingChild()
         super.setLiftOnScrollTargetViewId(liftOnScrollTargetViewId)
-        // Sometimes we dynamically set the scrolling child [such as in HomeFragment], so clear it
-        // and re-draw when that occurs.
+        syncLiftState()
+    }
+
+    /** Synchronize lifted visual state with the current scrolling target without OnPreDraw polling. */
+    fun syncLiftState(targetView: View? = findScrollingChild()) {
+        if (parent !is CoordinatorLayout) return
+        val lifted = targetView != null && (targetView.canScrollVertically(-1) || targetView.scrollY > 0)
+        setLifted(lifted)
+    }
+
+    private fun clearScrollingChild() {
+        scrollingChild?.removeOnLayoutChangeListener(childLayoutListener)
         scrollingChild = null
-        onPreDraw.onPreDraw()
     }
 
     private fun findScrollingChild(): View? {
-        // Roll some custom code for finding our scrolling view. This can be anything as long as
-        // it updates this layout in it's onNestedPreScroll call.
         if (scrollingChild == null) {
             if (
                 liftOnScrollTargetViewId != View.NO_ID &&
                     liftOnScrollTargetViewId != ResourcesCompat.ID_NULL
             ) {
-                scrollingChild = (parent as? ViewGroup)?.findViewById(liftOnScrollTargetViewId)
+                val resolved = (parent as? ViewGroup)?.findViewById<View>(liftOnScrollTargetViewId)
+                if (resolved != null) {
+                    scrollingChild = resolved
+                    resolved.addOnLayoutChangeListener(childLayoutListener)
+                }
             }
         }
 

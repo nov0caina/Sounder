@@ -139,4 +139,38 @@ class BottomNavTabPolicyTest {
             BottomNavTabPolicy.targetGraphForCrossTabOnlineNavigation(R.id.tab_discover_graph),
         )
     }
+
+    @Test
+    fun dialogAndMappingHelpers_coverAllInnerDialogsAndGraphMappings() {
+        val missingEarlierDialogs =
+            listOf(
+                R.id.album_song_sort_dialog,
+                R.id.artist_song_sort_dialog,
+                R.id.genre_song_sort_dialog,
+                R.id.playlist_song_sort_dialog,
+                R.id.online_album_menu_dialog,
+                R.id.online_artist_menu_dialog,
+                R.id.online_album_detail_dialog,
+            )
+        for (dialogId in missingEarlierDialogs) {
+            assertTrue(BottomNavTabPolicy.isDialogDestination(dialogId))
+            assertNull(
+                BottomNavTabPolicy.resolveBottomNavTabId(
+                    backStackIds = listOf(R.id.inner, R.id.tab_home_graph, dialogId),
+                    currentDestinationId = dialogId,
+                )
+            )
+        }
+        assertFalse(BottomNavTabPolicy.isDialogDestination(R.id.home_feed_fragment))
+
+        assertEquals(R.id.nav_home, BottomNavTabPolicy.navItemIdForGraph(R.id.tab_home_graph))
+        assertEquals(R.id.nav_search, BottomNavTabPolicy.navItemIdForGraph(R.id.tab_discover_graph))
+        assertEquals(R.id.nav_library, BottomNavTabPolicy.navItemIdForGraph(R.id.tab_library_graph))
+        assertEquals(R.id.tab_home_graph, BottomNavTabPolicy.graphIdForNavItem(R.id.nav_home))
+        assertEquals(R.id.tab_discover_graph, BottomNavTabPolicy.graphIdForNavItem(R.id.nav_search))
+        assertEquals(R.id.tab_library_graph, BottomNavTabPolicy.graphIdForNavItem(R.id.nav_library))
+        assertEquals(R.id.home_feed_fragment, BottomNavTabPolicy.rootDestinationIdForGraph(R.id.tab_home_graph))
+        assertEquals(R.id.discover_fragment, BottomNavTabPolicy.rootDestinationIdForGraph(R.id.tab_discover_graph))
+        assertEquals(R.id.home_fragment, BottomNavTabPolicy.rootDestinationIdForGraph(R.id.tab_library_graph))
+    }
 }

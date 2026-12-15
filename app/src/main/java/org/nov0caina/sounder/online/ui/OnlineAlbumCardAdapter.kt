@@ -6,12 +6,10 @@ import androidx.core.view.isVisible
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
-import coil3.load
-import coil3.request.crossfade
-import coil3.util.CoilUtils
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.ItemOnlineAlbumCardBinding
 import org.nov0caina.sounder.online.model.OnlineAlbumSummary
+import org.nov0caina.sounder.playback.ui.loadWithPairedGlow
 import org.nov0caina.sounder.ui.MotionPhysics
 import org.nov0caina.sounder.ui.attachSpringTouchFeedback
 
@@ -30,6 +28,8 @@ class OnlineAlbumCardAdapter(
             }
         }
     }
+
+    override fun getItemViewType(position: Int): Int = R.layout.item_online_album_card
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val binding = ItemOnlineAlbumCardBinding.inflate(
@@ -53,6 +53,7 @@ class OnlineAlbumCardAdapter(
         }
 
         private var appliedGridMode: Boolean? = null
+        private var boundCoverKey: String? = null
 
         private fun dpToPx(dp: Int): Int =
             (dp * itemView.resources.displayMetrics.density + 0.5f).toInt()
@@ -99,16 +100,16 @@ class OnlineAlbumCardAdapter(
             binding.albumYear.isVisible = !album.year.isNullOrBlank()
             binding.albumYear.text = album.year
 
-            CoilUtils.dispose(binding.albumCover)
-            binding.albumCover.setImageDrawable(null)
-            if (!album.coverUrl.isNullOrBlank()) {
-                binding.albumCover.load(album.coverUrl) {
-                    crossfade(true)
-                }
-                binding.albumAmbientGlow.bindData(album.coverUrl, album.coverUrl)
-            } else {
-                binding.albumCover.setImageResource(R.drawable.ic_album_48)
-                binding.albumAmbientGlow.clearGlow()
+            val nextCoverKey = "url:${album.coverUrl.orEmpty()}"
+            if (boundCoverKey != nextCoverKey) {
+                boundCoverKey = nextCoverKey
+                binding.albumCover.loadWithPairedGlow(
+                    data = album.coverUrl,
+                    glowView = binding.albumAmbientGlow,
+                    key = album.coverUrl,
+                    crossfade = true,
+                    fallbackRes = R.drawable.ic_album_48,
+                )
             }
 
             binding.root.setOnClickListener {

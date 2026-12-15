@@ -68,9 +68,9 @@ class PlaybackBarFragment : ViewBindingFragment<FragmentPlaybackBarBinding>() {
             }
         }
 
-        // Set up marquee on song information
-        binding.playbackSong.isSelected = true
-        binding.playbackInfo.isSelected = true
+        // Set up marquee on song information (active only while started)
+        binding.playbackSong.isSelected = false
+        binding.playbackInfo.isSelected = false
 
         // Set up actions
         binding.playbackPlayPause.apply {
@@ -89,6 +89,22 @@ class PlaybackBarFragment : ViewBindingFragment<FragmentPlaybackBarBinding>() {
             playbackModel.isShuffled,
             ::updateBarAction,
         )
+    }
+
+    override fun onStart() {
+        super.onStart()
+        binding?.apply {
+            playbackSong.isSelected = true
+            playbackInfo.isSelected = true
+        }
+    }
+
+    override fun onStop() {
+        binding?.apply {
+            playbackSong.isSelected = false
+            playbackInfo.isSelected = false
+        }
+        super.onStop()
     }
 
     override fun onDestroyBinding(binding: FragmentPlaybackBarBinding) {
@@ -143,14 +159,18 @@ class PlaybackBarFragment : ViewBindingFragment<FragmentPlaybackBarBinding>() {
     }
 
     private fun updatePosition(positionDs: Long) {
+        val currentBinding = binding ?: return
+        if (!currentBinding.root.isShown && playbackModel.isPlaying.value) {
+            return
+        }
         val currentSong = playbackModel.song.value
         if (currentSong != null && currentSong.durationMs > 0) {
             val maxDs = currentSong.durationMs.msToDs().toInt()
-            if (binding?.playbackProgressBar?.max != maxDs) {
-                binding?.playbackProgressBar?.max = maxDs
+            if (currentBinding.playbackProgressBar.max != maxDs) {
+                currentBinding.playbackProgressBar.max = maxDs
             }
         }
-        requireBinding().playbackProgressBar.progress = positionDs.toInt()
+        currentBinding.playbackProgressBar.progress = positionDs.toInt()
     }
 
     private fun updateBarAction(

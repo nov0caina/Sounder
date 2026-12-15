@@ -31,10 +31,17 @@ import androidx.car.app.mediaextensions.MetadataExtras
 import androidx.core.app.NotificationCompat
 import androidx.media.app.NotificationCompat.MediaStyle
 import androidx.media.session.MediaButtonReceiver
-import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.nov0caina.sounder.BuildConfig
 import org.nov0caina.sounder.ForegroundListener
 import org.nov0caina.sounder.ForegroundServiceNotification
@@ -42,6 +49,7 @@ import org.nov0caina.sounder.IntegerTable
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.image.BitmapProvider
 import org.nov0caina.sounder.image.ImageSettings
+import org.nov0caina.sounder.list.adapter.UpdateInstructions
 import org.nov0caina.sounder.music.resolve
 import org.nov0caina.sounder.music.resolveNames
 import org.nov0caina.sounder.music.service.MediaSessionUID
@@ -92,6 +100,12 @@ private constructor(
     }
 
     private val mediaSession = MediaSessionCompat(context, context.packageName)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var isReleased = false
+    private var queueBuildJob: Job? = null
+    private var publishedWindow: MediaSessionQueueWindowPolicy.WindowBounds? = null
+    private var lastNotificationIsPlaying: Boolean? = null
+
     val token: MediaSessionCompat.Token
         get() = mediaSession.sessionToken
 
@@ -116,6 +130,10 @@ private constructor(
      * the [PlaybackNotification].
      */
     fun release() {
+        isReleased = true
+        queueBuildJob?.cancel()
+        queueBuildJob = null
+        scope.cancel()
         bitmapProvider.release()
         playbackManager.removeListener(this)
         imageSettings.unregisterListener(this)
@@ -130,10 +148,21 @@ private constructor(
     override fun onIndexMoved(index: Int) {
         updateMediaMetadata(playbackManager.currentSong, playbackManager.parent)
         invalidateSessionState()
+        val queue = playbackManager.queue
+        if (
+            MediaSessionQueueWindowPolicy.shouldRecenter(
+                activeIndex = index,
+                queueSize = queue.size,
+                currentWindow = publishedWindow,
+            )
+        ) {
+            updateQueue(queue, index, debounceMs = 0L)
+        }
     }
 
     override fun onQueueChanged(queue: List<Song>, index: Int, change: QueueChange) {
-        updateQueue(queue)
+        val debounce = if (change.instructions is UpdateInstructions.Move) QUEUE_MOVE_DEBOUNCE_MS else 0L
+        updateQueue(queue, index, debounceMs = debounce)
         when (change.type) {
             // Nothing special to do with mapping changes.
             QueueChange.Type.MAPPING -> {}
@@ -146,7 +175,7 @@ private constructor(
     }
 
     override fun onQueueReordered(queue: List<Song>, index: Int, isShuffled: Boolean) {
-        updateQueue(queue)
+        updateQueue(queue, index, debounceMs = 0L)
         invalidateSessionState()
         mediaSession.setShuffleMode(
             if (isShuffled) {
@@ -165,15 +194,19 @@ private constructor(
         isShuffled: Boolean,
     ) {
         updateMediaMetadata(playbackManager.currentSong, parent)
-        updateQueue(queue)
+        updateQueue(queue, index, debounceMs = 0L)
         invalidateSessionState()
     }
 
     override fun onProgressionChanged(progression: Progression) {
         invalidateSessionState()
-        notification.updatePlaying(playbackManager.progression.isPlaying)
-        if (!bitmapProvider.isBusy) {
-            foregroundListener.updateForeground(ForegroundListener.Change.MEDIA_SESSION)
+        val isPlaying = playbackManager.progression.isPlaying
+        if (lastNotificationIsPlaying != isPlaying) {
+            lastNotificationIsPlaying = isPlaying
+            notification.updatePlaying(isPlaying)
+            if (!bitmapProvider.isBusy) {
+                foregroundListener.updateForeground(ForegroundListener.Change.MEDIA_SESSION)
+            }
         }
     }
 
@@ -269,6 +302,12 @@ private constructor(
             builder.putLong(MediaMetadataCompat.METADATA_KEY_YEAR, it.year.toLong())
         }
 
+        // Publish text metadata immediately so locksreen / media controls never stall on bitmap decode.
+        val textMetadata = builder.build()
+        mediaSession.setMetadata(textMetadata)
+        notification.updateMetadata(textMetadata)
+        foregroundListener.updateForeground(ForegroundListener.Change.MEDIA_SESSION)
+
         // We are normally supposed to use URIs for album art, but that removes some of the
         // nice things we can do like square cropping (we crop at runtime since it lets us avoid
         // heavy image processing pipelines) or high quality covers (the default lower downsamples
@@ -285,42 +324,67 @@ private constructor(
                     // quality than the URI loading.
                     builder
                         .size(MediaSessionCompat.getBitmapDimensionLimit())
-                        .memoryCachePolicy(CachePolicy.READ_ONLY)
-                        .allowHardware(Build.VERSION.SDK_INT < 37)
+                        .allowHardware(false)
 
                 override fun onCompleted(bitmap: Bitmap?) {
+                    if (isReleased) return
                     L.d("Bitmap loaded, applying media session and posting notification")
                     if (bitmap != null) {
                         builder.putBitmap(MediaMetadataCompat.METADATA_KEY_ART, bitmap)
                         builder.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, bitmap)
+                        val fullMetadata = builder.build()
+                        mediaSession.setMetadata(fullMetadata)
+                        notification.updateMetadata(fullMetadata)
+                        foregroundListener.updateForeground(ForegroundListener.Change.MEDIA_SESSION)
                     }
-                    val metadata = builder.build()
-                    mediaSession.setMetadata(metadata)
-                    notification.updateMetadata(metadata)
-                    foregroundListener.updateForeground(ForegroundListener.Change.MEDIA_SESSION)
                 }
             },
         )
     }
 
     /**
-     * Upload a new queue to the [MediaSessionCompat].
-     *
-     * @param queue The current queue to upload.
+     * Upload a bounded sliding-window slice of [queue] centered around [activeIndex] to the
+     * [MediaSessionCompat] off the main thread while preserving absolute queue indices.
      */
-    private fun updateQueue(queue: List<Song>) {
-        val queueItems = queue.mapIndexed { i, song ->
-            val description =
-                song.toMediaDescription(
-                    context,
-                    { putInt(MediaSessionInterface.KEY_QUEUE_POS, i) },
-                )
-            // Store the item index so we can then use the analogous index in the
-            // playback state.
-            MediaSessionCompat.QueueItem(description, i.toLong())
+    private fun updateQueue(queue: List<Song>, activeIndex: Int, debounceMs: Long = 0L) {
+        if (isReleased) return
+        val bounds = MediaSessionQueueWindowPolicy.computeWindow(queue.size, activeIndex)
+        if (bounds == null) {
+            queueBuildJob?.cancel()
+            queueBuildJob = null
+            publishedWindow = null
+            mediaSession.setQueue(emptyList())
+            return
         }
-        L.d("Uploading ${queueItems.size} songs to MediaSession queue")
-        mediaSession.setQueue(queueItems)
+
+        val windowSlice = queue.subList(bounds.start, bounds.endInclusive + 1).toList()
+        val startAbs = bounds.start
+        queueBuildJob?.cancel()
+        queueBuildJob =
+            scope.launch {
+                if (debounceMs > 0L) {
+                    delay(debounceMs)
+                }
+                val queueItems =
+                    withContext(Dispatchers.Default) {
+                        windowSlice.mapIndexed { offset, song ->
+                            val absIndex = startAbs + offset
+                            val description =
+                                song.toMediaDescription(
+                                    context,
+                                    { putInt(MediaSessionInterface.KEY_QUEUE_POS, absIndex) },
+                                )
+                            // Keep absolute queue index in QueueItem.id for activeQueueItemId parity.
+                            MediaSessionCompat.QueueItem(description, absIndex.toLong())
+                        }
+                    }
+                if (isReleased) return@launch
+                publishedWindow = bounds
+                L.d(
+                    "Uploading ${queueItems.size} windowed songs [$startAbs..${bounds.endInclusive}] to MediaSession queue"
+                )
+                mediaSession.setQueue(queueItems)
+            }
     }
 
     /** Invalidate the current [MediaSessionCompat]'s [PlaybackStateCompat]. */
@@ -379,7 +443,46 @@ private constructor(
     }
 
     companion object {
+        private const val QUEUE_MOVE_DEBOUNCE_MS = 150L
         private val emptyMetadata = MediaMetadataCompat.Builder().build()
+    }
+}
+
+/**
+ * Pure-JVM sliding-window policy bounding [MediaSessionCompat] queue serialization around the
+ * currently active track while preserving absolute queue indices.
+ */
+internal object MediaSessionQueueWindowPolicy {
+    const val BEFORE_COUNT = 25
+    const val AFTER_COUNT = 50
+    const val RECENTER_MARGIN = 10
+
+    data class WindowBounds(val start: Int, val endInclusive: Int)
+
+    fun computeWindow(queueSize: Int, activeIndex: Int): WindowBounds? {
+        if (queueSize <= 0) return null
+        val safeIndex = activeIndex.coerceIn(0, queueSize - 1)
+        val start = (safeIndex - BEFORE_COUNT).coerceAtLeast(0)
+        val endInclusive = (safeIndex + AFTER_COUNT).coerceAtMost(queueSize - 1)
+        return WindowBounds(start = start, endInclusive = endInclusive)
+    }
+
+    fun shouldRecenter(activeIndex: Int, queueSize: Int, currentWindow: WindowBounds?): Boolean {
+        if (queueSize <= 0) return false
+        if (currentWindow == null) return true
+        if (activeIndex < currentWindow.start || activeIndex > currentWindow.endInclusive) {
+            return true
+        }
+        if (currentWindow.start > 0 && activeIndex - currentWindow.start < RECENTER_MARGIN) {
+            return true
+        }
+        if (
+            currentWindow.endInclusive < queueSize - 1 &&
+                currentWindow.endInclusive - activeIndex < RECENTER_MARGIN
+        ) {
+            return true
+        }
+        return false
     }
 }
 

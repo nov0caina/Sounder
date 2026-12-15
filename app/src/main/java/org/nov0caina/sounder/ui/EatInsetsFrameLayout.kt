@@ -38,6 +38,9 @@ class EatInsetsFrameLayout
 constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr: Int = 0) :
     FrameLayout(context, attrs, defStyleAttr) {
     var onContentChangedListener: (() -> Unit)? = null
+    var blurBandTopY: Int = Int.MAX_VALUE
+
+    private val descendantRect = Rect()
 
     init {
         clipToPadding = false
@@ -50,18 +53,55 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
 
     override fun onDescendantInvalidated(child: View, target: View) {
         super.onDescendantInvalidated(child, target)
-        onContentChangedListener?.invoke()
+        val listener = onContentChangedListener ?: return
+        val thresholdY = blurBandTopY
+        if (thresholdY == Int.MAX_VALUE) return
+
+        descendantRect.set(0, 0, target.width, target.height)
+        try {
+            offsetDescendantRectToMyCoords(target, descendantRect)
+        } catch (_: IllegalArgumentException) {
+            return
+        }
+        if (shouldNotifyContentChange(descendantRect.bottom, thresholdY)) {
+            listener.invoke()
+        }
     }
 
     @Deprecated("Deprecated in Java")
     @Suppress("DEPRECATION")
     override fun invalidateChildInParent(location: IntArray?, dirty: Rect?): ViewParent? {
-        onContentChangedListener?.invoke()
+        val listener = onContentChangedListener
+        val thresholdY = blurBandTopY
+        if (listener != null && thresholdY != Int.MAX_VALUE) {
+            val shouldNotify =
+                if (dirty != null && location != null) {
+                    shouldNotifyContentChange(location[1] + dirty.bottom, thresholdY)
+                } else {
+                    true
+                }
+            if (shouldNotify) {
+                listener.invoke()
+            }
+        }
         return super.invalidateChildInParent(location, dirty)
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
-        onContentChangedListener?.invoke()
+        if (blurBandTopY != Int.MAX_VALUE) {
+            onContentChangedListener?.invoke()
+        }
+    }
+
+    companion object {
+        /**
+         * Returns true when a descendant dirty rectangle bottom (`targetBottomInContainer`) enters
+         * or lies below the active bottom glass band (`blurBandTopY`).
+         */
+        internal fun shouldNotifyContentChange(
+            targetBottomInContainer: Int,
+            blurBandTopY: Int,
+        ): Boolean = blurBandTopY != Int.MAX_VALUE && targetBottomInContainer > blurBandTopY
     }
 }

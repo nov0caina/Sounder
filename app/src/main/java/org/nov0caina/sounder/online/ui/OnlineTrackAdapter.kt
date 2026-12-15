@@ -3,14 +3,17 @@ package org.nov0caina.sounder.online.ui
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.core.view.isVisible
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import coil3.load
-import coil3.request.crossfade
 import coil3.request.error
+import coil3.request.transitionFactory
 import coil3.util.CoilUtils
 import java.io.File
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.ItemOnlineTrackBinding
+import org.nov0caina.sounder.image.coil.NetworkOnlyCrossfadeTransitionFactory
 import org.nov0caina.sounder.online.cache.StreamingCacheManager
 import org.nov0caina.sounder.online.model.OnlineTrack
 import org.nov0caina.sounder.ui.setAnimatedPlayingIndicator
@@ -26,64 +29,28 @@ class OnlineTrackAdapter(
     private val showRanking: Boolean = false,
     private val onTrackLongClick: ((OnlineTrack) -> Unit)? = null,
     private val onTrackMenuClick: ((OnlineTrack) -> Unit)? = onTrackLongClick
-) : RecyclerView.Adapter<OnlineTrackAdapter.ViewHolder>() {
-
-    private var items: List<OnlineTrack> = emptyList()
-
-    val currentList: List<OnlineTrack>
-        get() = items
+) : ListAdapter<OnlineTrack, OnlineTrackAdapter.ViewHolder>(DiffCallback) {
 
     var compactMode: Boolean = false
         set(value) {
             if (field != value) {
                 field = value
-                notifyDataSetChanged()
+                if (itemCount > 0) {
+                    notifyItemRangeChanged(0, itemCount)
+                }
             }
         }
-
-    fun submitList(newList: List<OnlineTrack>?, commitCallback: Runnable? = null) {
-        val target = newList ?: emptyList()
-        val old = items
-        if (old === target) {
-            commitCallback?.run()
-            return
-        }
-
-        when {
-            old.isEmpty() && target.isEmpty() -> {
-                commitCallback?.run()
-                return
-            }
-            old.isEmpty() -> {
-                items = target
-                notifyItemRangeInserted(0, target.size)
-            }
-            target.isEmpty() -> {
-                val count = old.size
-                items = emptyList()
-                notifyItemRangeRemoved(0, count)
-            }
-            isTrackPrefix(old, target) -> {
-                val start = old.size
-                items = target
-                notifyItemRangeInserted(start, target.size - start)
-            }
-            isTrackPrefix(target, old) -> {
-                val removeStart = target.size
-                val removeCount = old.size - target.size
-                items = target
-                notifyItemRangeRemoved(removeStart, removeCount)
-            }
-            else -> {
-                items = target
-                notifyDataSetChanged()
-            }
-        }
-        commitCallback?.run()
-    }
 
     companion object {
         const val PAYLOAD_STATE_CHANGED = "payload_state_changed"
+
+        internal object DiffCallback : DiffUtil.ItemCallback<OnlineTrack>() {
+            override fun areItemsTheSame(oldItem: OnlineTrack, newItem: OnlineTrack): Boolean =
+                oldItem.id == newItem.id
+
+            override fun areContentsTheSame(oldItem: OnlineTrack, newItem: OnlineTrack): Boolean =
+                oldItem == newItem
+        }
 
         internal fun isTrackPrefix(shorter: List<OnlineTrack>, longer: List<OnlineTrack>): Boolean {
             if (shorter.size >= longer.size) return false
@@ -99,12 +66,10 @@ class OnlineTrackAdapter(
      * reloading cover artwork or rebinding titles.
      */
     fun refreshTrackStates() {
-        if (items.isNotEmpty()) {
-            notifyItemRangeChanged(0, items.size, PAYLOAD_STATE_CHANGED)
+        if (itemCount > 0) {
+            notifyItemRangeChanged(0, itemCount, PAYLOAD_STATE_CHANGED)
         }
     }
-
-    override fun getItemCount(): Int = items.size
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val binding = ItemOnlineTrackBinding.inflate(
@@ -116,12 +81,12 @@ class OnlineTrackAdapter(
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-        holder.bind(items[position], position)
+        holder.bind(getItem(position), position)
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int, payloads: MutableList<Any>) {
         if (payloads.contains(PAYLOAD_STATE_CHANGED)) {
-            holder.bindInteractiveState(items[position], position)
+            holder.bindInteractiveState(getItem(position), position)
         } else {
             super.onBindViewHolder(holder, position, payloads)
         }
@@ -237,19 +202,18 @@ class OnlineTrackAdapter(
             }
             if (boundCoverKey != nextCoverKey) {
                 boundCoverKey = nextCoverKey
-                CoilUtils.dispose(binding.onlineTrackImage)
-                binding.onlineTrackImage.setImageDrawable(null)
                 if (localCoverFile != null) {
                     binding.onlineTrackImage.load(localCoverFile) {
-                        crossfade(true)
+                        transitionFactory(NetworkOnlyCrossfadeTransitionFactory.INSTANCE)
                         error(R.drawable.ic_song_24)
                     }
                 } else if (!track.artworkUrl.isNullOrBlank()) {
                     binding.onlineTrackImage.load(track.artworkUrl) {
-                        crossfade(true)
+                        transitionFactory(NetworkOnlyCrossfadeTransitionFactory.INSTANCE)
                         error(R.drawable.ic_song_24)
                     }
                 } else {
+                    CoilUtils.dispose(binding.onlineTrackImage)
                     binding.onlineTrackImage.setImageResource(R.drawable.ic_song_24)
                 }
             }

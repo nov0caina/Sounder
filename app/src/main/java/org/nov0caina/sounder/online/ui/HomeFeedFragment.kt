@@ -1,7 +1,5 @@
 package org.nov0caina.sounder.online.ui
 
-import android.animation.ObjectAnimator
-import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Rect
 import android.net.Uri
@@ -11,6 +9,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import androidx.constraintlayout.widget.ConstraintLayout
 import androidx.dynamicanimation.animation.DynamicAnimation
 import androidx.dynamicanimation.animation.SpringAnimation
@@ -21,17 +20,16 @@ import androidx.annotation.StringRes
 import androidx.core.view.isVisible
 import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
+import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.LinearSnapHelper
 import androidx.recyclerview.widget.RecyclerView
-import coil3.load
-import coil3.request.crossfade
-import coil3.request.error
-import coil3.util.CoilUtils
 import java.io.File
 import com.google.android.material.navigation.NavigationBarView
 import com.google.android.material.progressindicator.CircularProgressIndicatorSpec
@@ -41,10 +39,16 @@ import com.google.android.material.transition.MaterialSharedAxis
 import dagger.hilt.android.AndroidEntryPoint
 import java.util.Calendar
 import javax.inject.Inject
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.FragmentHomeFeedBinding
+import org.nov0caina.sounder.databinding.LayoutHomeFeedSectionsBinding
 import org.nov0caina.sounder.databinding.LayoutHomeFeedSkeletonBinding
+import org.nov0caina.sounder.databinding.LayoutOfflineBackupBinding
+import org.nov0caina.sounder.databinding.LayoutOfflineBackupHeaderBinding
+import org.nov0caina.sounder.databinding.LayoutOfflineStateBinding
 import org.nov0caina.sounder.online.cache.StreamingCacheManager
 import org.nov0caina.sounder.online.download.DownloadStatus
 import org.nov0caina.sounder.online.model.HomeFeedData
@@ -61,7 +65,9 @@ import org.nov0caina.sounder.music.resolve
 import org.nov0caina.sounder.music.resolveNames
 import org.nov0caina.sounder.list.recycler.SwipeToQueueHelper
 import org.nov0caina.sounder.playback.PlaybackViewModel
+import org.nov0caina.sounder.playback.ui.loadWithPairedGlow
 import org.nov0caina.sounder.InnerDirections
+import org.nov0caina.sounder.home.HomeViewModel
 import org.nov0caina.sounder.list.ListViewModel
 import org.nov0caina.sounder.list.menu.Menu
 import org.nov0caina.sounder.music.PlaylistDecision
@@ -104,16 +110,79 @@ internal object HeroSpotlightCoverBinding {
         trackId == lastTrackId && badgeResId == lastBadgeResId && coverKey == lastCoverKey
 }
 
+internal class SupportHeroPlacementCache {
+    var cachedPlacement: SupportMilestoneManager.HeroBannerPlacement? = null
+        private set
+    private var appliedPlacement: SupportMilestoneManager.HeroBannerPlacement? = null
+    private var appliedTopMargin: Int = Int.MIN_VALUE
+    private var appliedBottomMargin: Int = Int.MIN_VALUE
+
+    fun updateCachedPlacement(placement: SupportMilestoneManager.HeroBannerPlacement) {
+        cachedPlacement = placement
+    }
+
+    fun resolveForScroll(
+        fetchPlacement: () -> SupportMilestoneManager.HeroBannerPlacement,
+    ): SupportMilestoneManager.HeroBannerPlacement = cachedPlacement ?: fetchPlacement().also { cachedPlacement = it }
+
+    fun shouldApplyLayout(
+        placement: SupportMilestoneManager.HeroBannerPlacement,
+        topMargin: Int,
+        bottomMargin: Int,
+    ): Boolean {
+        if (
+            appliedPlacement == placement &&
+                appliedTopMargin == topMargin &&
+                appliedBottomMargin == bottomMargin
+        ) {
+            return false
+        }
+        appliedPlacement = placement
+        appliedTopMargin = topMargin
+        appliedBottomMargin = bottomMargin
+        return true
+    }
+
+    fun reset() {
+        cachedPlacement = null
+        appliedPlacement = null
+        appliedTopMargin = Int.MIN_VALUE
+        appliedBottomMargin = Int.MIN_VALUE
+    }
+}
+
 @AndroidEntryPoint
 class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), ScrollableToTop {
 
     @Inject lateinit var supportMilestoneManager: SupportMilestoneManager
 
     private val feedModel: HomeFeedViewModel by activityViewModels()
+    private val homeModel: HomeViewModel by activityViewModels()
     private val playbackModel: PlaybackViewModel by activityViewModels()
     private val musicModel: MusicViewModel by activityViewModels()
     private val listModel: ListViewModel by activityViewModels()
 
+    private data class HomeViewRenderInputs(
+        val data: HomeFeedData,
+        val isLoading: Boolean,
+        val isOffline: Boolean,
+        val error: String?,
+    )
+
+    private var sectionsBinding: LayoutHomeFeedSectionsBinding? = null
+    private var homeConcatAdapter: ConcatAdapter? = null
+    private var greetingSectionAdapter: ConcatSectionAdapter? = null
+    private var supportHeroSectionAdapter: ConcatSectionAdapter? = null
+    private var heroSpotlightSectionAdapter: ConcatSectionAdapter? = null
+    private var quickAccessSectionAdapter: ConcatSectionAdapter? = null
+    private var quickPicksSectionAdapter: ConcatSectionAdapter? = null
+    private var favoriteArtistsSectionAdapter: ConcatSectionAdapter? = null
+    private var becauseYouListenSectionAdapter: ConcatSectionAdapter? = null
+    private var trendingAlbumsSectionAdapter: ConcatSectionAdapter? = null
+    private var popularArtistsSectionAdapter: ConcatSectionAdapter? = null
+    private var trendingTracksHeaderSectionAdapter: ConcatSectionAdapter? = null
+    private var trendingTracksToggleSectionAdapter: ConcatSectionAdapter? = null
+    private var homeScrollListener: RecyclerView.OnScrollListener? = null
     private var quickAccessAdapter: HomeQuickAccessAdapter? = null
     private var trendingTracksAdapter: OnlineTrackAdapter? = null
     private var trendingAlbumsAdapter: OnlineAlbumCardAdapter? = null
@@ -122,17 +191,26 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
     private var quickPicksAdapter: QuickPicksColumnAdapter? = null
     private var becauseYouListenAdapter: QuickPicksColumnAdapter? = null
     private var offlineBackupAdapter: OnlineTrackAdapter? = null
+    private var offlineBackupConcatAdapter: ConcatAdapter? = null
+    private var offlineBackupHeaderBinding: LayoutOfflineBackupHeaderBinding? = null
     private var currentHeroTrack: OnlineTrack? = null
     private var lastBoundHeroTrackId: String? = null
     private var lastBoundHeroBadgeRes: Int = 0
     private var lastBoundHeroCoverKey: String? = null
     private var trendingTouchHelper: ItemTouchHelper? = null
-    private var quickPicksTouchHelper: ItemTouchHelper? = null
-    private var skeletonAnimator: ObjectAnimator? = null
+    private val skeletonPulse = SkeletonPulseController()
+    private var homeSkeletonBinding: LayoutHomeFeedSkeletonBinding? = null
+    private var homeOfflineBinding: LayoutOfflineStateBinding? = null
+    private var homeOfflineBackupBinding: LayoutOfflineBackupBinding? = null
+    private var lastLayoutMetrics: ResponsiveLayoutMetrics? = null
+    private val supportHeroCache = SupportHeroPlacementCache()
+    private val supportHeroVisibleRect = Rect()
     private var scrollToTopController: ScrollToTopPillController? = null
     private var lastDownloadStatuses: Map<String, DownloadStatus>? = null
     private var hasAnimatedSupportHero: Boolean = false
     private var hasCheckedMilestoneThisResume: Boolean = false
+    private var hasUserScrolled: Boolean = false
+    private var hasPinnedInitialTop: Boolean = false
     private var heroPlayLoadingDrawable: IndeterminateDrawable<CircularProgressIndicatorSpec>? = null
 
     private val storagePermissionLauncher = registerForActivityResult(
@@ -155,20 +233,38 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
     override fun onBindingCreated(binding: FragmentHomeFeedBinding, savedInstanceState: Bundle?) {
         super.onBindingCreated(binding, savedInstanceState)
 
+        val sections = LayoutHomeFeedSectionsBinding.inflate(
+            LayoutInflater.from(requireContext()),
+        )
+        sectionsBinding = sections
+
         binding.homeFeedToolbar.inflateMenu(R.menu.toolbar_home_feed)
+        binding.homeFeedToolbar.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                R.id.action_settings -> {
+                    homeModel.showSettings()
+                    true
+                }
+                R.id.action_about -> {
+                    homeModel.showAbout()
+                    true
+                }
+                else -> false
+            }
+        }
         binding.homeFeedToolbar.titleContainer.setOnClickListener { scrollToTop() }
         scrollToTopController =
             ScrollToTopPillController(binding.scrollToTopPill.root) { scrollToTop() }
-        binding.homeHeroSpotlight.heroSpotlightCard.attachSpringTouchFeedback(
+        sections.homeHeroSpotlight.heroSpotlightCard.attachSpringTouchFeedback(
             MotionPhysics.DEFAULT_SQUISH_SCALE
         )
-        binding.homeHeroSpotlight.heroSpotlightLikeBtn.attachSpringTouchFeedback(
+        sections.homeHeroSpotlight.heroSpotlightLikeBtn.attachSpringTouchFeedback(
             MotionPhysics.ICON_SQUISH_SCALE
         )
 
         val layoutMetrics = ResponsiveLayoutMetrics.from(resources)
-        applyHeroResponsiveLayout(binding, layoutMetrics)
-        applySkeletonResponsiveLayout(binding, layoutMetrics)
+        lastLayoutMetrics = layoutMetrics
+        applyHeroResponsiveLayout(sections, layoutMetrics)
 
         // Setup Greeting text
         val currentHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
@@ -177,7 +273,9 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
             in 12..19 -> R.string.home_greeting_afternoon
             else -> R.string.home_greeting_evening
         }
-        binding.homeGreetingText.setText(greetingRes)
+        sections.homeGreetingText.setText(greetingRes)
+
+        val sharedHorizontalPool = RecyclerView.RecycledViewPool()
 
         // Setup Quick Access Grid (3-tier hybrid)
         quickAccessAdapter = HomeQuickAccessAdapter(
@@ -203,13 +301,14 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
         ).apply {
             setLayoutMode(layoutMetrics.quickAccessMode)
         }
-        binding.homeQuickAccessRecycler.apply {
+        sections.homeQuickAccessRecycler.apply {
             layoutManager = GridLayoutManager(requireContext(), layoutMetrics.quickAccessSpanCount)
             adapter = quickAccessAdapter
+            isNestedScrollingEnabled = false
         }
 
         // Setup Top Charts adapter (User Personal Trends or Cold-Start Billboard)
-        trendingTracksAdapter = OnlineTrackAdapter(
+        val chartsAdapter = OnlineTrackAdapter(
             onPlayClick = { track ->
                 if (isCurrentTrack(track)) {
                     playbackModel.togglePlaying()
@@ -227,38 +326,17 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
                 openSongMenu(track)
             }
         )
-        binding.trendingTracksRecycler.apply {
-            layoutManager = LinearLayoutManager(requireContext())
-            adapter = trendingTracksAdapter
-        }
-
-        trendingTouchHelper =
-            ItemTouchHelper(
-                SwipeToQueueHelper(
-                    canSwipe = { true },
-                    onEnqueue = { viewHolder ->
-                        val pos = viewHolder.bindingAdapterPosition
-                        if (pos != RecyclerView.NO_POSITION) {
-                            val track = trendingTracksAdapter?.currentList?.getOrNull(pos)
-                            if (track != null) {
-                                requireContext().showToast(R.string.lng_queue_added)
-                                feedModel.enqueueTrack(track, playbackModel)
-                            }
-                        }
-                    },
-                )
-            ).also {
-                it.attachToRecyclerView(binding.trendingTracksRecycler)
-            }
+        trendingTracksAdapter = chartsAdapter
 
         // Setup Trending Albums horizontal adapter
         trendingAlbumsAdapter = OnlineAlbumCardAdapter(
             onAlbumClick = { album -> onAlbumSelected(album) },
             onAlbumLongClick = { album -> openAlbumMenu(album) },
         )
-        binding.trendingAlbumsRecycler.apply {
+        sections.trendingAlbumsRecycler.apply {
             layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
             adapter = trendingAlbumsAdapter
+            setRecycledViewPool(sharedHorizontalPool)
         }
 
         // Setup Popular Artists horizontal adapter
@@ -266,9 +344,10 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
             onArtistClick = { artist -> onArtistSelected(artist) },
             onArtistLongClick = { artist -> openArtistMenu(artist) },
         )
-        binding.popularArtistsRecycler.apply {
+        sections.popularArtistsRecycler.apply {
             layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
             adapter = popularArtistsAdapter
+            setRecycledViewPool(sharedHorizontalPool)
         }
 
         // Setup Favorite Artists ("Tus Artistas") adapter
@@ -276,17 +355,18 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
             onArtistClick = { artist -> onArtistSelected(artist) },
             onArtistLongClick = { artist -> openArtistMenu(artist) },
         )
-        binding.favoriteArtistsRecycler.apply {
+        sections.favoriteArtistsRecycler.apply {
             layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
             adapter = favoriteArtistsAdapter
+            setRecycledViewPool(sharedHorizontalPool)
         }
 
-        binding.favoriteArtistsViewToggleBtn.setOnClickListener {
+        sections.favoriteArtistsViewToggleBtn.setOnClickListener {
             feedModel.toggleFavoriteArtistsGridMode()
             updateFavoriteArtistsSection(feedModel.favoriteArtists.value)
         }
 
-        binding.favoriteArtistsExpandBtn.setOnClickListener {
+        sections.favoriteArtistsExpandBtn.setOnClickListener {
             feedModel.toggleFavoriteArtistsGridExpanded()
             updateFavoriteArtistsSection(feedModel.favoriteArtists.value)
         }
@@ -310,9 +390,10 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
                 true
             }
         )
-        binding.quickPicksRecycler.apply {
+        sections.quickPicksRecycler.apply {
             layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
             adapter = quickPicksAdapter
+            setRecycledViewPool(sharedHorizontalPool)
             if (onFlingListener == null) {
                 LinearSnapHelper().attachToRecyclerView(this)
             }
@@ -337,29 +418,89 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
                 true
             }
         )
-        binding.becauseYouListenRecycler.apply {
+        sections.becauseYouListenRecycler.apply {
             layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
             adapter = becauseYouListenAdapter
+            setRecycledViewPool(sharedHorizontalPool)
             if (onFlingListener == null) {
                 LinearSnapHelper().attachToRecyclerView(this)
             }
         }
 
         // Trending tracks toggle button (Top 5 vs Top 20) with rotating chevron
-        binding.trendingTracksToggleContainer.setOnClickListener {
+        sections.trendingTracksToggleContainer.setOnClickListener {
             feedModel.toggleTopChartsExpanded()
         }
-        binding.trendingTracksToggleBtn.setOnClickListener {
+        sections.trendingTracksToggleBtn.setOnClickListener {
             feedModel.toggleTopChartsExpanded()
         }
 
-        setupSupportHeroBanner(binding)
+        val greetingSection = ConcatSectionAdapter(sections.homeGreetingText, initiallyVisible = true)
+            .also { greetingSectionAdapter = it }
+        val supportHeroSection = ConcatSectionAdapter(sections.homeSupportHero.root, initiallyVisible = false)
+            .also { supportHeroSectionAdapter = it }
+        val heroSection = ConcatSectionAdapter(sections.homeHeroSpotlight.root, initiallyVisible = false)
+            .also { heroSpotlightSectionAdapter = it }
+        val quickAccessSection = ConcatSectionAdapter(sections.homeQuickAccessSection, initiallyVisible = false)
+            .also { quickAccessSectionAdapter = it }
+        val quickPicksSection = ConcatSectionAdapter(sections.quickPicksSection, initiallyVisible = false)
+            .also { quickPicksSectionAdapter = it }
+        val favoriteArtistsSection = ConcatSectionAdapter(sections.favoriteArtistsSection, initiallyVisible = false)
+            .also { favoriteArtistsSectionAdapter = it }
+        val becauseYouListenSection = ConcatSectionAdapter(sections.becauseYouListenSection, initiallyVisible = false)
+            .also { becauseYouListenSectionAdapter = it }
+        val trendingAlbumsSection = ConcatSectionAdapter(sections.trendingAlbumsSection, initiallyVisible = false)
+            .also { trendingAlbumsSectionAdapter = it }
+        val popularArtistsSection = ConcatSectionAdapter(sections.popularArtistsSection, initiallyVisible = false)
+            .also { popularArtistsSectionAdapter = it }
+        val trendingHeaderSection = ConcatSectionAdapter(sections.trendingTracksSection, initiallyVisible = false)
+            .also { trendingTracksHeaderSectionAdapter = it }
+        val trendingToggleSection = ConcatSectionAdapter(sections.trendingTracksToggleContainer, initiallyVisible = false)
+            .also { trendingTracksToggleSectionAdapter = it }
 
-        // Offline / Error state setup
-        OfflineStateHelper.setup(
-            binding = binding.homeOfflineLayout,
-            onRetry = { feedModel.loadFeed(force = true) }
+        val concatAdapter = ConcatAdapter(
+            greetingSection,
+            supportHeroSection,
+            heroSection,
+            quickAccessSection,
+            quickPicksSection,
+            favoriteArtistsSection,
+            becauseYouListenSection,
+            trendingAlbumsSection,
+            popularArtistsSection,
+            trendingHeaderSection,
+            chartsAdapter,
+            trendingToggleSection,
         )
+        homeConcatAdapter = concatAdapter
+
+        binding.homeFeedScroll.apply {
+            layoutManager = LinearLayoutManager(requireContext())
+            adapter = concatAdapter
+            itemAnimator = null
+            setHasFixedSize(false)
+        }
+        trendingTouchHelper =
+            ItemTouchHelper(
+                SwipeToQueueHelper(
+                    canSwipe = { viewHolder -> viewHolder.bindingAdapter === chartsAdapter },
+                    onEnqueue = { viewHolder ->
+                        val pos = viewHolder.bindingAdapterPosition
+                        if (pos != RecyclerView.NO_POSITION) {
+                            val track = chartsAdapter.currentList.getOrNull(pos)
+                            if (track != null) {
+                                requireContext().showToast(R.string.lng_queue_added)
+                                feedModel.enqueueTrack(track, playbackModel)
+                            }
+                        }
+                    },
+                )
+            ).also {
+                it.attachToRecyclerView(binding.homeFeedScroll)
+            }
+        scrollToTopController?.attachRecyclerView(binding.homeFeedScroll)
+
+        setupSupportHeroBanner(binding, sections)
 
         val ctx = requireContext()
         binding.homeSwipeRefresh.setColorSchemeColors(
@@ -372,90 +513,85 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
             feedModel.loadFeed(force = true, category = null)
         }
 
-        // Offline Backup ("Respaldo Musical") setup for network disconnection
-        binding.homeOfflineBackupLayout.offlineBackupModeBadge.isVisible = true
-        offlineBackupAdapter = OnlineTrackAdapter(
-            onPlayClick = { track ->
-                if (isTrackPlaying(track)) {
-                    playbackModel.togglePlaying()
-                } else {
-                    feedModel.playOfflineBackup(startTrack = track, shuffle = false, playbackModel = playbackModel)
-                }
-            },
-            onDownloadClick = { track -> handleDownloadTrack(track) },
-            isDownloaded = { track -> feedModel.isDownloaded(track) },
-            isDownloading = { track -> feedModel.isEnqueuedOrDownloading(track) },
-            isCurrentlyLoading = { trackId -> isTrackLoading(trackId) },
-            isCurrentlyPlaying = { track -> isTrackPlaying(track) },
-            onTrackLongClick = { track -> openSongMenu(track) }
-        )
-        binding.homeOfflineBackupLayout.offlineBackupRecycler.apply {
-            layoutManager = LinearLayoutManager(requireContext())
-            adapter = offlineBackupAdapter
-        }
-        binding.homeOfflineBackupLayout.offlineBackupPlayAllBtn.setOnClickListener {
-            feedModel.playOfflineBackup(startTrack = null, shuffle = false, playbackModel = playbackModel)
-        }
-        binding.homeOfflineBackupLayout.offlineBackupShuffleBtn.setOnClickListener {
-            feedModel.playOfflineBackup(startTrack = null, shuffle = true, playbackModel = playbackModel)
-        }
-        OfflineBackupUiBinder.bindFilterChips(
-            binding = binding.homeOfflineBackupLayout,
-            onModeSelected = { mode -> feedModel.selectBackupFilterMode(mode) }
-        )
-        binding.homeOfflineBackupLayout.offlineBackupRoot.setOnScrollChangeListener { v, _, scrollY, _, oldScrollY ->
-            scrollToTopController?.onNestedScrollChanged(scrollY, oldScrollY, v.height)
-        }
-
         hydrateInitialFeedIfCached(binding)
 
-        // Collect Offline Backup tracks & filters
+        // Collect Offline Backup tracks & filters (without inflating stub unless already active)
         collect(feedModel.offlineBackupTracks) { allCached ->
-            binding.homeOfflineBackupLayout.offlineBackupSubtitle.text =
-                getString(R.string.offline_backup_subtitle, allCached.size)
-            OfflineBackupUiBinder.renderFilterState(
-                binding = binding.homeOfflineBackupLayout,
-                allTracks = allCached,
-                state = feedModel.offlineBackupFilter.value,
-                onValueSelected = { value -> feedModel.selectBackupFilterValue(value) }
-            )
-            updateViewState(feedModel.feedData.value, feedModel.isLoading.value, feedModel.isOffline.value, feedModel.error.value)
+            offlineBackupHeaderBinding?.let { headerBinding ->
+                headerBinding.offlineBackupSubtitle.text =
+                    getString(R.string.offline_backup_subtitle, allCached.size)
+                OfflineBackupUiBinder.renderFilterState(
+                    binding = headerBinding,
+                    allTracks = allCached,
+                    state = feedModel.offlineBackupFilter.value,
+                    onValueSelected = { value -> feedModel.selectBackupFilterValue(value) }
+                )
+            }
         }
         collect(feedModel.offlineBackupFilter) { filterState ->
-            OfflineBackupUiBinder.renderFilterState(
-                binding = binding.homeOfflineBackupLayout,
-                allTracks = feedModel.offlineBackupTracks.value,
-                state = filterState,
-                onValueSelected = { value -> feedModel.selectBackupFilterValue(value) }
-            )
+            offlineBackupHeaderBinding?.let { headerBinding ->
+                OfflineBackupUiBinder.renderFilterState(
+                    binding = headerBinding,
+                    allTracks = feedModel.offlineBackupTracks.value,
+                    state = filterState,
+                    onValueSelected = { value -> feedModel.selectBackupFilterValue(value) }
+                )
+            }
         }
         collect(feedModel.filteredOfflineBackupTracks) { filtered ->
             offlineBackupAdapter?.submitList(filtered)
         }
 
-        // Collect feed data
-        collect(feedModel.feedData) { data ->
-            val hasData = data.trendingTracks.isNotEmpty() ||
-                data.trendingAlbums.isNotEmpty() ||
-                data.popularArtists.isNotEmpty()
-
-            if (!hasData) {
-                updateViewState(data, feedModel.isLoading.value, feedModel.isOffline.value, feedModel.error.value)
-                return@collect
+        // Coalesced view-state pipeline (feed, loading, offline, error, backup count)
+        collectFlow(
+            combine(
+                combine(
+                    feedModel.feedData,
+                    feedModel.isLoading,
+                    feedModel.isOffline,
+                    feedModel.error,
+                    feedModel.isAwaitingInitialPersonalization,
+                ) { data, loading, isOffline, error, _ ->
+                    HomeViewRenderInputs(data, loading, isOffline, error)
+                },
+                feedModel.offlineBackupTracks,
+            ) { inputs, _ -> inputs }
+        ) { inputs ->
+            val b = this@HomeFeedFragment.binding ?: return@collectFlow
+            if (!inputs.isLoading) {
+                b.homeSwipeRefresh.isRefreshing = false
             }
-
-            refreshTopCharts()
-            if (feedModel.filteredTrendingTracks.value.isEmpty() && feedModel.userTopTrends.value.isEmpty()) {
+            b.homeFeedProgress.isVisible = inputs.isLoading && !b.homeSwipeRefresh.isRefreshing
+            updateViewState(inputs.data, inputs.isLoading, inputs.isOffline, inputs.error)
+            val hasData = inputs.data.trendingTracks.isNotEmpty() ||
+                inputs.data.trendingAlbums.isNotEmpty() ||
+                inputs.data.popularArtists.isNotEmpty()
+            if (hasData && !feedModel.isAwaitingInitialPersonalization.value &&
+                feedModel.filteredTrendingTracks.value.isEmpty() &&
+                feedModel.userTopTrends.value.isEmpty()
+            ) {
                 revealContent()
             }
         }
 
-        collect(feedModel.filteredTrendingTracks) {
-            refreshTopCharts()
+        // Coalesced Top Charts pipeline
+        collectFlow(
+            combine(
+                feedModel.feedData,
+                feedModel.isAwaitingInitialPersonalization,
+                feedModel.filteredTrendingTracks,
+                feedModel.userTopTrends,
+                feedModel.isShowingPersonalTrends,
+            ) { _, awaiting, _, _, _ -> awaiting }
+                .combine(feedModel.isTopChartsExpanded) { awaiting, _ -> awaiting }
+        ) { awaiting ->
+            if (!awaiting) {
+                refreshTopCharts()
+            }
         }
 
         collect(feedModel.popularArtists) { artists ->
-            binding?.popularArtistsSection?.isVisible = artists.isNotEmpty()
+            popularArtistsSectionAdapter?.setVisible(artists.isNotEmpty())
             popularArtistsAdapter?.submitList(artists)
         }
 
@@ -463,27 +599,19 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
             updateHeroSpotlight(state)
         }
 
-        collect(feedModel.userTopTrends) {
-            refreshTopCharts()
-        }
-
-        collect(feedModel.isShowingPersonalTrends) {
-            refreshTopCharts()
-        }
-
         collect(feedModel.personalizedTrendingAlbums) { albums ->
-            binding?.trendingAlbumsSection?.isVisible = albums.isNotEmpty()
+            trendingAlbumsSectionAdapter?.setVisible(albums.isNotEmpty())
             trendingAlbumsAdapter?.submitList(albums)
         }
 
         collect(feedModel.personalizedQuickPicks) { picks ->
-            binding?.quickPicksSection?.isVisible = picks.isNotEmpty()
+            quickPicksSectionAdapter?.setVisible(picks.isNotEmpty())
             quickPicksAdapter?.submitList(picks.take(24).chunked(3))
         }
 
         // Collect favorite song UIDs for instant heart feedback on Hero Spotlight and Shortcuts
         collect(musicModel.favoriteSongUids) { uids ->
-            quickAccessAdapter?.notifyDataSetChanged()
+            quickAccessAdapter?.refreshItemStates()
             currentHeroTrack?.let { track ->
                 val onlineSong = OnlineSong(track, Uri.parse("https://music.youtube.com/watch?v=${track.id}"))
                 updateHeroFavoriteButton(onlineSong, uids)
@@ -492,61 +620,33 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
 
         // Collect Quick Access items (2x3 grid)
         collect(feedModel.quickAccessItems) { items ->
-            binding.homeQuickAccessSection.isVisible = items.isNotEmpty()
+            quickAccessSectionAdapter?.setVisible(items.isNotEmpty())
             quickAccessAdapter?.submitList(items)
         }
 
-        // Collect "Because you listen to [Top Artist]" contextual shelf
+        // Collect "Tus Artistas"
         collect(feedModel.favoriteArtists) { artists ->
             updateFavoriteArtistsSection(artists)
         }
 
-        collect(feedModel.becauseYouListenArtist) { artist ->
-            val tracks = feedModel.becauseYouListenTracks.value
+        // Coalesced "Because you listen to [Top Artist]" shelf
+        collectFlow(
+            combine(
+                feedModel.becauseYouListenArtist,
+                feedModel.becauseYouListenTracks,
+            ) { artist, tracks -> artist to tracks }
+        ) { (artist, tracks) ->
             val showSection = !artist.isNullOrBlank() && tracks.isNotEmpty()
-            binding.becauseYouListenSection.isVisible = showSection
+            becauseYouListenSectionAdapter?.setVisible(showSection)
             if (!artist.isNullOrBlank()) {
-                binding.becauseYouListenHeader.text = getString(R.string.fmt_because_you_listen_to, artist)
-            }
-        }
-        collect(feedModel.becauseYouListenTracks) { tracks ->
-            val artist = feedModel.becauseYouListenArtist.value
-            val showSection = !artist.isNullOrBlank() && tracks.isNotEmpty()
-            binding.becauseYouListenSection.isVisible = showSection
-            if (!artist.isNullOrBlank()) {
-                binding.becauseYouListenHeader.text = getString(R.string.fmt_because_you_listen_to, artist)
+                sectionsBinding?.becauseYouListenHeader?.text =
+                    getString(R.string.fmt_because_you_listen_to, artist)
             }
             becauseYouListenAdapter?.submitList(tracks.take(18).chunked(3))
         }
 
-        // Collect top charts expanded state
-        collect(feedModel.isTopChartsExpanded) {
-            refreshTopCharts()
-        }
-
-        // Collect loading state
-        collect(feedModel.isLoading) { loading ->
-            val b = binding ?: return@collect
-            if (!loading) {
-                b.homeSwipeRefresh.isRefreshing = false
-            }
-            b.homeFeedProgress.isVisible = loading && !b.homeSwipeRefresh.isRefreshing
-            updateViewState(feedModel.feedData.value, loading, feedModel.isOffline.value, feedModel.error.value)
-        }
-
-        // Collect offline state
-        collect(feedModel.isOffline) { isOffline ->
-            updateViewState(feedModel.feedData.value, feedModel.isLoading.value, isOffline, feedModel.error.value)
-        }
-
-        // Collect error state
-        collect(feedModel.error) { error ->
-            updateViewState(feedModel.feedData.value, feedModel.isLoading.value, feedModel.isOffline.value, error)
-        }
-
         // Notify adapters only when track download status transitions
-        collect(feedModel.downloads) { items ->
-            val statusMap = items.associate { it.trackId to it.status }
+        collect(feedModel.downloadStatuses) { statusMap ->
             if (statusMap != lastDownloadStatuses) {
                 lastDownloadStatuses = statusMap
                 trendingTracksAdapter?.refreshTrackStates()
@@ -651,69 +751,142 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
             data.trendingAlbums.isNotEmpty() ||
             data.popularArtists.isNotEmpty()
         val hasOfflineBackup = feedModel.offlineBackupTracks.value.isNotEmpty()
+        val awaitingPersonalization = feedModel.isAwaitingInitialPersonalization.value
 
         if (isOffline && hasOfflineBackup) {
             // Disconnected with cached streaming tracks: present "Respaldo Musical" directly
-            stopSkeletonPulse()
-            b.homeLoadingLayout.isVisible = false
-            b.homeOfflineLayout.root.isVisible = false
-            b.homeOfflineBackupLayout.root.isVisible = true
+            hideSkeleton()
+            hideOfflineLayout()
+            val backupBinding = ensureOfflineBackupBinding(b)
+            backupBinding.root.isVisible = true
             b.homeSwipeRefresh.isVisible = false
-        } else if (!hasData && (isLoading || error == null) && !isOffline) {
-            // Still loading initial data on cold start: show pulsing skeleton
-            b.homeLoadingLayout.isVisible = true
-            b.homeOfflineLayout.root.isVisible = false
-            b.homeOfflineBackupLayout.root.isVisible = false
+            scrollToTopController?.attachRecyclerView(backupBinding.offlineBackupRoot)
+        } else if (((!hasData && (isLoading || error == null)) || awaitingPersonalization) && !isOffline) {
+            // Still loading initial catalog or awaiting personalized shelves: show pulsing skeleton
+            val skeletonBinding = ensureSkeletonBinding(b)
+            skeletonBinding.root.isVisible = true
+            hideOfflineLayout()
+            hideOfflineBackupLayout()
             b.homeSwipeRefresh.isVisible = false
             startSkeletonPulse()
         } else if ((isOffline || error != null) && !hasData) {
             // Offline with empty cache or network error with no data: show standard offline screen
-            stopSkeletonPulse()
-            b.homeLoadingLayout.isVisible = false
-            b.homeOfflineBackupLayout.root.isVisible = false
-            b.homeOfflineLayout.root.isVisible = true
+            hideSkeleton()
+            hideOfflineBackupLayout()
             b.homeSwipeRefresh.isVisible = false
-
-            val proposal = OfflineStateHelper.getNextProposal(requireContext())
-            OfflineStateHelper.applyProposal(
-                binding = b.homeOfflineLayout,
-                proposal = proposal,
-                customError = if (isOffline) null else error
+            OfflineStateHelper.showOrInflate(
+                existingBinding = homeOfflineBinding,
+                stub = b.homeOfflineStub,
+                customError = if (isOffline) null else error,
+                onInflated = { homeOfflineBinding = it },
+                onRetry = { feedModel.loadFeed(force = true) },
             )
         } else if (hasData) {
             // Content is available: keep feed view visible without jarring skeleton flashes
-            stopSkeletonPulse()
-            b.homeLoadingLayout.isVisible = false
-            b.homeOfflineLayout.root.isVisible = false
-            b.homeOfflineBackupLayout.root.isVisible = false
+            hideSkeleton()
+            hideOfflineLayout()
+            hideOfflineBackupLayout()
             b.homeSwipeRefresh.isVisible = true
+            scrollToTopController?.attachRecyclerView(b.homeFeedScroll)
         }
         scrollToTopController?.setSuppressed(
-            !b.homeSwipeRefresh.isVisible && !b.homeOfflineBackupLayout.root.isVisible
+            !b.homeSwipeRefresh.isVisible && homeOfflineBackupBinding?.root?.isVisible != true
         )
+    }
+
+    private fun ensureSkeletonBinding(binding: FragmentHomeFeedBinding): LayoutHomeFeedSkeletonBinding {
+        homeSkeletonBinding?.let { return it }
+        val inflated = binding.homeLoadingStub.inflate()
+        return LayoutHomeFeedSkeletonBinding.bind(inflated).also { skeleton ->
+            homeSkeletonBinding = skeleton
+            applySkeletonResponsiveLayout(
+                skeleton,
+                lastLayoutMetrics ?: ResponsiveLayoutMetrics.from(resources),
+            )
+        }
+    }
+
+    private fun ensureOfflineBackupBinding(binding: FragmentHomeFeedBinding): LayoutOfflineBackupBinding {
+        homeOfflineBackupBinding?.let { return it }
+        val inflated = binding.homeOfflineBackupStub.inflate()
+        val backupBinding = LayoutOfflineBackupBinding.bind(inflated)
+        val headerBinding = LayoutOfflineBackupHeaderBinding.inflate(
+            LayoutInflater.from(binding.root.context),
+        )
+        homeOfflineBackupBinding = backupBinding
+        offlineBackupHeaderBinding = headerBinding
+
+        headerBinding.offlineBackupModeBadge.isVisible = true
+        val trackAdapter = offlineBackupAdapter ?: OnlineTrackAdapter(
+            onPlayClick = { track ->
+                if (isTrackPlaying(track)) {
+                    playbackModel.togglePlaying()
+                } else {
+                    feedModel.playOfflineBackup(startTrack = track, shuffle = false, playbackModel = playbackModel)
+                }
+            },
+            onDownloadClick = { track -> handleDownloadTrack(track) },
+            isDownloaded = { track -> feedModel.isDownloaded(track) },
+            isDownloading = { track -> feedModel.isEnqueuedOrDownloading(track) },
+            isCurrentlyLoading = { trackId -> isTrackLoading(trackId) },
+            isCurrentlyPlaying = { track -> isTrackPlaying(track) },
+            onTrackLongClick = { track -> openSongMenu(track) }
+        ).also { offlineBackupAdapter = it }
+
+        val concatAdapter = ConcatAdapter(
+            ConcatSectionAdapter(headerBinding.root, initiallyVisible = true),
+            trackAdapter,
+        )
+        offlineBackupConcatAdapter = concatAdapter
+        backupBinding.offlineBackupRoot.apply {
+            layoutManager = LinearLayoutManager(requireContext())
+            adapter = concatAdapter
+            itemAnimator = null
+            setHasFixedSize(false)
+        }
+        headerBinding.offlineBackupPlayAllBtn.setOnClickListener {
+            feedModel.playOfflineBackup(startTrack = null, shuffle = false, playbackModel = playbackModel)
+        }
+        headerBinding.offlineBackupShuffleBtn.setOnClickListener {
+            feedModel.playOfflineBackup(startTrack = null, shuffle = true, playbackModel = playbackModel)
+        }
+        OfflineBackupUiBinder.bindFilterChips(
+            binding = headerBinding,
+            onModeSelected = { mode -> feedModel.selectBackupFilterMode(mode) }
+        )
+        val allCached = feedModel.offlineBackupTracks.value
+        headerBinding.offlineBackupSubtitle.text =
+            getString(R.string.offline_backup_subtitle, allCached.size)
+        OfflineBackupUiBinder.renderFilterState(
+            binding = headerBinding,
+            allTracks = allCached,
+            state = feedModel.offlineBackupFilter.value,
+            onValueSelected = { value -> feedModel.selectBackupFilterValue(value) }
+        )
+        trackAdapter.submitList(feedModel.filteredOfflineBackupTracks.value)
+        return backupBinding
+    }
+
+    private fun hideSkeleton() {
+        stopSkeletonPulse()
+        homeSkeletonBinding?.root?.isVisible = false
+    }
+
+    private fun hideOfflineLayout() {
+        homeOfflineBinding?.root?.isVisible = false
+    }
+
+    private fun hideOfflineBackupLayout() {
+        homeOfflineBackupBinding?.root?.isVisible = false
     }
 
     private fun startSkeletonPulse() {
         val b = binding ?: return
-        val target = b.homeLoadingLayout.findViewById<View>(R.id.skeleton_root) ?: b.homeLoadingLayout
-        if (skeletonAnimator == null) {
-            skeletonAnimator = ObjectAnimator.ofFloat(target, "alpha", 0.35f, 0.85f).apply {
-                duration = 900
-                repeatMode = ValueAnimator.REVERSE
-                repeatCount = ValueAnimator.INFINITE
-                interpolator = AccelerateDecelerateInterpolator()
-            }
-        }
-        if (skeletonAnimator?.isStarted != true) {
-            skeletonAnimator?.start()
-        }
+        skeletonPulse.start(ensureSkeletonBinding(b).root)
     }
 
     private fun stopSkeletonPulse() {
-        skeletonAnimator?.cancel()
-        val b = binding ?: return
-        val target = b.homeLoadingLayout.findViewById<View>(R.id.skeleton_root) ?: b.homeLoadingLayout
-        target.alpha = 1.0f
+        skeletonPulse.stop(homeSkeletonBinding?.root)
     }
 
     private fun handleDownloadTrack(track: OnlineTrack) {
@@ -737,44 +910,61 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
 
     private fun revealContent() {
         val b = binding ?: return
-        stopSkeletonPulse()
-        b.homeLoadingLayout.isVisible = false
-        b.homeOfflineLayout.root.isVisible = false
-        b.homeOfflineBackupLayout.root.isVisible = false
+        if (feedModel.isAwaitingInitialPersonalization.value) return
+        hideSkeleton()
+        hideOfflineLayout()
+        hideOfflineBackupLayout()
         b.homeSwipeRefresh.isVisible = true
         updateSupportHeroVisibility()
+        if (!hasPinnedInitialTop && !hasUserScrolled && feedModel.uiState.value.savedScrollY == 0) {
+            hasPinnedInitialTop = true
+            b.homeFeedScroll.post {
+                val cur = binding ?: return@post
+                if (!hasUserScrolled && feedModel.uiState.value.savedScrollY == 0) {
+                    (cur.homeFeedScroll.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(0, 0)
+                }
+            }
+        }
         b.homeFeedScroll.post { maybeAnimateSupportHeroBounce() }
     }
 
+    private fun <T> collectFlow(flow: Flow<T>, block: (T) -> Unit) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                flow.collect { block(it) }
+            }
+        }
+    }
+
     private fun refreshTopCharts() {
-        val b = binding ?: return
+        val sections = sectionsBinding ?: return
         val isPersonal = feedModel.isShowingPersonalTrends.value && feedModel.userTopTrends.value.isNotEmpty()
         val tracks = if (isPersonal) {
-            b.trendingTracksHeader.setText(R.string.lbl_user_top_trends)
-            b.trendingTracksSub.setText(R.string.lbl_user_top_trends_sub)
+            sections.trendingTracksHeader.setText(R.string.lbl_user_top_trends)
+            sections.trendingTracksSub.setText(R.string.lbl_user_top_trends_sub)
             feedModel.userTopTrends.value
         } else {
-            b.trendingTracksHeader.setText(R.string.header_trending_tracks)
-            b.trendingTracksSub.setText(R.string.header_trending_tracks_sub)
+            sections.trendingTracksHeader.setText(R.string.header_trending_tracks)
+            sections.trendingTracksSub.setText(R.string.header_trending_tracks_sub)
             feedModel.filteredTrendingTracks.value
         }
         updateTopCharts(tracks, feedModel.isTopChartsExpanded.value)
     }
 
     private fun updateTopCharts(allTracks: List<OnlineTrack>, isExpanded: Boolean) {
-        val b = binding ?: return
+        val sections = sectionsBinding ?: return
         val hasTrendingTracks = allTracks.isNotEmpty()
-        b.trendingTracksSection.isVisible = hasTrendingTracks
+        trendingTracksHeaderSectionAdapter?.setVisible(hasTrendingTracks)
         val tracksToShow = if (isExpanded) allTracks.take(20) else allTracks.take(5)
-        b.trendingTracksToggleContainer.isVisible = allTracks.size > 5
+        trendingTracksToggleSectionAdapter?.setVisible(allTracks.size > 5)
         if (isExpanded) {
-            b.trendingTracksToggleBtn.setText(R.string.home_show_top_5)
+            sections.trendingTracksToggleBtn.setText(R.string.home_show_top_5)
         } else {
-            b.trendingTracksToggleBtn.setText(R.string.home_show_top_20)
+            sections.trendingTracksToggleBtn.setText(R.string.home_show_top_20)
         }
 
         val targetRotation = if (isExpanded) 180f else 0f
-        b.trendingTracksToggleChevron.animate()
+        sections.trendingTracksToggleChevron.animate()
             .rotation(targetRotation)
             .setDuration(250)
             .setInterpolator(AccelerateDecelerateInterpolator())
@@ -786,30 +976,29 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
     }
 
     private fun updateHeroSpotlight(state: HeroSpotlightState?) {
-        val b = binding ?: return
+        val hero = sectionsBinding?.homeHeroSpotlight ?: return
         val topTrack = state?.track
         currentHeroTrack = topTrack
         if (state == null || topTrack == null) {
             lastBoundHeroTrackId = null
             lastBoundHeroBadgeRes = 0
             lastBoundHeroCoverKey = null
-            b.homeHeroSpotlight.heroSpotlightAmbientGlow.clearGlow()
-            b.homeHeroSpotlight.root.isVisible = false
+            hero.heroSpotlightAmbientGlow.clearGlow()
+            heroSpotlightSectionAdapter?.setVisible(false)
             return
         }
 
-        b.homeHeroSpotlight.root.isVisible = true
-        b.homeHeroSpotlight.heroSpotlightTag.setText(state.badgeResId)
-        b.homeHeroSpotlight.heroSpotlightTitle.text = topTrack.title
+        heroSpotlightSectionAdapter?.setVisible(true)
+        hero.heroSpotlightTag.setText(state.badgeResId)
+        hero.heroSpotlightTitle.text = topTrack.title
         val artistSubtitle = if (topTrack.durationMs > 0) {
             "${topTrack.artist} • ${topTrack.formattedDuration()}"
         } else {
             topTrack.artist
         }
-        b.homeHeroSpotlight.heroSpotlightArtist.text = artistSubtitle
+        hero.heroSpotlightArtist.text = artistSubtitle
 
-        val localCoverFile = topTrack.localCoverPath?.let { File(it) }
-            ?.takeIf { it.exists() && it.length() > 0L }
+        val localCoverFile = topTrack.localCoverPath?.takeIf { it.isNotBlank() }?.let(::File)
             ?: StreamingCacheManager.findCachedCoverFile(topTrack.id)
         val coverKey = HeroSpotlightCoverBinding.coverKey(topTrack, localCoverFile)
         val isSameHero = HeroSpotlightCoverBinding.isSameHero(
@@ -824,40 +1013,17 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
         lastBoundHeroBadgeRes = state.badgeResId
         lastBoundHeroCoverKey = coverKey
         if (!isSameHero) {
-            CoilUtils.dispose(b.homeHeroSpotlight.heroSpotlightCover)
-            b.homeHeroSpotlight.heroSpotlightCover.setImageDrawable(null)
-            if (localCoverFile != null) {
-                b.homeHeroSpotlight.heroSpotlightCover.load(localCoverFile) {
-                    crossfade(true)
-                    error(R.drawable.ic_song_24)
-                    listener(
-                        onError = { _, _ ->
-                            binding?.homeHeroSpotlight?.heroSpotlightAmbientGlow?.clearGlow()
-                        }
-                    )
-                }
-                b.homeHeroSpotlight.heroSpotlightAmbientGlow.bindData(localCoverFile, coverKey)
-            } else if (!topTrack.artworkUrl.isNullOrBlank()) {
-                b.homeHeroSpotlight.heroSpotlightCover.load(topTrack.artworkUrl) {
-                    crossfade(true)
-                    error(R.drawable.ic_song_24)
-                    listener(
-                        onError = { _, _ ->
-                            binding?.homeHeroSpotlight?.heroSpotlightAmbientGlow?.clearGlow()
-                        }
-                    )
-                }
-                b.homeHeroSpotlight.heroSpotlightAmbientGlow.bindData(
-                    topTrack.artworkUrl,
-                    topTrack.artworkUrl,
-                )
-            } else {
-                b.homeHeroSpotlight.heroSpotlightCover.setImageResource(R.drawable.ic_song_24)
-                b.homeHeroSpotlight.heroSpotlightAmbientGlow.clearGlow()
-            }
+            val data: Any? = localCoverFile ?: topTrack.artworkUrl?.takeIf { it.isNotBlank() }
+            hero.heroSpotlightCover.loadWithPairedGlow(
+                data = data,
+                glowView = hero.heroSpotlightAmbientGlow,
+                key = coverKey,
+                crossfade = true,
+                fallbackRes = R.drawable.ic_song_24,
+            )
         }
 
-        b.homeHeroSpotlight.heroSpotlightPlayBtn.setOnClickListener {
+        hero.heroSpotlightPlayBtn.setOnClickListener {
             if (feedModel.loadingTrackId.value == topTrack.id) return@setOnClickListener
             if (isCurrentTrack(topTrack)) {
                 playbackModel.togglePlaying()
@@ -865,7 +1031,7 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
                 feedModel.playHeroSpotlight(state, playbackModel)
             }
         }
-        b.homeHeroSpotlight.heroSpotlightCard.setOnClickListener {
+        hero.heroSpotlightCard.setOnClickListener {
             if (feedModel.loadingTrackId.value == topTrack.id) return@setOnClickListener
             if (isCurrentTrack(topTrack)) {
                 playbackModel.togglePlaying()
@@ -873,7 +1039,7 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
                 feedModel.playHeroSpotlight(state, playbackModel)
             }
         }
-        b.homeHeroSpotlight.heroSpotlightCard.setOnLongClickListener {
+        hero.heroSpotlightCard.setOnLongClickListener {
             openSongMenu(topTrack)
             true
         }
@@ -882,7 +1048,7 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
         val onlineSong = OnlineSong(topTrack, Uri.parse("https://music.youtube.com/watch?v=${topTrack.id}"))
         updateHeroFavoriteButton(onlineSong, musicModel.favoriteSongUids.value)
 
-        b.homeHeroSpotlight.heroSpotlightLikeBtn.setOnClickListener { button ->
+        hero.heroSpotlightLikeBtn.setOnClickListener { button ->
             musicModel.toggleFavorite(onlineSong) { isFav ->
                 if (!isAdded || this@HomeFeedFragment.binding == null) {
                     return@toggleFavorite
@@ -898,9 +1064,9 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
     }
 
     private fun updateHeroPlayButton(topTrack: OnlineTrack?) {
-        val b = binding ?: return
+        val hero = sectionsBinding?.homeHeroSpotlight ?: return
         val track = topTrack ?: currentHeroTrack ?: return
-        val playBtn = b.homeHeroSpotlight.heroSpotlightPlayBtn
+        val playBtn = hero.heroSpotlightPlayBtn
         val isResolving = feedModel.loadingTrackId.value == track.id
         val isBufferingTrack = playbackModel.isBuffering.value && isCurrentTrack(track)
         if (isResolving || isBufferingTrack) {
@@ -950,13 +1116,16 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
 
     override fun onResume() {
         super.onResume()
-        feedModel.refreshPersonalizationState()
+        feedModel.refreshPersonalizationStateIfNeeded()
         updateSupportHeroVisibility()
         maybeCheckSupportMilestone()
     }
 
-    private fun setupSupportHeroBanner(binding: FragmentHomeFeedBinding) {
-        val hero = binding.homeSupportHero
+    private fun setupSupportHeroBanner(
+        binding: FragmentHomeFeedBinding,
+        sections: LayoutHomeFeedSectionsBinding,
+    ) {
+        val hero = sections.homeSupportHero
         hero.supportHeroAmbientGlow.bindData(R.drawable.ic_sounder_logo, "sounder_support_hero")
         hero.supportHeroKofiBtn.attachSpringTouchFeedback(MotionPhysics.DEFAULT_SQUISH_SCALE)
         hero.supportHeroPaypalBtn.attachSpringTouchFeedback(MotionPhysics.DEFAULT_SQUISH_SCALE)
@@ -989,80 +1158,103 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
                     hero.supportHeroCard.scaleY = 1f
                     if (wasAtTop) {
                         hasAnimatedSupportHero = false
+                        supportHeroCache.updateCachedPlacement(SupportMilestoneManager.HeroBannerPlacement.BOTTOM)
                         applySupportHeroPlacement(SupportMilestoneManager.HeroBannerPlacement.BOTTOM)
                     } else {
-                        hero.root.isVisible = false
+                        supportHeroCache.updateCachedPlacement(SupportMilestoneManager.HeroBannerPlacement.HIDDEN)
+                        supportHeroSectionAdapter?.setVisible(false)
                     }
                 }
                 .start()
         }
 
-        binding.homeFeedScroll.setOnScrollChangeListener(
-            androidx.core.widget.NestedScrollView.OnScrollChangeListener { v, _, scrollY, _, oldScrollY ->
-                maybeAnimateSupportHeroBounce()
-                scrollToTopController?.onNestedScrollChanged(scrollY, oldScrollY, v.height)
+        val listener = object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
+                    hasUserScrolled = true
+                }
             }
-        )
+
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                maybeAnimateSupportHeroBounce()
+            }
+        }
+        homeScrollListener = listener
+        binding.homeFeedScroll.addOnScrollListener(listener)
         updateSupportHeroVisibility()
     }
 
     private fun updateSupportHeroVisibility() {
-        applySupportHeroPlacement(supportMilestoneManager.resolveHeroBannerPlacement())
+        val placement = supportMilestoneManager.resolveHeroBannerPlacement()
+        supportHeroCache.updateCachedPlacement(placement)
+        applySupportHeroPlacement(placement)
     }
 
     private fun applySupportHeroPlacement(
         placement: SupportMilestoneManager.HeroBannerPlacement,
     ) {
-        val b = binding ?: return
-        val container = b.homeFeedContentContainer
-        val heroView = b.homeSupportHero.root
+        val concat = homeConcatAdapter ?: return
+        val supportAdapter = supportHeroSectionAdapter ?: return
+        val heroView = sectionsBinding?.homeSupportHero?.root ?: return
         when (placement) {
             SupportMilestoneManager.HeroBannerPlacement.HIDDEN -> {
-                heroView.isVisible = false
+                if (supportHeroCache.shouldApplyLayout(placement, 0, 0) || supportAdapter.visible) {
+                    supportAdapter.setVisible(false)
+                }
             }
             SupportMilestoneManager.HeroBannerPlacement.TOP -> {
-                val targetIndex = (container.indexOfChild(b.homeGreetingText) + 1).coerceAtLeast(0)
-                if (container.indexOfChild(heroView) != targetIndex) {
-                    container.removeView(heroView)
-                    container.addView(heroView, targetIndex)
+                val targetIndex = 1
+                if (concat.adapters.indexOf(supportAdapter) != targetIndex) {
+                    concat.removeAdapter(supportAdapter)
+                    concat.addAdapter(targetIndex.coerceAtMost(concat.adapters.size), supportAdapter)
                 }
-                (heroView.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
-                    lp.topMargin = resources.getDimensionPixelSize(R.dimen.spacing_small)
-                    lp.bottomMargin = resources.getDimensionPixelSize(R.dimen.spacing_medium)
-                    heroView.layoutParams = lp
+                val topMargin = resources.getDimensionPixelSize(R.dimen.spacing_small)
+                val bottomMargin = resources.getDimensionPixelSize(R.dimen.spacing_medium)
+                if (supportHeroCache.shouldApplyLayout(placement, topMargin, bottomMargin)) {
+                    (heroView.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                        lp.topMargin = topMargin
+                        lp.bottomMargin = bottomMargin
+                        heroView.layoutParams = lp
+                    }
                 }
-                heroView.isVisible = true
+                supportAdapter.setVisible(true)
             }
             SupportMilestoneManager.HeroBannerPlacement.BOTTOM -> {
-                val lastIndex = (container.childCount - 1).coerceAtLeast(0)
-                if (container.indexOfChild(heroView) != lastIndex) {
-                    container.removeView(heroView)
-                    container.addView(heroView)
+                if (concat.adapters.lastOrNull() !== supportAdapter) {
+                    concat.removeAdapter(supportAdapter)
+                    concat.addAdapter(supportAdapter)
                 }
-                (heroView.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
-                    lp.topMargin = resources.getDimensionPixelSize(R.dimen.spacing_large)
-                    lp.bottomMargin = (32f * resources.displayMetrics.density).toInt()
-                    heroView.layoutParams = lp
+                val topMargin = resources.getDimensionPixelSize(R.dimen.spacing_large)
+                val bottomMargin = (32f * resources.displayMetrics.density).toInt()
+                if (supportHeroCache.shouldApplyLayout(placement, topMargin, bottomMargin)) {
+                    (heroView.layoutParams as? ViewGroup.MarginLayoutParams)?.let { lp ->
+                        lp.topMargin = topMargin
+                        lp.bottomMargin = bottomMargin
+                        heroView.layoutParams = lp
+                    }
                 }
-                heroView.isVisible = true
+                supportAdapter.setVisible(true)
             }
         }
     }
 
     private fun maybeAnimateSupportHeroBounce() {
         val b = binding ?: return
+        val sections = sectionsBinding ?: return
+        val placement =
+            supportHeroCache.resolveForScroll { supportMilestoneManager.resolveHeroBannerPlacement() }
         if (
             hasAnimatedSupportHero ||
-                supportMilestoneManager.resolveHeroBannerPlacement() ==
-                    SupportMilestoneManager.HeroBannerPlacement.HIDDEN
+                placement == SupportMilestoneManager.HeroBannerPlacement.HIDDEN
         ) {
             return
         }
-        val card = b.homeSupportHero.supportHeroCard
-        if (!b.homeSupportHero.root.isVisible || !b.homeSwipeRefresh.isVisible) return
+        val card = sections.homeSupportHero.supportHeroCard
+        if (supportHeroSectionAdapter?.visible != true || !b.homeSwipeRefresh.isVisible) return
 
-        val visibleRect = Rect()
-        if (!card.getGlobalVisibleRect(visibleRect) || visibleRect.height() <= 0) return
+        if (!card.getGlobalVisibleRect(supportHeroVisibleRect) || supportHeroVisibleRect.height() <= 0) {
+            return
+        }
 
         hasAnimatedSupportHero = true
         card.scaleX = 0.92f
@@ -1128,10 +1320,10 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
     }
 
     private fun updateHeroFavoriteButton(song: OnlineSong?, favoriteUids: Set<Music.UID>) {
-        val b = binding ?: return
+        val hero = sectionsBinding?.homeHeroSpotlight ?: return
         val isFav = song != null && favoriteUids.contains(song.uid)
         val iconRes = if (isFav) R.drawable.ic_favorite_24 else R.drawable.ic_favorite_border_24
-        b.homeHeroSpotlight.heroSpotlightLikeBtn.setIconResource(iconRes)
+        hero.heroSpotlightLikeBtn.setIconResource(iconRes)
     }
 
     private fun handleQuickAccessClick(item: QuickAccessItem) {
@@ -1291,14 +1483,17 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
         val offlineBackup = feedModel.offlineBackupTracks.value
 
         if (isOffline && offlineBackup.isNotEmpty()) {
-            binding.homeOfflineBackupLayout.offlineBackupSubtitle.text =
-                getString(R.string.offline_backup_subtitle, offlineBackup.size)
-            OfflineBackupUiBinder.renderFilterState(
-                binding = binding.homeOfflineBackupLayout,
-                allTracks = offlineBackup,
-                state = feedModel.offlineBackupFilter.value,
-                onValueSelected = { value -> feedModel.selectBackupFilterValue(value) }
-            )
+            val backupBinding = ensureOfflineBackupBinding(binding)
+            offlineBackupHeaderBinding?.let { headerBinding ->
+                headerBinding.offlineBackupSubtitle.text =
+                    getString(R.string.offline_backup_subtitle, offlineBackup.size)
+                OfflineBackupUiBinder.renderFilterState(
+                    binding = headerBinding,
+                    allTracks = offlineBackup,
+                    state = feedModel.offlineBackupFilter.value,
+                    onValueSelected = { value -> feedModel.selectBackupFilterValue(value) }
+                )
+            }
             offlineBackupAdapter?.submitList(feedModel.filteredOfflineBackupTracks.value)
             updateViewState(data, feedModel.isLoading.value, isOffline, feedModel.error.value)
             return
@@ -1314,29 +1509,30 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
         updateHeroSpotlight(feedModel.heroSpotlight.value)
 
         val quickAccess = feedModel.quickAccessItems.value
-        binding.homeQuickAccessSection.isVisible = quickAccess.isNotEmpty()
+        quickAccessSectionAdapter?.setVisible(quickAccess.isNotEmpty())
         quickAccessAdapter?.submitList(quickAccess)
 
         val displayQuickPicks = feedModel.personalizedQuickPicks.value
-        binding.quickPicksSection.isVisible = displayQuickPicks.isNotEmpty()
+        quickPicksSectionAdapter?.setVisible(displayQuickPicks.isNotEmpty())
         quickPicksAdapter?.submitList(displayQuickPicks.take(24).chunked(3))
 
         updateFavoriteArtistsSection(feedModel.favoriteArtists.value)
 
         val becauseArtist = feedModel.becauseYouListenArtist.value
         val becauseTracks = feedModel.becauseYouListenTracks.value
-        binding.becauseYouListenSection.isVisible = !becauseArtist.isNullOrBlank() && becauseTracks.isNotEmpty()
+        becauseYouListenSectionAdapter?.setVisible(!becauseArtist.isNullOrBlank() && becauseTracks.isNotEmpty())
         if (!becauseArtist.isNullOrBlank()) {
-            binding.becauseYouListenHeader.text = getString(R.string.fmt_because_you_listen_to, becauseArtist)
+            sectionsBinding?.becauseYouListenHeader?.text =
+                getString(R.string.fmt_because_you_listen_to, becauseArtist)
         }
         becauseYouListenAdapter?.submitList(becauseTracks.take(18).chunked(3))
 
         val displayAlbums = feedModel.personalizedTrendingAlbums.value
-        binding.trendingAlbumsSection.isVisible = displayAlbums.isNotEmpty()
+        trendingAlbumsSectionAdapter?.setVisible(displayAlbums.isNotEmpty())
         trendingAlbumsAdapter?.submitList(displayAlbums)
 
         val popularArtists = feedModel.popularArtists.value
-        binding.popularArtistsSection.isVisible = popularArtists.isNotEmpty()
+        popularArtistsSectionAdapter?.setVisible(popularArtists.isNotEmpty())
         popularArtistsAdapter?.submitList(popularArtists)
 
         refreshTopCharts()
@@ -1345,17 +1541,21 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
         if (savedScrollY > 0) {
             binding.homeFeedScroll.post {
                 val b = this@HomeFeedFragment.binding ?: return@post
-                b.homeFeedScroll.scrollTo(0, savedScrollY)
+                val current = b.homeFeedScroll.computeVerticalScrollOffset()
+                val delta = savedScrollY - current
+                if (delta > 0) {
+                    b.homeFeedScroll.scrollBy(0, delta)
+                }
             }
         }
     }
 
     private fun updateFavoriteArtistsSection(artists: List<OnlineArtistSummary>) {
-        val b = this.binding ?: return
-        b.favoriteArtistsSection.isVisible = artists.isNotEmpty()
+        val sections = sectionsBinding ?: return
+        favoriteArtistsSectionAdapter?.setVisible(artists.isNotEmpty())
         if (artists.isEmpty()) {
-            b.favoriteArtistsViewToggleBtn.isVisible = false
-            b.favoriteArtistsExpandBtn.isVisible = false
+            sections.favoriteArtistsViewToggleBtn.isVisible = false
+            sections.favoriteArtistsExpandBtn.isVisible = false
             favoriteArtistsAdapter?.submitList(emptyList())
             return
         }
@@ -1364,35 +1564,35 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
         val isGridMode = uiState.isFavoriteArtistsGridMode
         val isGridExpanded = uiState.isFavoriteArtistsGridExpanded
 
-        b.favoriteArtistsHeader.text = "${getString(R.string.header_favorite_artists)} (${artists.size})"
-        b.favoriteArtistsViewToggleBtn.isVisible = artists.size > 3
+        sections.favoriteArtistsHeader.text = "${getString(R.string.header_favorite_artists)} (${artists.size})"
+        sections.favoriteArtistsViewToggleBtn.isVisible = artists.size > 3
 
         if (isGridMode) {
             val gridSpans = ResponsiveLayoutMetrics.from(resources).mediaGridSpanCount
-            val currentLm = b.favoriteArtistsRecycler.layoutManager
+            val currentLm = sections.favoriteArtistsRecycler.layoutManager
             if (currentLm !is GridLayoutManager || currentLm.spanCount != gridSpans) {
-                b.favoriteArtistsRecycler.layoutManager = GridLayoutManager(requireContext(), gridSpans)
+                sections.favoriteArtistsRecycler.layoutManager = GridLayoutManager(requireContext(), gridSpans)
             }
-            b.favoriteArtistsRecycler.isNestedScrollingEnabled = false
+            sections.favoriteArtistsRecycler.isNestedScrollingEnabled = false
             favoriteArtistsAdapter?.setGridMode(true)
-            b.favoriteArtistsViewToggleBtn.setText(R.string.btn_view_carousel)
-            b.favoriteArtistsViewToggleBtn.setIconResource(R.drawable.ic_carousel_view_24)
+            sections.favoriteArtistsViewToggleBtn.setText(R.string.btn_view_carousel)
+            sections.favoriteArtistsViewToggleBtn.setIconResource(R.drawable.ic_carousel_view_24)
 
             val hasOverflow = artists.size > 6
-            b.favoriteArtistsExpandBtn.isVisible = hasOverflow
+            sections.favoriteArtistsExpandBtn.isVisible = hasOverflow
             val displayed = if (isGridExpanded || !hasOverflow) artists else artists.take(6)
-            b.favoriteArtistsExpandBtn.setText(if (isGridExpanded) R.string.btn_show_less else R.string.btn_show_more)
+            sections.favoriteArtistsExpandBtn.setText(if (isGridExpanded) R.string.btn_show_less else R.string.btn_show_more)
             favoriteArtistsAdapter?.submitList(displayed)
         } else {
-            val currentLm = b.favoriteArtistsRecycler.layoutManager
+            val currentLm = sections.favoriteArtistsRecycler.layoutManager
             if (currentLm !is LinearLayoutManager || currentLm is GridLayoutManager) {
-                b.favoriteArtistsRecycler.layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
+                sections.favoriteArtistsRecycler.layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
             }
-            b.favoriteArtistsRecycler.isNestedScrollingEnabled = true
+            sections.favoriteArtistsRecycler.isNestedScrollingEnabled = true
             favoriteArtistsAdapter?.setGridMode(false)
-            b.favoriteArtistsViewToggleBtn.setText(R.string.btn_view_grid)
-            b.favoriteArtistsViewToggleBtn.setIconResource(R.drawable.ic_grid_view_24)
-            b.favoriteArtistsExpandBtn.isVisible = false
+            sections.favoriteArtistsViewToggleBtn.setText(R.string.btn_view_grid)
+            sections.favoriteArtistsViewToggleBtn.setIconResource(R.drawable.ic_grid_view_24)
+            sections.favoriteArtistsExpandBtn.isVisible = false
             favoriteArtistsAdapter?.submitList(artists)
         }
     }
@@ -1400,22 +1600,23 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
     override fun scrollToTop() {
         val b = binding ?: return
         scrollToTopController?.reset()
-        if (b.homeOfflineBackupLayout.root.isVisible) {
-            SmartScrollToTop.scrollNestedToTop(
-                b.homeOfflineBackupLayout.offlineBackupRoot,
+        val backupBinding = homeOfflineBackupBinding
+        if (backupBinding != null && backupBinding.root.isVisible) {
+            SmartScrollToTop.scrollRecyclerToTop(
+                backupBinding.offlineBackupRoot,
                 b.homeFeedAppbar,
             )
         } else {
-            SmartScrollToTop.scrollNestedToTop(b.homeFeedScroll, b.homeFeedAppbar)
+            SmartScrollToTop.scrollRecyclerToTop(b.homeFeedScroll, b.homeFeedAppbar)
         }
     }
 
     private fun applyHeroResponsiveLayout(
-        binding: FragmentHomeFeedBinding,
+        sections: LayoutHomeFeedSectionsBinding,
         metrics: ResponsiveLayoutMetrics,
     ) {
         val density = resources.displayMetrics.density
-        val hero = binding.homeHeroSpotlight
+        val hero = sections.homeHeroSpotlight
         val coverSizePx = ((if (metrics.isHeroActionsStacked) 88 else 104) * density).toInt()
         val coverParams = hero.heroSpotlightCover.layoutParams
         if (coverParams.width != coverSizePx || coverParams.height != coverSizePx) {
@@ -1465,11 +1666,9 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
     }
 
     private fun applySkeletonResponsiveLayout(
-        binding: FragmentHomeFeedBinding,
+        skeletonBinding: LayoutHomeFeedSkeletonBinding,
         metrics: ResponsiveLayoutMetrics,
     ) {
-        val skeletonRoot = binding.homeLoadingLayout.findViewById<View>(R.id.skeleton_root) ?: return
-        val skeletonBinding = LayoutHomeFeedSkeletonBinding.bind(skeletonRoot)
         val density = resources.displayMetrics.density
         val coverSizePx = ((if (metrics.isHeroActionsStacked) 88 else 104) * density).toInt()
         val coverParams = skeletonBinding.skeletonHeroCover.layoutParams
@@ -1480,32 +1679,75 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
         }
         skeletonBinding.skeletonHeroActionsInline.isVisible = !metrics.isHeroActionsStacked
         skeletonBinding.skeletonHeroActionsStacked.isVisible = metrics.isHeroActionsStacked
-        skeletonBinding.skeletonQuickAccess2col.isVisible = metrics.quickAccessSpanCount == 2
-        skeletonBinding.skeletonQuickAccess1col.isVisible = metrics.quickAccessSpanCount == 1
+
+        val rowsContainer = skeletonBinding.skeletonQuickAccess2col
+        val isSingleColumn = metrics.quickAccessSpanCount == 1
+        val targetRowOrientation = if (isSingleColumn) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        for (rowIdx in 0 until rowsContainer.childCount) {
+            val row = rowsContainer.getChildAt(rowIdx) as? LinearLayout ?: continue
+            if (row.orientation != targetRowOrientation) {
+                row.orientation = targetRowOrientation
+            }
+            for (colIdx in 0 until row.childCount) {
+                val card = row.getChildAt(colIdx)
+                val lp = card.layoutParams as? LinearLayout.LayoutParams ?: continue
+                if (isSingleColumn) {
+                    lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+                    lp.weight = 0f
+                } else {
+                    lp.width = 0
+                    lp.weight = 1f
+                }
+                card.layoutParams = lp
+            }
+        }
     }
 
     override fun onDestroyBinding(binding: FragmentHomeFeedBinding) {
-        feedModel.saveScrollY(binding.homeFeedScroll.scrollY)
+        feedModel.saveScrollY(binding.homeFeedScroll.computeVerticalScrollOffset())
         super.onDestroyBinding(binding)
         scrollToTopController?.detach()
         scrollToTopController = null
+        binding.homeFeedToolbar.setOnMenuItemClickListener(null)
         binding.homeFeedToolbar.titleContainer.setOnClickListener(null)
-        binding.homeOfflineBackupLayout.offlineBackupRoot.setOnScrollChangeListener(
-            null as androidx.core.widget.NestedScrollView.OnScrollChangeListener?
-        )
+        homeScrollListener?.let { binding.homeFeedScroll.removeOnScrollListener(it) }
+        homeScrollListener = null
+        binding.homeFeedScroll.adapter = null
+        homeOfflineBackupBinding?.let { backup ->
+            backup.offlineBackupRoot.adapter = null
+        }
+        offlineBackupHeaderBinding = null
+        offlineBackupConcatAdapter = null
+        homeOfflineBackupBinding = null
+        homeOfflineBinding = null
+        skeletonPulse.release()
+        homeSkeletonBinding = null
+        lastLayoutMetrics = null
+        supportHeroCache.reset()
         lastBoundHeroTrackId = null
         lastBoundHeroBadgeRes = 0
         lastBoundHeroCoverKey = null
-        binding.homeFeedScroll.setOnScrollChangeListener(null as androidx.core.widget.NestedScrollView.OnScrollChangeListener?)
-        binding.homeSupportHero.supportHeroAmbientGlow.clearGlow()
+        sectionsBinding?.homeSupportHero?.supportHeroAmbientGlow?.clearGlow()
+        sectionsBinding?.homeHeroSpotlight?.heroSpotlightPlayBtn?.icon = null
+        sectionsBinding = null
+        homeConcatAdapter = null
+        greetingSectionAdapter = null
+        supportHeroSectionAdapter = null
+        heroSpotlightSectionAdapter = null
+        quickAccessSectionAdapter = null
+        quickPicksSectionAdapter = null
+        favoriteArtistsSectionAdapter = null
+        becauseYouListenSectionAdapter = null
+        trendingAlbumsSectionAdapter = null
+        popularArtistsSectionAdapter = null
+        trendingTracksHeaderSectionAdapter = null
+        trendingTracksToggleSectionAdapter = null
         hasCheckedMilestoneThisResume = false
+        hasUserScrolled = false
+        hasPinnedInitialTop = false
         lastDownloadStatuses = null
         trendingTouchHelper?.attachToRecyclerView(null)
         trendingTouchHelper = null
-        quickPicksTouchHelper?.attachToRecyclerView(null)
-        quickPicksTouchHelper = null
-        stopSkeletonPulse()
-        skeletonAnimator = null
         quickAccessAdapter = null
         trendingTracksAdapter = null
         trendingAlbumsAdapter = null
@@ -1515,7 +1757,6 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
         becauseYouListenAdapter = null
         offlineBackupAdapter = null
         currentHeroTrack = null
-        binding.homeHeroSpotlight.heroSpotlightPlayBtn.icon = null
         heroPlayLoadingDrawable = null
     }
 }

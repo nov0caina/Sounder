@@ -8,14 +8,12 @@ import android.widget.TextView
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
-import coil3.load
-import coil3.request.crossfade
-import coil3.util.CoilUtils
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.ItemOnlineArtistGridBinding
 import org.nov0caina.sounder.databinding.ItemRecentArtistBinding
 import org.nov0caina.sounder.online.model.OnlineArtistSummary
 import org.nov0caina.sounder.playback.ui.AmbientGlowView
+import org.nov0caina.sounder.playback.ui.loadWithPairedGlow
 import org.nov0caina.sounder.ui.MotionPhysics
 import org.nov0caina.sounder.ui.attachSpringTouchFeedback
 
@@ -68,6 +66,8 @@ class HomeFavoriteArtistsAdapter(
         private val glowView: AmbientGlowView?
     ) : RecyclerView.ViewHolder(rootView) {
 
+        private var boundCoverKey: String? = null
+
         init {
             itemView.attachSpringTouchFeedback(MotionPhysics.DEFAULT_SQUISH_SCALE)
         }
@@ -75,16 +75,16 @@ class HomeFavoriteArtistsAdapter(
         fun bind(artist: OnlineArtistSummary) {
             nameView.text = artist.name
 
-            CoilUtils.dispose(avatarView)
-            avatarView.setImageDrawable(null)
-            if (!artist.avatarUrl.isNullOrBlank()) {
-                avatarView.load(artist.avatarUrl) {
-                    crossfade(true)
-                }
-                glowView?.bindData(artist.avatarUrl, artist.avatarUrl)
-            } else {
-                avatarView.setImageResource(R.drawable.ic_artist_24)
-                glowView?.clearGlow()
+            val nextCoverKey = "url:${artist.avatarUrl.orEmpty()}"
+            if (boundCoverKey != nextCoverKey) {
+                boundCoverKey = nextCoverKey
+                avatarView.loadWithPairedGlow(
+                    data = artist.avatarUrl,
+                    glowView = glowView,
+                    key = artist.avatarUrl,
+                    crossfade = true,
+                    fallbackRes = R.drawable.ic_artist_24,
+                )
             }
 
             itemView.setOnClickListener {
@@ -114,7 +114,7 @@ class HomeFavoriteArtistsAdapter(
     }
 
     private companion object {
-        const val VIEW_TYPE_CAROUSEL = 0
-        const val VIEW_TYPE_GRID = 1
+        val VIEW_TYPE_CAROUSEL = R.id.favorite_artists_recycler
+        val VIEW_TYPE_GRID = R.layout.item_online_artist_grid
     }
 }

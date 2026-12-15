@@ -28,10 +28,16 @@ import java.io.File
 import javax.inject.Inject
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.nov0caina.sounder.list.ListSettings
 import org.nov0caina.sounder.list.adapter.UpdateInstructions
@@ -41,6 +47,7 @@ import org.nov0caina.sounder.online.cache.StreamingCacheManager
 import org.nov0caina.sounder.online.download.DownloadManager
 import org.nov0caina.sounder.online.model.OnlineSong
 import org.nov0caina.sounder.online.repository.OnlineMusicRepository
+import org.nov0caina.sounder.online.ui.OnlinePlaybackJobCoordinator
 import org.nov0caina.sounder.playback.state.DeferredPlayback
 import org.nov0caina.sounder.playback.state.PlaybackCommand
 import org.nov0caina.sounder.playback.state.PlaybackError
@@ -84,7 +91,15 @@ constructor(
     private val streamingCacheManager: StreamingCacheManager,
     private val playbackHistoryTracker: PlaybackHistoryTracker,
 ) : ViewModel(), PlaybackStateManager.Listener, PlaybackSettings.Listener {
-    private var lastPositionJob: Job? = null
+    private data class ProgressionTickState(
+        val seq: Long,
+        val progression: Progression,
+    )
+
+    private var progressionSeq = 0L
+    private val playbackJobCoordinator = OnlinePlaybackJobCoordinator()
+    private val currentProgression =
+        MutableStateFlow(ProgressionTickState(0L, Progression.nil()))
 
     /** The currently playing song. */
     val song: StateFlow<Song?>
@@ -103,8 +118,16 @@ constructor(
         field = MutableStateFlow(false)
 
     /** The current position, in deci-seconds (1/10th of a second). */
-    val positionDs: StateFlow<Long>
-        field = MutableStateFlow(0L)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val positionDs: StateFlow<Long> =
+        currentProgression
+            .flatMapLatest { state -> progressionPositionFlow(state.progression) }
+            .flowOn(Dispatchers.Default)
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 500L),
+                initialValue = 0L,
+            )
 
     /** The current [RepeatMode]. */
     val repeatMode: StateFlow<RepeatMode>
@@ -166,7 +189,7 @@ constructor(
 
     override fun onIndexMoved(index: Int) {
         L.d("Index moved, updating current song")
-        positionDs.value = playbackManager.progression.calculateElapsedPositionMs().msToDs()
+        emitProgressionState(playbackManager.progression)
         song.value = playbackManager.currentSong
         playbackHistoryTracker.onSongOrStateChanged(song.value, isPlaying.value)
 
@@ -216,25 +239,15 @@ constructor(
     }
 
     override fun onProgressionChanged(progression: Progression) {
-        L.d("Player state changed, starting new position polling")
+        L.d("Player state changed, updating progression state")
         isPlaying.value = progression.isPlaying
         isBuffering.value = progression.isBuffering
         playbackHistoryTracker.onSongOrStateChanged(song.value, progression.isPlaying)
-        // Still need to update the position now due to co-routine launch delays
-        positionDs.value = progression.calculateElapsedPositionMs().msToDs()
-        // Replace the previous position co-routine with a new one that uses the new
-        // state information.
-        lastPositionJob?.cancel()
-        lastPositionJob = viewModelScope.launch(Dispatchers.Default) {
-            while (true) {
-                positionDs.value = progression.calculateElapsedPositionMs().msToDs()
-                if (progression.isPlaying) {
-                    playbackHistoryTracker.onPositionTick()
-                }
-                // Wait a deci-second for the next position tick.
-                delay(100.milliseconds)
-            }
-        }
+        emitProgressionState(progression)
+    }
+
+    private fun emitProgressionState(progression: Progression) {
+        currentProgression.value = ProgressionTickState(++progressionSeq, progression)
     }
 
     override fun onRepeatModeChanged(repeatMode: RepeatMode) {
@@ -268,14 +281,27 @@ constructor(
     fun play(song: Song, with: PlaySong) {
         L.d("Playing $song with $with")
         if (song is OnlineSong && song.uri.toString().contains("watch?v=")) {
+            playbackJobCoordinator.cancelBackgroundWork()
             val localPath = downloadManager.getDownloadedFilePath(song.onlineTrack.id)
-            if (localPath != null && File(localPath).exists()) {
-                val localSong = OnlineSong(song.onlineTrack, Uri.fromFile(File(localPath)))
+            if (localPath != null) {
+                val localSong = OnlineSong(
+                    song.onlineTrack,
+                    Uri.fromFile(File(localPath)),
+                    track = song.track,
+                    disc = song.disc,
+                    parentAlbumProvider = { song.album },
+                )
                 playWithImpl(localSong, with, ShuffleMode.IMPLICIT)
                 return
             }
             if (streamingCacheManager.isTrackFullyCached(song.onlineTrack.id)) {
-                val cachedSong = OnlineSong(song.onlineTrack, Uri.parse("sounder://stream/${song.onlineTrack.id}"))
+                val cachedSong = OnlineSong(
+                    song.onlineTrack,
+                    Uri.parse("sounder://stream/${song.onlineTrack.id}"),
+                    track = song.track,
+                    disc = song.disc,
+                    parentAlbumProvider = { song.album },
+                )
                 playWithImpl(cachedSong, with, ShuffleMode.IMPLICIT)
                 return
             }
@@ -284,25 +310,8 @@ constructor(
                 (offlinePlaybackWarning as MutableEvent<Unit>).put(Unit)
                 return
             }
-            viewModelScope.launch {
-                try {
-                    val streamInfo = onlineMusicRepository.resolveStreamInfo(
-                        song.onlineTrack.id,
-                        title = song.onlineTrack.title,
-                        artist = song.onlineTrack.artist
-                    )
-                    if (streamInfo != null && streamInfo.url.isNotBlank()) {
-                        val duration = if (song.onlineTrack.durationMs > 0) song.onlineTrack.durationMs else streamInfo.durationMs
-                        val resolvedSong = OnlineSong(song.onlineTrack.copy(durationMs = duration), Uri.parse(streamInfo.url))
-                        playWithImpl(resolvedSong, with, ShuffleMode.IMPLICIT)
-                    } else {
-                        playWithImpl(song, with, ShuffleMode.IMPLICIT)
-                    }
-                } catch (e: Exception) {
-                    L.e(e, "Failed to resolve stream for %s", song.onlineTrack.title)
-                    playWithImpl(song, with, ShuffleMode.IMPLICIT)
-                }
-            }
+            onlineMusicRepository.cacheTrack(song.onlineTrack)
+            playWithImpl(song, with, ShuffleMode.IMPLICIT)
             return
         }
         playWithImpl(song, with, ShuffleMode.IMPLICIT)
@@ -417,8 +426,9 @@ constructor(
         }
 
         if (song is OnlineSong && song.uri.toString().contains("watch?v=")) {
+            playbackJobCoordinator.cancelBackgroundWork()
             val localPath = downloadManager.getDownloadedFilePath(song.onlineTrack.id)
-            if (localPath != null && File(localPath).exists()) {
+            if (localPath != null) {
                 val localSong = OnlineSong(song.onlineTrack, Uri.fromFile(File(localPath)))
                 val queue = playable.map { if (it.uid.toString() == song.uid.toString()) localSong else it }
                 playImpl(commandFactory.songFromPlaylist(localSong, playlist, queue, shuffle))
@@ -435,28 +445,18 @@ constructor(
                 (offlinePlaybackWarning as MutableEvent<Unit>).put(Unit)
                 return
             }
-            viewModelScope.launch {
-                try {
-                    val streamInfo = onlineMusicRepository.resolveStreamInfo(
-                        song.onlineTrack.id,
-                        title = song.onlineTrack.title,
-                        artist = song.onlineTrack.artist
-                    )
-                    if (streamInfo != null && streamInfo.url.isNotBlank()) {
-                        val duration = if (song.onlineTrack.durationMs > 0) song.onlineTrack.durationMs else streamInfo.durationMs
-                        val resolvedSong = OnlineSong(song.onlineTrack.copy(durationMs = duration), Uri.parse(streamInfo.url))
-                        val queue = playable.map { if (it.uid.toString() == song.uid.toString()) resolvedSong else it }
-                        playImpl(commandFactory.songFromPlaylist(resolvedSong, playlist, queue, shuffle))
-                    } else {
-                        val queue = playable.map { if (it.uid.toString() == song.uid.toString()) song else it }
-                        playImpl(commandFactory.songFromPlaylist(song, playlist, queue, shuffle))
-                    }
-                } catch (e: Exception) {
-                    L.e(e, "Failed to resolve stream for %s", song.onlineTrack.title)
-                    val queue = playable.map { if (it.uid.toString() == song.uid.toString()) song else it }
-                    playImpl(commandFactory.songFromPlaylist(song, playlist, queue, shuffle))
-                }
-            }
+            onlineMusicRepository.cacheTrack(song.onlineTrack)
+            val queue = playable.map { if (it.uid.toString() == song.uid.toString()) song else it }
+            playImpl(commandFactory.songFromPlaylist(song, playlist, queue, shuffle))
+            val onlineQueueTracks = playable.mapNotNull { (it as? OnlineSong)?.onlineTrack }
+            playbackJobCoordinator.scheduleTrackPrefetch(
+                scope = viewModelScope,
+                tracks = onlineQueueTracks,
+                currentTrackId = song.onlineTrack.id,
+                downloadManager = downloadManager,
+                streamingCacheManager = streamingCacheManager,
+                repository = onlineMusicRepository,
+            )
             return
         }
 
@@ -581,9 +581,9 @@ constructor(
      */
     fun play(song: Song?, queue: List<Song>, shuffle: ShuffleMode = ShuffleMode.IMPLICIT) {
         L.d("Playing $song with custom queue of ${queue.size} songs")
-        if (song is OnlineSong && song.uri.scheme != "file") {
-            val localPath = downloadManager.getDownloadedFilePath(song.onlineTrack.id)
-            val isLocal = localPath != null && File(localPath).exists()
+        playbackJobCoordinator.cancelBackgroundWork()
+        if (song is OnlineSong && song.uri.toString().let { !it.startsWith("file:") }) {
+            val isLocal = downloadManager.isDownloaded(song.onlineTrack.id)
             val isCached = streamingCacheManager.isTrackFullyCached(song.onlineTrack.id)
             if (!isLocal && !isCached && !NetworkUtil.isConnected(context)) {
                 L.w("Cannot play un-downloaded online song offline: %s", song.onlineTrack.title)
@@ -863,8 +863,21 @@ constructor(
         openPanel.put(panel)
     }
 
-    private companion object {
+    internal companion object {
         private const val STEP_INCREMENT = 10000 // ms
+
+        fun progressionPositionFlow(
+            progression: Progression,
+            tickDelayMs: Long = 100L,
+        ): Flow<Long> = flow {
+            emit(progression.calculateElapsedPositionMs().msToDs())
+            if (progression.isAdvancing) {
+                while (true) {
+                    delay(tickDelayMs.milliseconds)
+                    emit(progression.calculateElapsedPositionMs().msToDs())
+                }
+            }
+        }
     }
 }
 

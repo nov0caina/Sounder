@@ -22,18 +22,19 @@ import android.annotation.SuppressLint
 import android.content.res.ColorStateList
 import android.os.Bundle
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
-import android.view.ViewTreeObserver
-import android.view.WindowInsets
 import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedCallback
 import androidx.core.view.ViewCompat
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.fragment.app.activityViewModels
+import androidx.fragment.app.commitNow
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavController
-import androidx.navigation.findNavController
+import androidx.navigation.NavDestination
 import androidx.navigation.fragment.NavHostFragment
 import androidx.navigation.fragment.findNavController
 import com.google.android.material.R as MR
@@ -67,13 +68,17 @@ import org.nov0caina.sounder.online.cache.StreamingCacheManager
 import org.nov0caina.sounder.online.download.DownloadManager
 import org.nov0caina.sounder.online.model.OnlineSong
 import org.nov0caina.sounder.playback.OpenPanel
+import org.nov0caina.sounder.playback.PlaybackBarFragment
 import org.nov0caina.sounder.playback.PlaybackBottomSheetBehavior
+import org.nov0caina.sounder.playback.PlaybackPanelFragment
 import org.nov0caina.sounder.playback.PlaybackViewModel
 import org.nov0caina.sounder.playback.queue.QueueBottomSheetBehavior
+import org.nov0caina.sounder.playback.queue.QueueFragment
 import org.nov0caina.sounder.playback.state.PlaybackError
 import org.nov0caina.sounder.playback.ui.PlaybackBarGlassPolicy
 import org.nov0caina.sounder.ui.BottomNavTabPolicy
 import org.nov0caina.sounder.ui.DialogAwareNavigationListener
+import org.nov0caina.sounder.ui.ExploreNavHostOwner
 import org.nov0caina.sounder.ui.ScrollableToTop
 import org.nov0caina.sounder.online.ui.DiscoverFragment
 import org.nov0caina.sounder.ui.UISettings
@@ -100,8 +105,8 @@ import timber.log.Timber as L
 @AndroidEntryPoint
 class MainFragment :
     ViewBindingFragment<FragmentMainBinding>(),
-    ViewTreeObserver.OnPreDrawListener,
-    SpeedDialView.OnActionSelectedListener {
+    SpeedDialView.OnActionSelectedListener,
+    ExploreNavHostOwner {
     private val musicModel: MusicViewModel by activityViewModels()
     private val detailModel: DetailViewModel by activityViewModels()
     private val homeModel: HomeViewModel by activityViewModels()
@@ -113,21 +118,38 @@ class MainFragment :
     private var speedDialBackCallback: SpeedDialBackPressedCallback? = null
     private var tabRootBackCallback: TabRootBackPressedCallback? = null
     private var navigationListener: DialogAwareNavigationListener? = null
+    private var activeTabGraphId: Int = R.id.tab_home_graph
+    private var activeNavController: NavController? = null
+    private val destinationChangedListener =
+        NavController.OnDestinationChangedListener { controller, destination, _ ->
+            updateBottomNavSelection(controller, destination)
+        }
     private var isUpdatingBottomNav = false
-    private var lastInsets: WindowInsets? = null
     private var elevationNormal = 0f
     private var normalCornerSize = 0f
     private var maxScaleXDistance = 0f
+    private var lastDualPaneQueueTopRightCorner = Float.NaN
     private var sheetRising: Boolean? = null
     private var lastKnownOnlineState: Boolean? = null
+    private var playbackSheetCallback: BackportBottomSheetBehavior.BottomSheetCallback? = null
+    private var queueSheetCallback: BackportBottomSheetBehavior.BottomSheetCallback? = null
+    private var sheetLayoutListener: View.OnLayoutChangeListener? = null
     @Inject lateinit var uiSettings: UISettings
     @Inject lateinit var streamingCacheManager: StreamingCacheManager
     @Inject lateinit var downloadManager: DownloadManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState != null) {
+            activeTabGraphId = savedInstanceState.getInt(KEY_ACTIVE_TAB_GRAPH, R.id.tab_home_graph)
+        }
         enterTransition = MaterialFadeThrough()
         exitTransition = MaterialFadeThrough()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(KEY_ACTIVE_TAB_GRAPH, activeTabGraphId)
     }
 
     override fun onCreateBinding(inflater: LayoutInflater) = FragmentMainBinding.inflate(inflater)
@@ -153,25 +175,29 @@ class MainFragment :
             SheetBackPressedCallback(
                 playbackSheetBehavior = playbackSheetBehavior,
                 queueSheetBehavior = queueSheetBehavior,
+                onVisualUpdate = ::syncSheetVisualState,
             )
         val detailBackCallback =
             DetailBackPressedCallback(detailModel).also { detailBackCallback = it }
         val selectionBackCallback =
             SelectionBackPressedCallback(listModel).also { selectionBackCallback = it }
         speedDialBackCallback = SpeedDialBackPressedCallback()
-        tabRootBackCallback = TabRootBackPressedCallback().also {
-            requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, it)
-        }
+        tabRootBackCallback = TabRootBackPressedCallback()
 
         navigationListener = DialogAwareNavigationListener(::onExploreNavigate)
+        initPersistentTabHosts()
+        registerOverlayBackCallbacks()
+
+        if (playbackSheetBehavior.state == BackportBottomSheetBehavior.STATE_EXPANDED) {
+            ensurePlaybackPanelAttached(binding)
+        }
+        if (queueSheetBehavior?.state == BackportBottomSheetBehavior.STATE_EXPANDED) {
+            ensureQueueAttached(binding)
+        }
 
         // --- UI SETUP ---
         val context = requireActivity()
-
-        binding.root.setOnApplyWindowInsetsListener { _, insets ->
-            lastInsets = insets
-            insets
-        }
+        lastDualPaneQueueTopRightCorner = Float.NaN
 
         // Send meaningful accessibility events for bottom sheets
         ViewCompat.setAccessibilityPaneTitle(
@@ -248,35 +274,89 @@ class MainFragment :
                 fabLp.bottomMargin = navHeight
                 binding.mainFabContainer.layoutParams = fabLp
             }
+            syncSheetVisualState()
         }
+
+        val pSheetCallback =
+            object : BackportBottomSheetBehavior.BottomSheetCallback() {
+                override fun onStateChanged(bottomSheet: View, newState: Int) {
+                    val b = this@MainFragment.binding ?: return
+                    if (
+                        newState == BackportBottomSheetBehavior.STATE_DRAGGING ||
+                            newState == BackportBottomSheetBehavior.STATE_EXPANDED
+                    ) {
+                        ensurePlaybackPanelAttached(b)
+                    }
+                    syncSheetVisualState()
+                }
+
+                override fun onSlide(bottomSheet: View, slideOffset: Float) {
+                    syncSheetVisualState()
+                }
+
+                override fun onLayout(bottomSheet: View) {
+                    syncSheetVisualState()
+                }
+            }
+        playbackSheetCallback = pSheetCallback
+        playbackSheetBehavior.addBottomSheetCallback(pSheetCallback)
+
+        if (queueSheetBehavior != null) {
+            val qSheetCallback =
+                object : BackportBottomSheetBehavior.BottomSheetCallback() {
+                    override fun onStateChanged(bottomSheet: View, newState: Int) {
+                        val b = this@MainFragment.binding ?: return
+                        if (
+                            newState == BackportBottomSheetBehavior.STATE_DRAGGING ||
+                                newState == BackportBottomSheetBehavior.STATE_EXPANDED
+                        ) {
+                            ensureQueueAttached(b)
+                        }
+                        syncSheetVisualState()
+                    }
+
+                    override fun onSlide(bottomSheet: View, slideOffset: Float) {
+                        syncSheetVisualState()
+                    }
+
+                    override fun onLayout(bottomSheet: View) {
+                        syncSheetVisualState()
+                    }
+                }
+            queueSheetCallback = qSheetCallback
+            queueSheetBehavior.addBottomSheetCallback(qSheetCallback)
+        }
+
+        val layoutListener =
+            View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> syncSheetVisualState() }
+        sheetLayoutListener = layoutListener
+        binding.mainBottomNav.addOnLayoutChangeListener(layoutListener)
 
         binding.mainBottomNav?.setOnItemSelectedListener { item ->
             if (isUpdatingBottomNav) return@setOnItemSelectedListener true
-            val navController = binding.exploreNavHost.findNavController()
             val targetGraphId = BottomNavTabPolicy.graphIdForNavItem(item.itemId)
                 ?: return@setOnItemSelectedListener false
-            BottomNavTabPolicy.switchPrimaryTab(navController, targetGraphId)
+            switchToPrimaryTab(targetGraphId)
             true
         }
 
         binding.mainBottomNav?.setOnItemReselectedListener { item ->
-            val navController = binding.exploreNavHost.findNavController()
             val targetGraphId = BottomNavTabPolicy.graphIdForNavItem(item.itemId)
                 ?: return@setOnItemReselectedListener
+            val host = currentTabNavHost(targetGraphId) ?: return@setOnItemReselectedListener
+            val navController = host.navController
             val rootDestId = BottomNavTabPolicy.rootDestinationIdForGraph(targetGraphId)
                 ?: return@setOnItemReselectedListener
             if (navController.currentDestination?.id != rootDestId) {
                 navController.popBackStack(rootDestId, false)
             } else {
-                val navHost =
-                    childFragmentManager.findFragmentById(R.id.explore_nav_host) as? NavHostFragment
-                (navHost?.childFragmentManager?.primaryNavigationFragment as? ScrollableToTop)
+                (host.childFragmentManager.primaryNavigationFragment as? ScrollableToTop)
                     ?.scrollToTop()
             }
         }
 
-        binding.exploreNavHost.findNavController().addOnDestinationChangedListener { controller, destination, _ ->
-            updateBottomNavSelection(controller, destination.id)
+        activeNavController?.let { controller ->
+            updateBottomNavSelection(controller, controller.currentDestination)
         }
 
         forceHideAllFabs()
@@ -330,41 +410,47 @@ class MainFragment :
 
     override fun onStart() {
         super.onStart()
-        val binding = requireBinding()
         // Once we add the destination change callback, we will receive another initialization call,
         // so handle that by resetting the flag.
-        requireNotNull(navigationListener) { "NavigationListener was not available" }
-            .attach(binding.exploreNavHost.findNavController())
-        // Listener could still reasonably fire even if we clear the binding, attach/detach
-        // our pre-draw listener our listener in onStart/onStop respectively.
-        binding.playbackSheet.viewTreeObserver.addOnPreDrawListener(this@MainFragment)
-    }
-
-    override fun onResume() {
-        super.onResume()
-        // Override the back pressed listener so we can map back navigation to collapsing
-        // navigation, navigation out of detail views, etc. We have to do this here in
-        // onResume or otherwise the FragmentManager will have precedence.
-        requireActivity().onBackPressedDispatcher.apply {
-            addCallback(viewLifecycleOwner, requireNotNull(speedDialBackCallback))
-            addCallback(viewLifecycleOwner, requireNotNull(selectionBackCallback))
-            addCallback(viewLifecycleOwner, requireNotNull(detailBackCallback))
-            addCallback(viewLifecycleOwner, requireNotNull(sheetBackCallback))
+        activeNavController?.let { controller ->
+            navigationListener?.attach(controller)
         }
+        syncSheetVisualState()
     }
 
     override fun onStop() {
         super.onStop()
-        val binding = requireBinding()
-        requireNotNull(navigationListener) { "NavigationListener was not available" }
-            .release(binding.exploreNavHost.findNavController())
-        binding.playbackSheet.viewTreeObserver.removeOnPreDrawListener(this)
+        activeNavController?.let { controller ->
+            navigationListener?.release(controller)
+        }
     }
 
     override fun onDestroyBinding(binding: FragmentMainBinding) {
         super.onDestroyBinding(binding)
+        activeNavController?.removeOnDestinationChangedListener(destinationChangedListener)
+        activeNavController = null
+        val playbackSheetBehavior =
+            binding.playbackSheet.coordinatorLayoutBehavior as? PlaybackBottomSheetBehavior
+        playbackSheetCallback?.let { playbackSheetBehavior?.removeBottomSheetCallback(it) }
+        playbackSheetCallback = null
+        val queueSheetBehavior =
+            binding.queueSheet.coordinatorLayoutBehavior as? QueueBottomSheetBehavior
+        queueSheetCallback?.let { queueSheetBehavior?.removeBottomSheetCallback(it) }
+        queueSheetCallback = null
+        sheetLayoutListener?.let {
+            binding.mainBottomNav.removeOnLayoutChangeListener(it)
+        }
+        sheetLayoutListener = null
+        lastDualPaneQueueTopRightCorner = Float.NaN
+        binding.mainBottomNav?.setOnItemSelectedListener(null)
+        binding.mainBottomNav?.setOnItemReselectedListener(null)
         binding.mainContentContainer.onContentChangedListener = null
         binding.mainBackdropBlur.backdropSource = null
+        tabRootBackCallback?.remove()
+        speedDialBackCallback?.remove()
+        sheetBackCallback?.remove()
+        detailBackCallback?.remove()
+        selectionBackCallback?.remove()
         tabRootBackCallback = null
         speedDialBackCallback = null
         sheetBackCallback = null
@@ -375,21 +461,26 @@ class MainFragment :
         binding.homeNewPlaylistFab.setOnActionSelectedListener(null)
     }
 
-    override fun onPreDraw(): Boolean {
-        // This is where I shove literally all the UI logic that won't behave any callback
-        // or "normal" method I've tried. Surely running this on every frame will actually cause
-        // it to work properly!
+    private fun syncSheetVisualState() {
+        val binding = binding ?: return
+        if (binding.playbackSheet.width <= 0 || binding.mainLayout.height <= 0) return
 
-        // We overload CoordinatorLayout far too much to rely on any of it's typical
-        // listener functionality. Just update all transitions before every draw. Should
-        // probably be cheap enough.
-        val binding = requireBinding()
         val playbackSheetBehavior =
             binding.playbackSheet.coordinatorLayoutBehavior as PlaybackBottomSheetBehavior
         val queueSheetBehavior =
             binding.queueSheet.coordinatorLayoutBehavior as QueueBottomSheetBehavior?
 
-        val playbackRatio = max(playbackSheetBehavior.calculateSlideOffset(), 0f)
+        val rawPlaybackOffset = playbackSheetBehavior.calculateSlideOffset()
+        val playbackRatio = if (rawPlaybackOffset.isFinite()) max(rawPlaybackOffset, 0f) else 0f
+        if (
+            playbackRatio > 0.01f ||
+                playbackSheetBehavior.state == BackportBottomSheetBehavior.STATE_DRAGGING ||
+                playbackSheetBehavior.state == BackportBottomSheetBehavior.STATE_EXPANDED ||
+                (playbackSheetBehavior.state == BackportBottomSheetBehavior.STATE_SETTLING &&
+                    playbackSheetBehavior.targetState == BackportBottomSheetBehavior.STATE_EXPANDED)
+        ) {
+            ensurePlaybackPanelAttached(binding)
+        }
         // Stupid hack to prevent you from sliding the sheet up without closing the speed
         // dial. Filtering out ACTION_MOVE events will cause back gestures to close the
         // speed dial, which is super finicky behavior.
@@ -410,7 +501,11 @@ class MainFragment :
         val playbackMaxXScaleDelta = maxScaleXDistance / binding.playbackSheet.width
         val playbackEdgeRatio = max(playbackRatio - 0.9f, 0f) / 0.1f
         val playbackBackRatio =
-            max(1 - ((1 - binding.playbackSheet.scaleX) / playbackMaxXScaleDelta), 0f)
+            if (playbackMaxXScaleDelta > 0f && playbackMaxXScaleDelta.isFinite()) {
+                max(1 - ((1 - binding.playbackSheet.scaleX) / playbackMaxXScaleDelta), 0f)
+            } else {
+                1f
+            }
         val playbackLastStretchRatio = min(playbackEdgeRatio * playbackBackRatio, 1f)
         binding.mainSheetScrim.alpha = playbackLastStretchRatio
         val bottomNav = binding.mainBottomNav
@@ -491,9 +586,13 @@ class MainFragment :
             backdropBlur.scaleX = targetScaleX
             backdropBlur.pivotX = binding.playbackSheet.pivotX
             backdropBlur.alpha = 1f
-            backdropBlur.refreshBackdrop()
-        } else if (!backdropBlur.isInvisible) {
-            backdropBlur.isInvisible = true
+            binding.mainContentContainer.blurBandTopY = targetTop
+            backdropBlur.refreshBackdrop(forceGeometryCheck = true)
+        } else {
+            binding.mainContentContainer.blurBandTopY = Int.MAX_VALUE
+            if (!backdropBlur.isInvisible) {
+                backdropBlur.isInvisible = true
+            }
         }
 
         val isNavCovered =
@@ -506,12 +605,27 @@ class MainFragment :
         }
 
         if (queueSheetBehavior != null) {
-            val queueRatio = max(queueSheetBehavior.calculateSlideOffset(), 0f)
+            val rawQueueOffset = queueSheetBehavior.calculateSlideOffset()
+            val queueRatio = if (rawQueueOffset.isFinite()) max(rawQueueOffset, 0f) else 0f
+            if (
+                queueRatio > 0.01f ||
+                    queueSheetBehavior.state == BackportBottomSheetBehavior.STATE_DRAGGING ||
+                    queueSheetBehavior.state == BackportBottomSheetBehavior.STATE_EXPANDED ||
+                    (queueSheetBehavior.state == BackportBottomSheetBehavior.STATE_SETTLING &&
+                        queueSheetBehavior.targetState == BackportBottomSheetBehavior.STATE_EXPANDED)
+            ) {
+                ensureQueueAttached(binding)
+            }
             val queueInRatio = max(queueRatio - 0.5f, 0f) * 2
 
-            val queueMaxXScaleDelta = maxScaleXDistance / binding.queueSheet.width
+            val queueSheetWidth = binding.queueSheet.width
+            val queueMaxXScaleDelta = if (queueSheetWidth > 0) maxScaleXDistance / queueSheetWidth else 0f
             val queueBackRatio =
-                max(1 - ((1 - binding.queueSheet.scaleX) / queueMaxXScaleDelta), 0f)
+                if (queueMaxXScaleDelta > 0f && queueMaxXScaleDelta.isFinite()) {
+                    max(1 - ((1 - binding.queueSheet.scaleX) / queueMaxXScaleDelta), 0f)
+                } else {
+                    1f
+                }
 
             val queueEdgeRatio = max(queueRatio - 0.9f, 0f) / 0.1f
 
@@ -537,11 +651,18 @@ class MainFragment :
             // No queue sheet, fade normally based on the playback sheet
             binding.playbackBarFragment.alpha = playbackOutRatio
             binding.playbackPanelFragment.alpha = playbackInRatio
-            (binding.queueSheet.background as MaterialShapeDrawable).shapeAppearanceModel =
-                ShapeAppearanceModel.builder()
-                    .setTopLeftCornerSize(normalCornerSize)
-                    .setTopRightCornerSize(normalCornerSize * (1 - playbackLastStretchRatio))
-                    .build()
+            val targetTopRightCorner = normalCornerSize * (1 - playbackLastStretchRatio)
+            if (
+                lastDualPaneQueueTopRightCorner.isNaN() ||
+                    abs(lastDualPaneQueueTopRightCorner - targetTopRightCorner) > 0.01f
+            ) {
+                lastDualPaneQueueTopRightCorner = targetTopRightCorner
+                (binding.queueSheet.background as MaterialShapeDrawable).shapeAppearanceModel =
+                    ShapeAppearanceModel.builder()
+                        .setTopLeftCornerSize(normalCornerSize)
+                        .setTopRightCornerSize(targetTopRightCorner)
+                        .build()
+            }
         }
         // Fade out the playback bar as the panel expands.
         binding.playbackBarFragment.apply {
@@ -568,16 +689,19 @@ class MainFragment :
             tryHideAllSheets()
         }
 
-        // Since the navigation listener is also reliant on the bottom sheets, we must also update
-        // it every frame.
         requireNotNull(sheetBackCallback) { "SheetBackPressedCallback was not available" }
             .invalidateEnabled()
 
+        syncFabContainerVisibility(binding)
+    }
+
+    private fun syncFabContainerVisibility(binding: FragmentMainBinding) {
         // Stop the FrameLayout containing the fabs from eating touch events elsewhere
         binding.mainFabContainer.isVisible =
-            binding.homeNewPlaylistFab.mainFab.isVisible || binding.homeShuffleFab.isVisible
-
-        return true
+            binding.homeNewPlaylistFab.mainFab.isVisible ||
+                binding.homeNewPlaylistFab.mainFab.isOrWillBeShown ||
+                binding.homeShuffleFab.isVisible ||
+                binding.homeShuffleFab.isOrWillBeShown
     }
 
     override fun onActionSelected(actionItem: SpeedDialActionItem): Boolean {
@@ -607,15 +731,20 @@ class MainFragment :
             homeModel.isFastScrolling.value,
             homeModel.currentTabType.value,
         )
-        val exploreNav = binding.exploreNavHost.findNavController()
-        updateBottomNavSelection(exploreNav, exploreNav.currentDestination?.id)
+        activeNavController?.let { controller ->
+            updateBottomNavSelection(controller, controller.currentDestination)
+        }
     }
 
-    private fun updateBottomNavSelection(navController: NavController, destinationId: Int?) {
-        tabRootBackCallback?.invalidateEnabled(destinationId)
-        val backStackIds = navController.currentBackStack.value.map { it.destination.id }
+    private fun updateBottomNavSelection(navController: NavController, destination: NavDestination?) {
+        tabRootBackCallback?.invalidateEnabled(destination?.id)
         val targetTabId =
-            BottomNavTabPolicy.resolveBottomNavTabId(backStackIds, destinationId) ?: return
+            BottomNavTabPolicy.resolveBottomNavTabId(navController, destination)
+                ?: BottomNavTabPolicy.navItemIdForGraph(activeTabGraphId).takeIf {
+                    destination !is androidx.navigation.FloatingWindow &&
+                        !BottomNavTabPolicy.isDialogDestination(destination?.id)
+                }
+                ?: return
 
         val nav = binding?.mainBottomNav ?: return
         if (nav.selectedItemId != targetTabId) {
@@ -624,6 +753,197 @@ class MainFragment :
             isUpdatingBottomNav = false
         }
     }
+
+    override fun currentExploreNavController(): NavController? = activeNavController
+
+    override fun ensureOnlineNavController(): NavController? {
+        val targetGraph = BottomNavTabPolicy.targetGraphForCrossTabOnlineNavigation(activeTabGraphId)
+        return if (targetGraph != null) {
+            switchToPrimaryTab(targetGraph)
+        } else {
+            currentExploreNavController()
+        }
+    }
+
+    override fun ensureLibraryNavController(): NavController? {
+        val targetGraph = BottomNavTabPolicy.targetGraphForCrossTabLocalNavigation(activeTabGraphId)
+        return if (targetGraph != null) {
+            switchToPrimaryTab(targetGraph)
+        } else {
+            currentExploreNavController()
+        }
+    }
+
+    override fun switchToPrimaryTab(targetGraphId: Int, popToRoot: Boolean): NavController? {
+        val outgoingHost = currentTabNavHost(activeTabGraphId)
+        val outgoingNav = outgoingHost?.navController
+        while (outgoingNav?.currentDestination is androidx.navigation.FloatingWindow) {
+            if (!outgoingNav.popBackStack()) break
+        }
+        val rootDestId = BottomNavTabPolicy.rootDestinationIdForGraph(targetGraphId)
+
+        if (targetGraphId == activeTabGraphId && outgoingHost != null) {
+            if (popToRoot && rootDestId != null && outgoingNav != null && outgoingNav.currentDestination?.id != rootDestId) {
+                outgoingNav.popBackStack(rootDestId, false)
+            }
+            return outgoingHost.navController
+        }
+
+        if (childFragmentManager.isStateSaved) {
+            return outgoingNav
+        }
+
+        detachNavControllerListeners()
+
+        val tag = tabTagForGraph(targetGraphId)
+        var incomingHost = childFragmentManager.findFragmentByTag(tag) as? NavHostFragment
+        val createdNew = incomingHost == null
+        if (incomingHost == null) {
+            incomingHost = NavHostFragment()
+        }
+
+        childFragmentManager.commitNow {
+            setReorderingAllowed(true)
+            if (outgoingHost != null && outgoingHost !== incomingHost) {
+                hide(outgoingHost)
+                setMaxLifecycle(outgoingHost, Lifecycle.State.STARTED)
+            }
+            if (createdNew) {
+                add(R.id.explore_nav_host, incomingHost, tag)
+            } else {
+                show(incomingHost)
+            }
+            setMaxLifecycle(incomingHost, Lifecycle.State.RESUMED)
+            setPrimaryNavigationFragment(incomingHost)
+        }
+
+        val incomingNav = incomingHost.navController
+        if (incomingNav.currentDestination == null) {
+            val graph =
+                incomingNav.navInflater.inflate(R.navigation.inner).apply {
+                    setStartDestination(targetGraphId)
+                }
+            incomingNav.graph = graph
+        }
+        if (popToRoot && rootDestId != null && incomingNav.currentDestination?.id != rootDestId) {
+            incomingNav.popBackStack(rootDestId, false)
+        }
+
+        activeTabGraphId = targetGraphId
+        attachNavControllerListeners(incomingNav)
+
+        if (createdNew) {
+            registerOverlayBackCallbacks()
+        }
+
+        listModel.dropSelection()
+        binding?.let { b ->
+            updateFabVisibility(
+                b,
+                homeModel.songList.value,
+                homeModel.isFastScrolling.value,
+                homeModel.currentTabType.value,
+            )
+        }
+        updateBottomNavSelection(incomingNav, incomingNav.currentDestination)
+        return incomingNav
+    }
+
+    private fun initPersistentTabHosts() {
+        val activeTag = tabTagForGraph(activeTabGraphId)
+        var activeHost = childFragmentManager.findFragmentByTag(activeTag) as? NavHostFragment
+        val createdNew = activeHost == null
+        if (activeHost == null) {
+            if (childFragmentManager.isStateSaved) return
+            activeHost = NavHostFragment()
+        }
+
+        val otherHosts =
+            PRIMARY_TAB_GRAPHS.mapNotNull { graphId ->
+                if (graphId == activeTabGraphId) {
+                    null
+                } else {
+                    childFragmentManager.findFragmentByTag(tabTagForGraph(graphId)) as? NavHostFragment
+                }
+            }
+
+        if (createdNew || otherHosts.any { !it.isHidden } || activeHost.isHidden ||
+            childFragmentManager.primaryNavigationFragment !== activeHost
+        ) {
+            if (!childFragmentManager.isStateSaved) {
+                childFragmentManager.commitNow {
+                    setReorderingAllowed(true)
+                    for (other in otherHosts) {
+                        if (!other.isHidden) {
+                            hide(other)
+                        }
+                        setMaxLifecycle(other, Lifecycle.State.STARTED)
+                    }
+                    if (createdNew) {
+                        add(R.id.explore_nav_host, activeHost, activeTag)
+                    } else if (activeHost.isHidden) {
+                        show(activeHost)
+                    }
+                    setMaxLifecycle(activeHost, Lifecycle.State.RESUMED)
+                    setPrimaryNavigationFragment(activeHost)
+                }
+            }
+        }
+
+        val navController = activeHost.navController
+        if (navController.currentDestination == null) {
+            val graph =
+                navController.navInflater.inflate(R.navigation.inner).apply {
+                    setStartDestination(activeTabGraphId)
+                }
+            navController.graph = graph
+        }
+        attachNavControllerListeners(navController)
+    }
+
+    private fun attachNavControllerListeners(navController: NavController) {
+        if (activeNavController !== navController) {
+            detachNavControllerListeners()
+            activeNavController = navController
+            navController.addOnDestinationChangedListener(destinationChangedListener)
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                navigationListener?.attach(navController)
+            }
+        }
+    }
+
+    private fun detachNavControllerListeners() {
+        val prev = activeNavController ?: return
+        prev.removeOnDestinationChangedListener(destinationChangedListener)
+        navigationListener?.release(prev)
+        activeNavController = null
+    }
+
+    private fun registerOverlayBackCallbacks() {
+        val dispatcher = requireActivity().onBackPressedDispatcher
+        listOfNotNull(
+                tabRootBackCallback,
+                speedDialBackCallback,
+                selectionBackCallback,
+                detailBackCallback,
+                sheetBackCallback,
+            )
+            .forEach { callback ->
+                callback.remove()
+                dispatcher.addCallback(viewLifecycleOwner, callback)
+            }
+    }
+
+    private fun currentTabNavHost(graphId: Int = activeTabGraphId): NavHostFragment? =
+        childFragmentManager.findFragmentByTag(tabTagForGraph(graphId)) as? NavHostFragment
+
+    private fun tabTagForGraph(graphId: Int): String =
+        when (graphId) {
+            R.id.tab_home_graph -> TAG_TAB_HOME
+            R.id.tab_discover_graph -> TAG_TAB_DISCOVER
+            R.id.tab_library_graph -> TAG_TAB_LIBRARY
+            else -> TAG_TAB_HOME
+        }
 
     private fun updateCurrentTab(tabType: MusicType) {
         val binding = requireBinding()
@@ -669,6 +989,7 @@ class MainFragment :
             when (tabType) {
                 MusicType.SONGS -> {
                     if (binding.homeShuffleFab.isOrWillBeShown) {
+                        syncFabContainerVisibility(binding)
                         return
                     }
 
@@ -678,16 +999,19 @@ class MainFragment :
                             object : FloatingActionButton.OnVisibilityChangedListener() {
                                 override fun onHidden(fab: FloatingActionButton) {
                                     super.onHidden(fab)
+                                    val currentBinding = this@MainFragment.binding ?: return
                                     if (
                                         shouldHideAllFabs(
-                                            binding,
+                                            currentBinding,
                                             homeModel.songList.value,
                                             homeModel.isFastScrolling.value,
                                         ) || homeModel.currentTabType.value != MusicType.SONGS
                                     ) {
+                                        syncFabContainerVisibility(currentBinding)
                                         return
                                     }
-                                    binding.homeShuffleFab.show()
+                                    currentBinding.homeShuffleFab.show()
+                                    syncFabContainerVisibility(currentBinding)
                                 }
                             }
                         )
@@ -699,6 +1023,7 @@ class MainFragment :
                 MusicType.PLAYLISTS -> {
                     L.d("Showing playlist button")
                     if (binding.homeNewPlaylistFab.mainFab.isOrWillBeShown) {
+                        syncFabContainerVisibility(binding)
                         return
                     }
 
@@ -708,16 +1033,19 @@ class MainFragment :
                             object : FloatingActionButton.OnVisibilityChangedListener() {
                                 override fun onHidden(fab: FloatingActionButton) {
                                     super.onHidden(fab)
+                                    val currentBinding = this@MainFragment.binding ?: return
                                     if (
                                         shouldHideAllFabs(
-                                            binding,
+                                            currentBinding,
                                             homeModel.songList.value,
                                             homeModel.isFastScrolling.value,
                                         ) || homeModel.currentTabType.value != MusicType.PLAYLISTS
                                     ) {
+                                        syncFabContainerVisibility(currentBinding)
                                         return
                                     }
-                                    binding.homeNewPlaylistFab.show()
+                                    currentBinding.homeNewPlaylistFab.show()
+                                    syncFabContainerVisibility(currentBinding)
                                 }
                             }
                         )
@@ -732,6 +1060,7 @@ class MainFragment :
                 }
             }
         }
+        syncFabContainerVisibility(binding)
     }
 
     private fun shouldHideAllFabs(
@@ -739,7 +1068,7 @@ class MainFragment :
         songs: List<Song>,
         isFastScrolling: Boolean,
     ) =
-        binding.exploreNavHost.findNavController().currentDestination?.id != R.id.home_fragment ||
+        activeNavController?.currentDestination?.id != R.id.home_fragment ||
             sheetRising == true ||
             songs.isEmpty() ||
             isFastScrolling
@@ -755,6 +1084,7 @@ class MainFragment :
         if (binding.homeNewPlaylistFab.mainFab.isOrWillBeShown) {
             FAB_HIDE_FROM_USER_FIELD.invoke(binding.homeNewPlaylistFab.mainFab, null, false)
         }
+        syncFabContainerVisibility(binding)
     }
 
     private fun updateSpeedDial(open: Boolean) {
@@ -765,49 +1095,42 @@ class MainFragment :
         binding.sheetScrim.isInvisible = !open
     }
 
-    private fun ensureLibraryTabIfCrossTab(exploreNav: NavController) {
-        val backStackIds = exploreNav.currentBackStack.value.map { it.destination.id }
-        val activeGraphId = BottomNavTabPolicy.resolveActiveTabGraphId(backStackIds)
-        val targetGraph = BottomNavTabPolicy.targetGraphForCrossTabLocalNavigation(activeGraphId)
-        if (targetGraph != null) {
-            BottomNavTabPolicy.switchPrimaryTab(exploreNav, targetGraph)
-        }
-    }
-
     private fun handleShow(show: Show?) {
         if (show == null) return
         playbackModel.openMain()
         detailModel.toShow.consume()
-        val exploreNav = binding?.exploreNavHost?.findNavController() ?: return
         when (show) {
             is Show.SongAlbumDetails -> {
-                ensureLibraryTabIfCrossTab(exploreNav)
-                exploreNav.navigateSafe(InnerDirections.actionGlobalAlbumDetail(show.song.album.uid))
+                ensureLibraryNavController()
+                    ?.navigateSafe(InnerDirections.actionGlobalAlbumDetail(show.song.album.uid))
             }
             is Show.AlbumDetails -> {
-                ensureLibraryTabIfCrossTab(exploreNav)
-                exploreNav.navigateSafe(InnerDirections.actionGlobalAlbumDetail(show.album.uid))
+                ensureLibraryNavController()
+                    ?.navigateSafe(InnerDirections.actionGlobalAlbumDetail(show.album.uid))
             }
             is Show.ArtistDetails -> {
-                ensureLibraryTabIfCrossTab(exploreNav)
-                exploreNav.navigateSafe(InnerDirections.actionGlobalArtistDetail(show.artist.uid))
+                ensureLibraryNavController()
+                    ?.navigateSafe(InnerDirections.actionGlobalArtistDetail(show.artist.uid))
             }
             is Show.GenreDetails -> {
-                ensureLibraryTabIfCrossTab(exploreNav)
-                exploreNav.navigateSafe(InnerDirections.actionGlobalGenreDetail(show.genre.uid))
+                ensureLibraryNavController()
+                    ?.navigateSafe(InnerDirections.actionGlobalGenreDetail(show.genre.uid))
             }
             is Show.PlaylistDetails -> {
-                ensureLibraryTabIfCrossTab(exploreNav)
-                exploreNav.navigateSafe(InnerDirections.actionGlobalPlaylistDetail(show.playlist.uid))
+                ensureLibraryNavController()
+                    ?.navigateSafe(InnerDirections.actionGlobalPlaylistDetail(show.playlist.uid))
             }
             is Show.SongDetails -> {
-                exploreNav.navigateSafe(InnerDirections.actionGlobalSongDetail(show.song.uid))
+                currentExploreNavController()
+                    ?.navigateSafe(InnerDirections.actionGlobalSongDetail(show.song.uid))
             }
             is Show.SongArtistDecision -> {
-                exploreNav.navigateSafe(InnerDirections.actionGlobalArtistChoices(show.song.uid))
+                currentExploreNavController()
+                    ?.navigateSafe(InnerDirections.actionGlobalArtistChoices(show.song.uid))
             }
             is Show.AlbumArtistDecision -> {
-                exploreNav.navigateSafe(InnerDirections.actionGlobalArtistChoices(show.album.uid))
+                currentExploreNavController()
+                    ?.navigateSafe(InnerDirections.actionGlobalArtistChoices(show.album.uid))
             }
         }
     }
@@ -829,6 +1152,7 @@ class MainFragment :
         } else {
             tryHideAllSheets()
         }
+        syncSheetVisualState()
     }
 
     private fun handlePanel(panel: OpenPanel?) {
@@ -884,11 +1208,7 @@ class MainFragment :
             downloadManager.isDownloaded(currentSong.onlineTrack.id) -> true
             else -> false
         }
-        val destId = try {
-            binding.exploreNavHost.findNavController().currentDestination?.id
-        } catch (_: Exception) {
-            null
-        }
+        val destId = activeNavController?.currentDestination?.id
         val isOnOnlineScreen = destId in ONLINE_SCREEN_DESTINATIONS
 
         val shouldShow = OfflineNotificationPolicy.shouldShowOfflineBackupNotice(
@@ -933,14 +1253,7 @@ class MainFragment :
         }
         snackbar.setAction(R.string.btn_listen) {
             tryClosePlaybackPanel()
-            val navController = binding.exploreNavHost.findNavController()
-            val backStackIds = navController.currentBackStack.value.map { it.destination.id }
-            if (BottomNavTabPolicy.resolveActiveTabGraphId(backStackIds) != R.id.tab_home_graph) {
-                BottomNavTabPolicy.switchPrimaryTab(navController, R.id.tab_home_graph)
-            }
-            if (navController.currentDestination?.id != R.id.home_feed_fragment) {
-                navController.popBackStack(R.id.home_feed_fragment, false)
-            }
+            switchToPrimaryTab(R.id.tab_home_graph, popToRoot = true)
         }
         snackbar.show()
     }
@@ -953,6 +1266,7 @@ class MainFragment :
         if (playbackSheetBehavior.targetState == BackportBottomSheetBehavior.STATE_COLLAPSED) {
             // Playback sheet is not expanded and not hidden, we can expand it.
             L.d("Expanding playback sheet")
+            ensurePlaybackPanelAttached(binding)
             playbackSheetBehavior.state = BackportBottomSheetBehavior.STATE_EXPANDED
             return
         }
@@ -995,7 +1309,37 @@ class MainFragment :
                 queueSheetBehavior.targetState == BackportBottomSheetBehavior.STATE_COLLAPSED
         ) {
             // Playback sheet is expanded and queue sheet is collapsed, we can expand it.
+            ensureQueueAttached(binding)
             queueSheetBehavior.state = BackportBottomSheetBehavior.STATE_EXPANDED
+        }
+    }
+
+    private fun ensurePlaybackPanelAttached(binding: FragmentMainBinding) {
+        if (
+            childFragmentManager.findFragmentById(R.id.playback_panel_fragment) == null &&
+                !childFragmentManager.isStateSaved
+        ) {
+            childFragmentManager.commitNow(allowStateLoss = true) {
+                setReorderingAllowed(true)
+                add(R.id.playback_panel_fragment, PlaybackPanelFragment())
+            }
+            binding.playbackPanelFragment.requestApplyInsets()
+        }
+        if (binding.queueSheet.coordinatorLayoutBehavior == null) {
+            ensureQueueAttached(binding)
+        }
+    }
+
+    private fun ensureQueueAttached(binding: FragmentMainBinding) {
+        if (
+            childFragmentManager.findFragmentById(R.id.queue_fragment) == null &&
+                !childFragmentManager.isStateSaved
+        ) {
+            childFragmentManager.commitNow(allowStateLoss = true) {
+                setReorderingAllowed(true)
+                add(R.id.queue_fragment, QueueFragment())
+            }
+            binding.queueFragment.requestApplyInsets()
         }
     }
 
@@ -1014,6 +1358,7 @@ class MainFragment :
                 isDraggable = true
                 state = BackportBottomSheetBehavior.STATE_COLLAPSED
             }
+            syncSheetVisualState()
         }
     }
 
@@ -1037,20 +1382,25 @@ class MainFragment :
                 isDraggable = false
                 state = BackportBottomSheetBehavior.STATE_HIDDEN
             }
+            syncSheetVisualState()
         }
     }
 
     private class SheetBackPressedCallback(
         private val playbackSheetBehavior: PlaybackBottomSheetBehavior<*>,
         private val queueSheetBehavior: QueueBottomSheetBehavior<*>?,
+        private val onVisualUpdate: () -> Unit,
     ) : OnBackPressedCallback(false) {
         override fun handleOnBackStarted(backEvent: BackEventCompat) {
             if (queueSheetShown()) {
                 unlikelyToBeNull(queueSheetBehavior).startBackProgress(backEvent)
+                onVisualUpdate()
+                return
             }
 
             if (playbackSheetShown()) {
                 playbackSheetBehavior.startBackProgress(backEvent)
+                onVisualUpdate()
                 return
             }
         }
@@ -1058,11 +1408,13 @@ class MainFragment :
         override fun handleOnBackProgressed(backEvent: BackEventCompat) {
             if (queueSheetShown()) {
                 unlikelyToBeNull(queueSheetBehavior).updateBackProgress(backEvent)
+                onVisualUpdate()
                 return
             }
 
             if (playbackSheetShown()) {
                 playbackSheetBehavior.updateBackProgress(backEvent)
+                onVisualUpdate()
                 return
             }
         }
@@ -1070,11 +1422,13 @@ class MainFragment :
         override fun handleOnBackPressed() {
             if (queueSheetShown()) {
                 unlikelyToBeNull(queueSheetBehavior).handleBackInvoked()
+                onVisualUpdate()
                 return
             }
 
             if (playbackSheetShown()) {
                 playbackSheetBehavior.handleBackInvoked()
+                onVisualUpdate()
                 return
             }
         }
@@ -1082,11 +1436,13 @@ class MainFragment :
         override fun handleOnBackCancelled() {
             if (queueSheetShown()) {
                 unlikelyToBeNull(queueSheetBehavior).cancelBackProgress()
+                onVisualUpdate()
                 return
             }
 
             if (playbackSheetShown()) {
                 playbackSheetBehavior.cancelBackProgress()
+                onVisualUpdate()
                 return
             }
         }
@@ -1146,15 +1502,12 @@ class MainFragment :
 
     private inner class TabRootBackPressedCallback : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
-            val binding = this@MainFragment.binding ?: return
-            val navHost =
-                childFragmentManager.findFragmentById(R.id.explore_nav_host) as? NavHostFragment
+            val navHost = currentTabNavHost()
             val activeFragment = navHost?.childFragmentManager?.primaryNavigationFragment
             if (activeFragment is DiscoverFragment && activeFragment.clearSearchIfActive()) {
                 return
             }
-            val navController = binding.exploreNavHost.findNavController()
-            BottomNavTabPolicy.switchPrimaryTab(navController, R.id.tab_home_graph)
+            switchToPrimaryTab(R.id.tab_home_graph)
         }
 
         fun invalidateEnabled(destinationId: Int?) {
@@ -1163,6 +1516,13 @@ class MainFragment :
     }
 
     private companion object {
+        private const val KEY_ACTIVE_TAB_GRAPH = "active_tab_graph"
+        private const val TAG_TAB_HOME = "explore_tab_home"
+        private const val TAG_TAB_DISCOVER = "explore_tab_discover"
+        private const val TAG_TAB_LIBRARY = "explore_tab_library"
+        private val PRIMARY_TAB_GRAPHS =
+            listOf(R.id.tab_home_graph, R.id.tab_discover_graph, R.id.tab_library_graph)
+
         val ONLINE_SCREEN_DESTINATIONS = setOf(
             R.id.home_feed_fragment,
             R.id.discover_fragment,

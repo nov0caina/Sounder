@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <androidx.coordinatorlayout.widget.CoordinatorLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/home_feed_layout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -49,413 +48,40 @@
             android:layout_height="match_parent"
             android:visibility="gone">
 
-        <androidx.core.widget.NestedScrollView
-            android:id="@+id/home_feed_scroll"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:clipToPadding="false"
-            android:paddingBottom="@dimen/recycler_fab_space_normal">
-
-            <LinearLayout
-                android:id="@+id/home_feed_content_container"
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/home_feed_scroll"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingBottom="@dimen/spacing_large">
-
-                <!-- Greeting / Header Banner -->
-                <TextView
-                    android:id="@+id/home_greeting_text"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:paddingStart="@dimen/spacing_medium"
-                    android:paddingTop="@dimen/spacing_medium"
-                    android:paddingEnd="@dimen/spacing_medium"
-                    android:paddingBottom="@dimen/spacing_tiny"
-                    android:text="@string/home_greeting_afternoon"
-                    android:textAppearance="?attr/textAppearanceHeadlineSmall"
-                    android:textStyle="bold" />
-
-                <!-- 1. Hero Spotlight Section -->
-                <include
-                    android:id="@+id/home_hero_spotlight"
-                    layout="@layout/item_home_hero_spotlight"
-                    android:visibility="gone"
-                    tools:visibility="visible" />
-
-                <!-- 2. Quick Access 2x3 Grid Section -->
-                <LinearLayout
-                    android:id="@+id/home_quick_access_section"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:paddingTop="@dimen/spacing_small"
-                    android:paddingBottom="@dimen/spacing_small"
-                    android:visibility="gone"
-                    tools:visibility="visible">
-
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/home_quick_access_recycler"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:clipChildren="false"
-                        android:clipToPadding="false"
-                        android:paddingStart="@dimen/spacing_small"
-                        android:paddingEnd="@dimen/spacing_small"
-                        android:nestedScrollingEnabled="false"
-                        tools:listitem="@layout/item_home_quick_access" />
-
-                </LinearLayout>
-
-                <!-- 4. Quick Picks (Columnas Horizontales) -->
-                <LinearLayout
-                    android:id="@+id/quick_picks_section"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:visibility="gone"
-                    android:paddingTop="@dimen/spacing_large">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:paddingStart="@dimen/spacing_medium"
-                        android:paddingEnd="@dimen/spacing_medium"
-                        android:text="@string/header_quick_picks"
-                        android:textAppearance="?attr/textAppearanceTitleMedium"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:paddingStart="@dimen/spacing_medium"
-                        android:paddingEnd="@dimen/spacing_medium"
-                        android:paddingBottom="@dimen/spacing_small"
-                        android:text="@string/header_quick_picks_sub"
-                        android:textAppearance="?attr/textAppearanceBodySmall"
-                        android:textColor="?android:attr/textColorSecondary" />
-
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/quick_picks_recycler"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:clipToPadding="false"
-                        android:paddingStart="@dimen/spacing_medium"
-                        android:paddingEnd="@dimen/spacing_medium"
-                        tools:listitem="@layout/item_quick_picks_column" />
-
-                </LinearLayout>
-
-                <!-- 4a. Favorite Artists ("Tus Artistas") -->
-                <LinearLayout
-                    android:id="@+id/favorite_artists_section"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:visibility="gone"
-                    android:paddingTop="@dimen/spacing_large"
-                    tools:visibility="visible">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:paddingStart="@dimen/spacing_medium"
-                        android:paddingEnd="@dimen/spacing_small"
-                        android:paddingBottom="@dimen/spacing_tiny">
-
-                        <TextView
-                            android:id="@+id/favorite_artists_header"
-                            style="@style/Widget.Auxio.TextView.Item.Primary"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="0dp"
-                            android:layout_weight="1"
-                            android:ellipsize="end"
-                            android:fontFamily="sans-serif-medium"
-                            android:maxLines="1"
-                            android:text="@string/header_favorite_artists"
-                            android:textSize="18sp"
-                            tools:text="Tus Artistas (5)" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/favorite_artists_view_toggle_btn"
-                            style="@style/Widget.Material3.Button.TextButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:ellipsize="end"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:maxLines="1"
-                            android:minWidth="0dp"
-                            android:minHeight="36dp"
-                            android:paddingStart="10dp"
-                            android:paddingTop="6dp"
-                            android:paddingEnd="10dp"
-                            android:paddingBottom="6dp"
-                            android:text="@string/btn_view_grid"
-                            android:textSize="13sp"
-                            android:visibility="gone"
-                            app:icon="@drawable/ic_grid_view_24"
-                            app:iconSize="18dp"
-                            tools:visibility="visible" />
-
-                    </LinearLayout>
-
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/favorite_artists_recycler"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:clipChildren="false"
-                        android:clipToPadding="false"
-                        android:orientation="horizontal"
-                        android:paddingStart="@dimen/spacing_small"
-                        android:paddingEnd="@dimen/spacing_small"
-                        app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-                        tools:listitem="@layout/item_recent_artist" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/favorite_artists_expand_btn"
-                        style="@style/Widget.Material3.Button.TextButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="@dimen/spacing_medium"
-                        android:layout_marginTop="@dimen/spacing_tiny"
-                        android:ellipsize="end"
-                        android:maxLines="1"
-                        android:text="@string/btn_show_more"
-                        android:visibility="gone" />
-
-                </LinearLayout>
-
-                <!-- 4b. Because You Listen To [Top Artist] -->
-                <LinearLayout
-                    android:id="@+id/because_you_listen_section"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:visibility="gone"
-                    android:paddingTop="@dimen/spacing_large">
-
-                    <TextView
-                        android:id="@+id/because_you_listen_header"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:paddingStart="@dimen/spacing_medium"
-                        android:paddingEnd="@dimen/spacing_medium"
-                        android:textAppearance="?attr/textAppearanceTitleMedium"
-                        android:textStyle="bold"
-                        tools:text="Because you listen to Artist" />
-
-                    <TextView
-                        android:id="@+id/because_you_listen_sub"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:paddingStart="@dimen/spacing_medium"
-                        android:paddingEnd="@dimen/spacing_medium"
-                        android:paddingBottom="@dimen/spacing_small"
-                        android:text="@string/header_because_you_listen_sub"
-                        android:textAppearance="?attr/textAppearanceBodySmall"
-                        android:textColor="?android:attr/textColorSecondary" />
-
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/because_you_listen_recycler"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:clipToPadding="false"
-                        android:paddingStart="@dimen/spacing_medium"
-                        android:paddingEnd="@dimen/spacing_medium"
-                        tools:listitem="@layout/item_quick_picks_column" />
-
-                </LinearLayout>
-
-                <!-- 5. Álbumes en Tendencia -->
-                <LinearLayout
-                    android:id="@+id/trending_albums_section"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:visibility="gone"
-                    android:paddingTop="@dimen/spacing_large">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:paddingStart="@dimen/spacing_medium"
-                        android:paddingEnd="@dimen/spacing_medium"
-                        android:text="@string/header_trending_albums_for_you"
-                        android:textAppearance="?attr/textAppearanceTitleMedium"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:paddingStart="@dimen/spacing_medium"
-                        android:paddingEnd="@dimen/spacing_medium"
-                        android:paddingBottom="@dimen/spacing_small"
-                        android:text="@string/header_trending_albums_sub"
-                        android:textAppearance="?attr/textAppearanceBodySmall"
-                        android:textColor="?android:attr/textColorSecondary" />
-
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/trending_albums_recycler"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:clipChildren="false"
-                        android:clipToPadding="false"
-                        android:paddingStart="@dimen/spacing_medium"
-                        android:paddingEnd="@dimen/spacing_medium"
-                        tools:listitem="@layout/item_online_album_card" />
-
-                </LinearLayout>
-
-                <!-- 6. Artistas Populares -->
-                <LinearLayout
-                    android:id="@+id/popular_artists_section"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:visibility="gone"
-                    android:paddingTop="@dimen/spacing_large">
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:paddingStart="@dimen/spacing_medium"
-                        android:paddingEnd="@dimen/spacing_medium"
-                        android:text="@string/header_popular_artists"
-                        android:textAppearance="?attr/textAppearanceTitleMedium"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:paddingStart="@dimen/spacing_medium"
-                        android:paddingEnd="@dimen/spacing_medium"
-                        android:paddingBottom="@dimen/spacing_small"
-                        android:text="@string/header_popular_artists_sub"
-                        android:textAppearance="?attr/textAppearanceBodySmall"
-                        android:textColor="?android:attr/textColorSecondary" />
-
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/popular_artists_recycler"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:clipChildren="false"
-                        android:clipToPadding="false"
-                        android:paddingStart="@dimen/spacing_medium"
-                        android:paddingEnd="@dimen/spacing_medium"
-                        tools:listitem="@layout/item_recent_artist" />
-
-                </LinearLayout>
-
-                <!-- 7. Billboard Top 5 / Top 20 -->
-                <LinearLayout
-                    android:id="@+id/trending_tracks_section"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:visibility="gone"
-                    android:paddingTop="@dimen/spacing_large">
-
-                    <TextView
-                        android:id="@+id/trending_tracks_header"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:paddingStart="@dimen/spacing_medium"
-                        android:paddingEnd="@dimen/spacing_medium"
-                        android:text="@string/header_trending_tracks"
-                        android:textAppearance="?attr/textAppearanceTitleMedium"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/trending_tracks_sub"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:paddingStart="@dimen/spacing_medium"
-                        android:paddingEnd="@dimen/spacing_medium"
-                        android:paddingBottom="@dimen/spacing_small"
-                        android:text="@string/header_trending_tracks_sub"
-                        android:textAppearance="?attr/textAppearanceBodySmall"
-                        android:textColor="?android:attr/textColorSecondary" />
-
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/trending_tracks_recycler"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:nestedScrollingEnabled="false"
-                        tools:listitem="@layout/item_online_track" />
-
-                    <LinearLayout
-                        android:id="@+id/trending_tracks_toggle_container"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:layout_marginStart="@dimen/spacing_medium"
-                        android:layout_marginTop="@dimen/spacing_tiny"
-                        android:visibility="gone">
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/trending_tracks_toggle_btn"
-                            style="@style/Widget.Material3.Button.TextButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:paddingEnd="4dp"
-                            android:text="@string/btn_show_more_tracks" />
-
-                        <ImageView
-                            android:id="@+id/trending_tracks_toggle_chevron"
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:contentDescription="@null"
-                            android:src="@drawable/ic_down_24"
-                            app:tint="?attr/colorPrimary" />
-
-                    </LinearLayout>
-
-                </LinearLayout>
-
-                <!-- 8. Support Sounder Hero Banner -->
-                <include
-                    android:id="@+id/home_support_hero"
-                    layout="@layout/item_home_support_hero"
-                    android:visibility="gone"
-                    tools:visibility="visible" />
-
-            </LinearLayout>
-
-        </androidx.core.widget.NestedScrollView>
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:descendantFocusability="beforeDescendants"
+                android:paddingTop="@dimen/spacing_small"
+                android:paddingBottom="@dimen/recycler_fab_space_normal" />
 
         </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 
-        <!-- Loading Skeleton Layout (shown on initial load) -->
-        <FrameLayout
-            android:id="@+id/home_loading_layout"
+        <!-- Loading Skeleton Layout (lazily inflated only when loading without cache) -->
+        <ViewStub
+            android:id="@+id/home_loading_stub"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:visibility="visible">
+            android:inflatedId="@+id/home_loading_layout"
+            android:layout="@layout/layout_home_feed_skeleton" />
 
-            <include layout="@layout/layout_home_feed_skeleton" />
-
-        </FrameLayout>
-
-        <!-- Offline / Error State Layout -->
-        <include
-            android:id="@+id/home_offline_layout"
-            layout="@layout/layout_offline_state"
+        <!-- Offline / Error State Layout (lazily inflated on offline/error) -->
+        <ViewStub
+            android:id="@+id/home_offline_stub"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:visibility="gone" />
+            android:inflatedId="@+id/home_offline_layout"
+            android:layout="@layout/layout_offline_state" />
 
         <!-- Offline Backup ("Respaldo Musical") Layout shown when disconnected with cached tracks -->
-        <include
-            android:id="@+id/home_offline_backup_layout"
-            layout="@layout/layout_offline_backup"
+        <ViewStub
+            android:id="@+id/home_offline_backup_stub"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:visibility="gone" />
+            android:inflatedId="@+id/home_offline_backup_layout"
+            android:layout="@layout/layout_offline_backup" />
 
         <include
             android:id="@+id/scroll_to_top_pill"

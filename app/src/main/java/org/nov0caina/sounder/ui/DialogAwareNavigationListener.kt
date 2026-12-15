@@ -19,6 +19,7 @@
 package org.nov0caina.sounder.ui
 
 import android.os.Bundle
+import androidx.navigation.FloatingWindow
 import androidx.navigation.NavController
 import androidx.navigation.NavDestination
 
@@ -77,5 +78,5 @@ class DialogAwareNavigationListener(private val callback: () -> Unit) :
         }
     }
 
-    private fun NavDestination.isDialog() = label?.endsWith("dialog") == true
+    private fun NavDestination.isDialog() = this is FloatingWindow || label?.endsWith("dialog") == true
 }

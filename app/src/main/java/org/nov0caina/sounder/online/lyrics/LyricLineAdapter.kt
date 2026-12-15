@@ -1,12 +1,13 @@
 package org.nov0caina.sounder.online.lyrics
 
+import android.content.res.ColorStateList
 import android.util.TypedValue
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
-import androidx.recyclerview.widget.RecyclerView
 import androidx.appcompat.R as AR
+import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.R as MR
-import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.ItemLyricLineBinding
 import org.nov0caina.sounder.online.model.LrcLine
 import org.nov0caina.sounder.util.getAttrColorCompat
@@ -16,6 +17,9 @@ class LyricLineAdapter(
 ) : RecyclerView.Adapter<LyricLineAdapter.ViewHolder>() {
 
     private var lines: List<LrcLine> = emptyList()
+    private var activeTextColor: ColorStateList? = null
+    private var inactiveTextColor: ColorStateList? = null
+
     var activeIndex: Int = -1
         private set
 
@@ -30,9 +34,9 @@ class LyricLineAdapter(
         val oldIndex = activeIndex
         activeIndex = index
         if (oldIndex in lines.indices) {
-            notifyItemChanged(oldIndex)
+            notifyItemChanged(oldIndex, PAYLOAD_ACTIVE_STATE)
         }
-        notifyItemChanged(activeIndex)
+        notifyItemChanged(activeIndex, PAYLOAD_ACTIVE_STATE)
         return true
     }
 
@@ -41,11 +45,13 @@ class LyricLineAdapter(
     override fun getItemCount(): Int = lines.size
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-        val binding = ItemLyricLineBinding.inflate(
-            LayoutInflater.from(parent.context),
-            parent,
-            false
-        )
+        if (activeTextColor == null || inactiveTextColor == null) {
+            val ctx = parent.context
+            activeTextColor = ctx.getAttrColorCompat(AR.attr.colorPrimary)
+            inactiveTextColor = ctx.getAttrColorCompat(MR.attr.colorOnSurface)
+        }
+        val binding =
+            ItemLyricLineBinding.inflate(LayoutInflater.from(parent.context), parent, false)
         return ViewHolder(binding)
     }
 
@@ -53,24 +59,31 @@ class LyricLineAdapter(
         holder.bind(lines[position], position == activeIndex)
     }
 
+    override fun onBindViewHolder(holder: ViewHolder, position: Int, payloads: MutableList<Any>) {
+        if (payloads.isNotEmpty()) {
+            holder.applyActiveVisuals(isActive = position == activeIndex, animate = true)
+        } else {
+            holder.bind(lines[position], isActive = position == activeIndex)
+        }
+    }
+
     inner class ViewHolder(
         private val binding: ItemLyricLineBinding
     ) : RecyclerView.ViewHolder(binding.root) {
 
-        fun bind(line: LrcLine, isActive: Boolean) {
-            val context = binding.root.context
-            binding.lyricLineText.text = line.text
-
-            if (isActive) {
-                binding.lyricLineText.alpha = 1.0f
-                binding.lyricLineText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
-                binding.lyricLineText.setTextColor(context.getAttrColorCompat(AR.attr.colorPrimary))
-            } else {
-                binding.lyricLineText.alpha = 0.45f
-                binding.lyricLineText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-                binding.lyricLineText.setTextColor(context.getAttrColorCompat(MR.attr.colorOnSurface))
+        init {
+            // Keep constant font size to avoid multi-line TextView reflow when active line changes;
+            // emphasis uses GPU scaleX/scaleY anchored to the reading start edge.
+            binding.lyricLineText.setTextSize(TypedValue.COMPLEX_UNIT_SP, BASE_TEXT_SIZE_SP)
+            binding.lyricLineText.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                v.pivotX =
+                    if (v.layoutDirection == View.LAYOUT_DIRECTION_RTL) {
+                        v.width.toFloat()
+                    } else {
+                        0f
+                    }
+                v.pivotY = v.height * 0.5f
             }
-
             binding.root.setOnClickListener {
                 val pos = bindingAdapterPosition
                 if (pos != RecyclerView.NO_POSITION && pos in lines.indices) {
@@ -78,6 +91,46 @@ class LyricLineAdapter(
                 }
             }
         }
+
+        fun bind(line: LrcLine, isActive: Boolean) {
+            binding.lyricLineText.text = line.text
+            applyActiveVisuals(isActive = isActive, animate = false)
+        }
+
+        fun applyActiveVisuals(isActive: Boolean, animate: Boolean) {
+            val textView = binding.lyricLineText
+            val color = if (isActive) activeTextColor else inactiveTextColor
+            if (color != null) {
+                textView.setTextColor(color)
+            }
+
+            val targetScale = if (isActive) ACTIVE_SCALE else INACTIVE_SCALE
+            val targetAlpha = if (isActive) 1.0f else INACTIVE_ALPHA
+
+            textView.animate().cancel()
+            if (animate) {
+                textView
+                    .animate()
+                    .scaleX(targetScale)
+                    .scaleY(targetScale)
+                    .alpha(targetAlpha)
+                    .setDuration(SCALE_ANIM_MS)
+                    .start()
+            } else {
+                textView.scaleX = targetScale
+                textView.scaleY = targetScale
+                textView.alpha = targetAlpha
+            }
+        }
+    }
+
+    private companion object {
+        const val BASE_TEXT_SIZE_SP = 18f
+        const val ACTIVE_SCALE = 1.08f
+        const val INACTIVE_SCALE = 0.90f
+        const val INACTIVE_ALPHA = 0.45f
+        const val SCALE_ANIM_MS = 160L
+        val PAYLOAD_ACTIVE_STATE = Any()
     }
 }
 

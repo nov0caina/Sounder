@@ -75,6 +75,7 @@ import org.nov0caina.sounder.playback.ui.StyledSeekBar
 import org.nov0caina.sounder.playback.ui.stepper.Direction
 import org.nov0caina.sounder.playback.ui.stepper.StepperOverlay
 import org.nov0caina.sounder.ui.BottomNavTabPolicy
+import org.nov0caina.sounder.ui.ExploreNavHostOwner
 import org.nov0caina.sounder.playback.ui.swiper.CarouselTransformer
 import org.nov0caina.sounder.playback.ui.swiper.CoverPagerAdapter
 import org.nov0caina.sounder.playback.ui.swiper.UserAwarePagerCallback
@@ -120,10 +121,21 @@ class PlaybackPanelFragment :
     private val listModel: ListViewModel by activityViewModels()
     private val musicModel: MusicViewModel by activityViewModels()
     private val queueModel: QueueViewModel by viewModels()
-    private var equalizerLauncher: ActivityResultLauncher<Intent>? = null
+    private val equalizerLauncher: ActivityResultLauncher<Intent> =
+        // AudioEffect expects you to use startActivityForResult with the panel intent. There is no
+        // contract analogue for this intent, so the generic contract is used instead.
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            // Nothing to do
+        }
     private var userAwarePagerCallback: UserAwarePagerCallback? = null
     private var lastPlayingState: Boolean? = null
     private var playPauseLoadingDrawable: IndeterminateDrawable<CircularProgressIndicatorSpec>? = null
+    private var pendingPagerQueue: PagerQueue? = null
+    private val pagerUpdateRunnable = Runnable {
+        val queue = pendingPagerQueue ?: return@Runnable
+        pendingPagerQueue = null
+        updatePagerImpl(queue)
+    }
 
     @Inject lateinit var downloadManager: DownloadManager
     @Inject lateinit var musicRepository: MusicRepository
@@ -138,13 +150,6 @@ class PlaybackPanelFragment :
         savedInstanceState: Bundle?,
     ) {
         super.onBindingCreated(binding, savedInstanceState)
-
-        // AudioEffect expects you to use startActivityForResult with the panel intent. There is no
-        // contract analogue for this intent, so the generic contract is used instead.
-        equalizerLauncher =
-            registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-                // Nothing to do
-            }
 
         // --- UI SETUP ---
         binding.root.setOnApplyWindowInsetsListener { view, insets ->
@@ -182,17 +187,17 @@ class PlaybackPanelFragment :
             offscreenPageLimit = 1
         }
 
-        // Set up fast seek overlay
+        // Set up fast seek overlay (marquee active only while started)
         binding.playbackSong.apply {
-            isSelected = true
+            isSelected = false
             setOnClickListener { navigateToCurrentSong() }
         }
         binding.playbackArtist.apply {
-            isSelected = true
+            isSelected = false
             setOnClickListener { navigateToCurrentArtist() }
         }
         binding.playbackAlbum?.apply {
-            isSelected = true
+            isSelected = false
             setOnClickListener { navigateToCurrentAlbum() }
         }
 
@@ -331,8 +336,8 @@ class PlaybackPanelFragment :
             val playWith = PlaySong.ByItself
             val parcel = Menu.ForSong(R.menu.playback_song, currentSong, playWith).parcel
             try {
-                requireActivity().findNavController(R.id.explore_nav_host)
-                    .navigateSafe(InnerDirections.actionGlobalSongMenu(parcel))
+                ExploreNavHostOwner.findNavController(this)
+                    ?.navigateSafe(InnerDirections.actionGlobalSongMenu(parcel))
             } catch (t: Throwable) {
                 L.e(t, "Failed to navigate to global song menu")
             }
@@ -352,7 +357,7 @@ class PlaybackPanelFragment :
         collectImmediately(musicModel.favoriteSongUids) { uids ->
             updateFavorite(playbackModel.song.value, uids)
         }
-        collectImmediately(downloadManager.downloads) {
+        collectImmediately(downloadManager.downloadStatuses) {
             updateDownload(playbackModel.song.value)
         }
         collectImmediately(musicModel.indexingState) { state ->
@@ -396,12 +401,31 @@ class PlaybackPanelFragment :
     //        }
     //    }
 
+    override fun onStart() {
+        super.onStart()
+        binding?.apply {
+            playbackSong.isSelected = true
+            playbackArtist.isSelected = true
+            playbackAlbum?.isSelected = true
+        }
+    }
+
+    override fun onStop() {
+        binding?.apply {
+            playbackSong.isSelected = false
+            playbackArtist.isSelected = false
+            playbackAlbum?.isSelected = false
+        }
+        super.onStop()
+    }
+
     override fun onDestroyBinding(binding: FragmentPlaybackPanelBinding) {
+        binding.playbackPager?.removeCallbacks(pagerUpdateRunnable)
+        pendingPagerQueue = null
         binding.playbackPager?.cancelScaleSpring()
         lastPlayingState = null
         binding.playbackPlayPause.icon = null
         playPauseLoadingDrawable = null
-        equalizerLauncher = null
         binding.playbackRepeat.clearPendingIcon()
         binding.playbackSong.isSelected = false
         binding.playbackArtist.isSelected = false
@@ -424,8 +448,7 @@ class PlaybackPanelFragment :
                     // music playback.
                     .putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
             try {
-                requireNotNull(equalizerLauncher) { "Equalizer panel launcher was not available" }
-                    .launch(equalizerIntent)
+                equalizerLauncher.launch(equalizerIntent)
             } catch (e: ActivityNotFoundException) {
                 requireContext().showToast(R.string.err_no_app)
             }
@@ -472,10 +495,7 @@ class PlaybackPanelFragment :
 
     private fun isSongDownloadedOrInLibrary(song: Song?): Boolean {
         if (song == null) return false
-        if (song !is OnlineSong) {
-            val file = MediaDeletionUtil.resolveSongFile(requireContext(), song)
-            return file != null && file.exists()
-        }
+        if (song !is OnlineSong) return true
         return downloadManager.isDownloaded(song.onlineTrack)
     }
 
@@ -528,7 +548,11 @@ class PlaybackPanelFragment :
     }
 
     private fun updatePosition(positionDs: Long) {
-        val seekBar = requireBinding().playbackSeekBar ?: return
+        val currentBinding = binding ?: return
+        if (!currentBinding.root.isShown && playbackModel.isPlaying.value) {
+            return
+        }
+        val seekBar = currentBinding.playbackSeekBar ?: return
         val currentSong = playbackModel.song.value
         if (currentSong != null && currentSong.durationMs > 0) {
             val expectedDurationDs = currentSong.durationMs.msToDs()
@@ -590,82 +614,42 @@ class PlaybackPanelFragment :
     }
 
     private fun updatePager(queue: PagerQueue) {
-        // Right now there's easily 140ms of frame skipping when going next/prev. This is primarily
-        // the fault of specifically the nested bottom sheet UI setup, which is intractable to
-        // optimize. If I don't do multiple remeasures/relayouts on every slightest state
-        // instability
-        // I will suddenly encounter insane issues where the sheet fails to measure, appears below
-        // the sidebar, flies away, not changing with ui scale, etc, often only on third-party OEM
-        // ROMs that randomly mangle  SDK APIs and the SystemUI chrome for no reason.
-        //
-        // Historically this was not an issue, as I did not animate next/prev. Now I do, and it's
-        // highly noticeable. So at least for plain next/prev I have to hack around it, do not
-        // execute any transition until the state has fully adjudicated and laid out the UI. It's
-        // not effective for swiping but there's nothing I can do there.
-        //
-        // Eventually one day Claude Fable 6.7 will probably be able to figure out that you need to
-        // reflect into System.FoobaCrumbo::beegieConnector(GoolaUtils.PlubBud) and call it
-        // specifically with 0x189B31FA alongside disabling the AndroidX Helpo SuperCharge by
-        // manually clobbering `BottomSheetM2InternalBoogieCompat::scrimbloManager` to null for it
-        // to not actually randomly mangle the sheets and do it in 1 clean layout, but for now I
-        // must do this to keep my sanity.
-        //
-        // Actual snippet here was codex, just cleaned & adapted it / cognitive ownership
-        requireBinding().playbackPager.apply {
-            if (!isAttachedToWindow) {
-                post { updatePagerImpl(queue) }
-                return
-            }
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && isHardwareAccelerated) {
-                // New version using post-Q frame hooks
-                viewTreeObserver.registerFrameCommitCallback {
-                    post { postOnAnimation { updatePagerImpl(queue) } }
-                }
-                postInvalidateOnAnimation()
-            } else {
-                // Let current layout happen, then wait for the next to conclude
-                postOnAnimation { postOnAnimation { updatePagerImpl(queue) } }
-            }
+        val pager = requireBinding().playbackPager ?: return
+        pendingPagerQueue = queue
+        pager.removeCallbacks(pagerUpdateRunnable)
+        if (!pager.isAttachedToWindow) {
+            pager.post(pagerUpdateRunnable)
+        } else {
+            pager.postOnAnimation(pagerUpdateRunnable)
         }
     }
 
     private fun updatePagerImpl(queue: PagerQueue) {
-        // Android insanity means this may be executed after view destruction
-        // but only on some devices.
         val binding = binding ?: return
+        val pager = binding.playbackPager ?: return
 
         val command = playbackModel.pagerCommand.consume()
         if (command == null) {
-            // This probably shouldn't happen in practice, as QueueViewModel directly
-            // attaches to PlaybackStateManager and will basically always initialize
-            // with a command as a result.
-            //
-            // If it does happen we should just make sure the UI state is aligned. Don't
-            // want broken UI.
             coverPagerAdapter.update(queue.queue, null)
-            binding.playbackPager.setCurrentItem(queue.index, false)
+            pager.setCurrentItem(queue.index, false)
             return
         }
 
         if (command.update != null) {
-            // queue needs to be updated.
             coverPagerAdapter.update(queue.queue, command.update)
         }
 
         if (command.scroll != null) {
-            // we need to scroll, however the smooth scroll only really looks best
-            // when we are only doing next/prev due to various factors. better to
-            // just not animate on outright gotos or queue updates
-            val delta = binding.playbackPager.currentItem - command.scroll
+            val delta = pager.currentItem - command.scroll
             if (delta == 0) {
-                // user scroll, carry on
                 return
             }
-            if (command.update == null && abs(delta) == 1) {
-                binding.playbackPager.smoothScrollByPageTo(command.scroll)
+            val canSmoothScroll =
+                pager.isLaidOut && pager.width > 0 && command.update == null && abs(delta) == 1
+            if (canSmoothScroll) {
+                pager.smoothScrollByPageTo(command.scroll)
             } else {
-                binding.playbackPager.setCurrentItem(command.scroll, false)
+                pager.setCurrentItem(command.scroll, false)
             }
         }
     }
@@ -679,8 +663,7 @@ class PlaybackPanelFragment :
         val fallbackTrackTitle = if (explicitAlbum == null) track.title else ""
         val artistName = track.artist
         val artistId = track.artistId.orEmpty()
-        val navController = requireActivity().findNavController(R.id.explore_nav_host)
-        BottomNavTabPolicy.ensureOnlineTabForCrossTabNav(navController)
+        val navController = ExploreNavHostOwner.ensureOnlineNavController(this) ?: return
         if (albumId.isNotEmpty() || albumTitle.isNotBlank()) {
             navController.navigateSafe(
                 InnerDirections.actionGlobalOnlineAlbum(
@@ -715,8 +698,7 @@ class PlaybackPanelFragment :
             val track = song.onlineTrack
             val artistId = track.artistId.orEmpty()
             val artistName = song.artists.firstOrNull()?.name?.resolve(requireContext()) ?: track.artist
-            val navController = requireActivity().findNavController(R.id.explore_nav_host)
-            BottomNavTabPolicy.ensureOnlineTabForCrossTabNav(navController)
+            val navController = ExploreNavHostOwner.ensureOnlineNavController(this) ?: return
             navController.navigateSafe(
                 InnerDirections.actionGlobalOnlineArtist(artistId, artistName)
             )

@@ -19,19 +19,21 @@
 package org.nov0caina.sounder.online.ui
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
 import android.graphics.Shader
 import android.util.AttributeSet
 import androidx.appcompat.widget.AppCompatImageView
+import androidx.core.graphics.ColorUtils
+import com.google.android.material.R as MR
+import org.nov0caina.sounder.util.getAttrColorCompat
 
 /**
  * An [AppCompatImageView] for the artist hero banner that preserves crisp facial details in the center
- * while softly feathering the top and bottom perimeters into the underlying blurred background layer.
+ * while softly feathering the top and bottom perimeters into the surface background using cached
+ * scrim shaders without offscreen saveLayer passes.
  */
 class ArtistHeroImageView @JvmOverloads constructor(
     context: Context,
@@ -39,68 +41,74 @@ class ArtistHeroImageView @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : AppCompatImageView(context, attrs, defStyleAttr) {
 
-    private val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
-    }
+    private val topScrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val bottomScrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
 
-    private var maskShader: LinearGradient? = null
+    private var surfaceColor: Int = context.getAttrColorCompat(MR.attr.colorSurface).defaultColor
+    private var topFadeHeight = 0f
+    private var bottomFadeStart = 0f
     private var lastWidth = 0
     private var lastHeight = 0
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        updateMask(w, h)
+    override fun onConfigurationChanged(newConfig: Configuration?) {
+        super.onConfigurationChanged(newConfig)
+        surfaceColor = context.getAttrColorCompat(MR.attr.colorSurface).defaultColor
+        lastWidth = 0
+        lastHeight = 0
+        updateScrims(width, height)
     }
 
-    private fun updateMask(w: Int, h: Int) {
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        updateScrims(w, h)
+    }
+
+    private fun updateScrims(w: Int, h: Int) {
         if (w <= 0 || h <= 0) return
         lastWidth = w
         lastHeight = h
 
-        val density = resources.displayMetrics.density
-        // Subtle edge feathering matching top and bottom transitions so the vast majority of the photo remains crisp and clear
-        val topFade = 44f * density
-        val bottomFade = 44f * density
+        val hFloat = h.toFloat()
+        val fadePx = 44f * resources.displayMetrics.density
+        val clampedTop = fadePx.coerceIn(hFloat * 0.1f, hFloat * 0.35f)
+        val clampedBottomStart = (hFloat - fadePx).coerceIn(hFloat * 0.55f, hFloat * 0.85f)
+        topFadeHeight = clampedTop
+        bottomFadeStart = clampedBottomStart
 
-        val topRatio = (topFade / h.toFloat()).coerceIn(0.1f, 0.35f)
-        val bottomRatio = ((h.toFloat() - bottomFade) / h.toFloat()).coerceIn(0.55f, 0.85f)
-
-        maskShader = LinearGradient(
-            0f, 0f, 0f, h.toFloat(),
-            intArrayOf(
-                Color.TRANSPARENT,
-                Color.WHITE,
-                Color.WHITE,
-                Color.TRANSPARENT
-            ),
-            floatArrayOf(
+        val transparentSurface = ColorUtils.setAlphaComponent(surfaceColor, 0)
+        topScrimPaint.shader =
+            LinearGradient(
                 0f,
-                topRatio,
-                bottomRatio,
-                1f
-            ),
-            Shader.TileMode.CLAMP
-        )
-        maskPaint.shader = maskShader
+                0f,
+                0f,
+                clampedTop,
+                surfaceColor,
+                transparentSurface,
+                Shader.TileMode.CLAMP,
+            )
+        bottomScrimPaint.shader =
+            LinearGradient(
+                0f,
+                clampedBottomStart,
+                0f,
+                hFloat,
+                transparentSurface,
+                surfaceColor,
+                Shader.TileMode.CLAMP,
+            )
     }
 
     override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
         val w = width.toFloat()
         val h = height.toFloat()
-        if (w <= 0f || h <= 0f) {
-            super.onDraw(canvas)
-            return
+        if (w <= 0f || h <= 0f) return
+
+        if (topScrimPaint.shader == null || lastWidth != width || lastHeight != height) {
+            updateScrims(width, height)
         }
 
-        if (maskShader == null || lastWidth != width || lastHeight != height) {
-            updateMask(width, height)
-        }
-
-        val count = canvas.saveLayer(0f, 0f, w, h, null)
-        super.onDraw(canvas)
-        maskShader?.let {
-            canvas.drawRect(0f, 0f, w, h, maskPaint)
-        }
-        canvas.restoreToCount(count)
+        canvas.drawRect(0f, 0f, w, topFadeHeight, topScrimPaint)
+        canvas.drawRect(0f, bottomFadeStart, w, h, bottomScrimPaint)
     }
 }

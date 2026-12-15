@@ -5,7 +5,6 @@
     android:id="@+id/main_layout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/colorSurface"
     android:transitionGroup="true">
 
     <org.nov0caina.sounder.ui.EatInsetsFrameLayout
@@ -16,11 +15,8 @@
 
         <androidx.fragment.app.FragmentContainerView
             android:id="@+id/explore_nav_host"
-            android:name="androidx.navigation.fragment.NavHostFragment"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            app:defaultNavHost="true"
-            app:navGraph="@navigation/inner"
             tools:layout="@layout/fragment_home" />
 
         <View
@@ -35,8 +31,7 @@
             android:layout_height="match_parent"
             android:layout_gravity="bottom|end"
             android:clipChildren="false"
-            android:clipToPadding="false"
-            app:layout_anchor="@id/home_content">
+            android:clipToPadding="false">
 
             <org.nov0caina.sounder.home.ThemedSpeedDialView
                 android:id="@+id/home_new_playlist_fab"
@@ -94,10 +89,10 @@
 
         <androidx.fragment.app.FragmentContainerView
             android:id="@+id/playback_panel_fragment"
-            android:name="org.nov0caina.sounder.playback.PlaybackPanelFragment"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            app:layout_behavior="org.nov0caina.sounder.ui.BottomSheetContentBehavior" />
+            app:layout_behavior="org.nov0caina.sounder.ui.BottomSheetContentBehavior"
+            tools:layout="@layout/fragment_playback_panel" />
 
         <LinearLayout
             android:id="@+id/queue_sheet"
@@ -137,10 +132,10 @@
 
             <androidx.fragment.app.FragmentContainerView
                 android:id="@+id/queue_fragment"
-                android:name="org.nov0caina.sounder.playback.queue.QueueFragment"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
-                android:layout_weight="1" />
+                android:layout_weight="1"
+                tools:layout="@layout/fragment_queue" />
 
         </LinearLayout>
 

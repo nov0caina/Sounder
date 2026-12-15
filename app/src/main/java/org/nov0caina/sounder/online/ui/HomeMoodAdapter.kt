@@ -3,6 +3,7 @@ package org.nov0caina.sounder.online.ui
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.RecyclerView
+import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.ItemHomeMoodChipBinding
 import org.nov0caina.sounder.online.model.HomeMoodItem
 
@@ -48,6 +49,8 @@ class HomeMoodAdapter(
     }
 
     override fun getItemCount(): Int = moods.size
+
+    override fun getItemViewType(position: Int): Int = R.layout.item_home_mood_chip
 
     inner class ViewHolder(
         private val binding: ItemHomeMoodChipBinding

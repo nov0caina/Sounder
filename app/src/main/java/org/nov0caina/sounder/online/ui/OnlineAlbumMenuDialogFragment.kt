@@ -28,6 +28,7 @@ import org.nov0caina.sounder.list.menu.MenuItemAdapter
 import org.nov0caina.sounder.music.MusicViewModel
 import org.nov0caina.sounder.online.exclusion.RecommendationExclusionManager
 import org.nov0caina.sounder.online.model.OnlineAlbumSummary
+import org.nov0caina.sounder.online.repository.SavedAlbumRepository
 import org.nov0caina.sounder.playback.PlaybackViewModel
 import org.nov0caina.sounder.ui.ViewBindingBottomSheetDialogFragment
 import org.nov0caina.sounder.util.navigateSafe
@@ -56,6 +57,7 @@ class OnlineAlbumMenuDialogFragment :
     ClickableListListener<MenuItem> {
 
     @Inject lateinit var exclusionManager: RecommendationExclusionManager
+    @Inject lateinit var savedAlbumRepository: SavedAlbumRepository
 
     private val catalogActionModel: OnlineCatalogActionViewModel by activityViewModels()
     private val playbackModel: PlaybackViewModel by activityViewModels()
@@ -115,6 +117,14 @@ class OnlineAlbumMenuDialogFragment :
         builder.findItem(R.id.action_artist_details)?.isVisible =
             !album.hideGoToArtist && hasArtistTarget
 
+        val isSaved = savedAlbumRepository.isSavedCached(album.albumId)
+        builder.findItem(R.id.action_toggle_save_album)?.apply {
+            setTitle(
+                if (isSaved) R.string.lbl_remove_from_library else R.string.lbl_save_to_library
+            )
+            setIcon(if (isSaved) R.drawable.ic_favorite_24 else R.drawable.ic_favorite_border_24)
+        }
+
         val isExcluded = exclusionManager.filter.value.findDirectAlbumExclusion(summary) != null
         builder.findItem(R.id.action_exclude_recommendation)?.apply {
             setTitle(
@@ -148,6 +158,7 @@ class OnlineAlbumMenuDialogFragment :
             R.id.action_queue_add -> catalogActionModel.addAlbumToQueue(summary, playbackModel)
             R.id.action_playlist_add -> catalogActionModel.addAlbumToPlaylist(summary, musicModel)
             R.id.action_download_album -> catalogActionModel.downloadAlbum(summary)
+            R.id.action_toggle_save_album -> catalogActionModel.toggleSaveAlbum(summary)
             R.id.action_view_album -> {
                 navController.navigateSafe(
                     InnerDirections.actionGlobalOnlineAlbum(

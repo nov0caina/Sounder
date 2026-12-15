@@ -3,15 +3,16 @@ package org.nov0caina.sounder.online.ui
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.core.view.isVisible
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
-import coil3.load
-import coil3.request.crossfade
 import coil3.util.CoilUtils
 import java.io.File
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.ItemOnlineTrackTopPickBinding
 import org.nov0caina.sounder.online.cache.StreamingCacheManager
 import org.nov0caina.sounder.online.model.OnlineTrack
+import org.nov0caina.sounder.playback.ui.loadWithPairedGlow
 import org.nov0caina.sounder.util.getAttrColorCompat
 
 class OnlineTopPickAdapter(
@@ -22,29 +23,25 @@ class OnlineTopPickAdapter(
     private val isDownloading: (OnlineTrack) -> Boolean,
     private val isCurrentlyLoading: (String) -> Boolean,
     private val isCurrentlyPlaying: (OnlineTrack) -> Boolean = { false },
-) : RecyclerView.Adapter<OnlineTopPickAdapter.ViewHolder>() {
-
-    private var items: List<OnlineTrack> = emptyList()
-
-    fun submitList(newList: List<OnlineTrack>?) {
-        val target = newList ?: emptyList()
-        if (items === target) return
-        if (items == target) return
-        items = target
-        notifyDataSetChanged()
-    }
+) : ListAdapter<OnlineTrack, OnlineTopPickAdapter.ViewHolder>(DiffCallback) {
 
     companion object {
         const val PAYLOAD_STATE_CHANGED = "payload_state_changed"
-    }
 
-    fun refreshTrackStates() {
-        if (items.isNotEmpty()) {
-            notifyItemRangeChanged(0, items.size, PAYLOAD_STATE_CHANGED)
+        internal object DiffCallback : DiffUtil.ItemCallback<OnlineTrack>() {
+            override fun areItemsTheSame(oldItem: OnlineTrack, newItem: OnlineTrack): Boolean =
+                oldItem.id == newItem.id
+
+            override fun areContentsTheSame(oldItem: OnlineTrack, newItem: OnlineTrack): Boolean =
+                oldItem == newItem
         }
     }
 
-    override fun getItemCount(): Int = items.size
+    fun refreshTrackStates() {
+        if (itemCount > 0) {
+            notifyItemRangeChanged(0, itemCount, PAYLOAD_STATE_CHANGED)
+        }
+    }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val binding = ItemOnlineTrackTopPickBinding.inflate(
@@ -56,12 +53,12 @@ class OnlineTopPickAdapter(
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-        holder.bind(items[position])
+        holder.bind(getItem(position))
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int, payloads: MutableList<Any>) {
         if (payloads.contains(PAYLOAD_STATE_CHANGED)) {
-            holder.bindInteractiveState(items[position])
+            holder.bindInteractiveState(getItem(position))
         } else {
             super.onBindViewHolder(holder, position, payloads)
         }
@@ -137,16 +134,25 @@ class OnlineTopPickAdapter(
             }
             if (boundCoverKey != nextCoverKey) {
                 boundCoverKey = nextCoverKey
-                CoilUtils.dispose(binding.topPickImage)
-                binding.topPickImage.setImageDrawable(null)
                 if (localCoverFile != null) {
-                    binding.topPickImage.load(localCoverFile) { crossfade(true) }
                     val key = "${localCoverFile.absolutePath}_${localCoverFile.lastModified()}"
-                    binding.topPickAmbientGlow.bindData(localCoverFile, key)
+                    binding.topPickImage.loadWithPairedGlow(
+                        data = localCoverFile,
+                        glowView = binding.topPickAmbientGlow,
+                        key = key,
+                        crossfade = true,
+                        fallbackRes = R.drawable.ic_song_24,
+                    )
                 } else if (!track.artworkUrl.isNullOrBlank()) {
-                    binding.topPickImage.load(track.artworkUrl) { crossfade(true) }
-                    binding.topPickAmbientGlow.bindData(track.artworkUrl, track.artworkUrl)
+                    binding.topPickImage.loadWithPairedGlow(
+                        data = track.artworkUrl,
+                        glowView = binding.topPickAmbientGlow,
+                        key = track.artworkUrl,
+                        crossfade = true,
+                        fallbackRes = R.drawable.ic_song_24,
+                    )
                 } else {
+                    CoilUtils.dispose(binding.topPickImage)
                     binding.topPickImage.setImageResource(R.drawable.ic_song_24)
                     binding.topPickAmbientGlow.clearGlow()
                 }

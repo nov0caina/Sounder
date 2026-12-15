@@ -8,7 +8,7 @@ import com.google.android.material.chip.Chip
 import kotlin.math.roundToInt
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.ItemHomeMoodChipBinding
-import org.nov0caina.sounder.databinding.LayoutOfflineBackupBinding
+import org.nov0caina.sounder.databinding.LayoutOfflineBackupHeaderBinding
 import org.nov0caina.sounder.online.cache.OfflineBackupFilter
 import org.nov0caina.sounder.online.cache.OfflineBackupFilterMode
 import org.nov0caina.sounder.online.cache.OfflineBackupFilterState
@@ -21,7 +21,7 @@ import org.nov0caina.sounder.ui.ResponsiveLayoutMetrics
  */
 object OfflineBackupUiBinder {
 
-    fun applyResponsiveLayout(binding: LayoutOfflineBackupBinding) {
+    fun applyResponsiveLayout(binding: LayoutOfflineBackupHeaderBinding) {
         val resources = binding.root.resources
         val metrics = ResponsiveLayoutMetrics.from(resources)
         val stackButtons = metrics.shouldStackDualButtons
@@ -55,7 +55,7 @@ object OfflineBackupUiBinder {
     }
 
     fun bindFilterChips(
-        binding: LayoutOfflineBackupBinding,
+        binding: LayoutOfflineBackupHeaderBinding,
         onModeSelected: (OfflineBackupFilterMode) -> Unit,
     ) {
         applyResponsiveLayout(binding)
@@ -71,7 +71,7 @@ object OfflineBackupUiBinder {
     }
 
     fun renderFilterState(
-        binding: LayoutOfflineBackupBinding,
+        binding: LayoutOfflineBackupHeaderBinding,
         allTracks: List<OnlineTrack>,
         state: OfflineBackupFilterState,
         onValueSelected: (String?) -> Unit,

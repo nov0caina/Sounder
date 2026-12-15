@@ -1,13 +1,28 @@
 package org.nov0caina.sounder.online.lyrics
 
+import java.io.IOException
 import java.net.URLEncoder
+import java.util.Collections
+import java.util.LinkedHashMap
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import org.nov0caina.sounder.online.model.LyricsResult
@@ -17,23 +32,49 @@ import timber.log.Timber as L
  * HTTP client for fetching and validating synchronized and plain lyrics from LrcLib (https://lrclib.net).
  */
 @Singleton
-open class LrcLibClient @Inject constructor() {
+open class LrcLibClient internal constructor(
+    private val clockMs: () -> Long,
+    private val baseHttpClient: OkHttpClient? = null,
+) {
+    constructor() : this(System::currentTimeMillis, null)
 
-    private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(8, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
-        .build()
+    @Inject
+    constructor(baseHttpClient: OkHttpClient) : this(System::currentTimeMillis, baseHttpClient)
+
+    private val httpClient: OkHttpClient by lazy {
+        (baseHttpClient?.newBuilder() ?: OkHttpClient.Builder())
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .callTimeout(8, TimeUnit.SECONDS)
+            .build()
+    }
 
     private val userAgent = "Sounder-Music-Player (https://github.com/nov0caina/Sounder)"
 
+    private data class CacheEntry(
+        val result: LyricsResult,
+        val expiresAtMs: Long?,
+    )
+
+    private sealed class FetchResult<out T> {
+        data class Ok<T>(val value: T) : FetchResult<T>()
+        data object TransientError : FetchResult<Nothing>()
+    }
+
+    private val cacheLock = Any()
+    private val responseCache: MutableMap<String, CacheEntry> =
+        Collections.synchronizedMap(
+            object : LinkedHashMap<String, CacheEntry>(MAX_CACHE_ENTRIES, 0.75f, true) {
+                override fun removeEldestEntry(
+                    eldest: MutableMap.MutableEntry<String, CacheEntry>?
+                ): Boolean = size > MAX_CACHE_ENTRIES
+            }
+        )
+    private val inFlightRequests = ConcurrentHashMap<String, CompletableDeferred<LyricsResult>>()
+
     /**
-     * Retrieves validated lyrics for a track using a progressive multi-tier strategy:
-     * 1. Exact lookup (`/api/get`) with sanitized title and artist, validated client-side.
-     * 2. Album-qualified exact lookup when a distinct meaningful album is provided.
-     * 3. Structured search (`/api/search?track_name=...&artist_name=...`) with candidate ranking.
-     * 4. Free-text search fallback (`/api/search?q=...`) strictly filtered by [LyricsMatcher].
-     *
-     * Returns an empty [LyricsResult] if no candidate passes validation.
+     * Retrieves validated lyrics for a track using a progressive multi-tier strategy with
+     * bounded caching, in-flight request deduplication, and cooperative cancellation.
      */
     suspend fun getLyrics(
         trackName: String,
@@ -55,79 +96,326 @@ open class LrcLibClient @Inject constructor() {
                 !album.equals("Single", ignoreCase = true)
         }
 
+        val cacheKey = buildCacheKey(cleanTitle, cleanArtist, meaningfulAlbum, durationSeconds)
+
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            getCached(cacheKey)?.let { return@withContext it }
+
+            val myDeferred = CompletableDeferred<LyricsResult>()
+            val existing = inFlightRequests.putIfAbsent(cacheKey, myDeferred)
+            if (existing != null) {
+                try {
+                    return@withContext existing.await()
+                } catch (e: CancellationException) {
+                    if (!currentCoroutineContext().isActive) throw e
+                    continue
+                }
+            }
+
+            try {
+                val (result, hadTransientError) =
+                    executeTieredLookup(cleanTitle, cleanArtist, meaningfulAlbum, durationSeconds)
+                if (!result.isEmpty || !hadTransientError) {
+                    val expiresAt = if (result.isEmpty) clockMs() + MISS_TTL_MS else null
+                    putCached(cacheKey, CacheEntry(result, expiresAt))
+                }
+                myDeferred.complete(result)
+                return@withContext result
+            } catch (e: CancellationException) {
+                myDeferred.cancel(e)
+                throw e
+            } catch (t: Throwable) {
+                myDeferred.completeExceptionally(t)
+                throw t
+            } finally {
+                inFlightRequests.remove(cacheKey, myDeferred)
+            }
+        }
+        @Suppress("UNREACHABLE_CODE")
+        LyricsResult()
+    }
+
+    private suspend fun executeTieredLookup(
+        cleanTitle: String,
+        cleanArtist: String,
+        meaningfulAlbum: String?,
+        durationSeconds: Int?,
+    ): Pair<LyricsResult, Boolean> {
+        var hadTransientError = false
         var bestValid: MatchEvaluation? = null
 
         // Tier 1a: Clean exact lookup (track_name + artist_name only)
-        val tier1Candidate = fetchExactCandidate(cleanTitle, cleanArtist, albumName = null, durationSeconds = null)
-        if (tier1Candidate != null) {
-            val eval = LyricsMatcher.evaluate(
-                candidate = tier1Candidate,
-                requestedTitle = cleanTitle,
-                requestedArtist = cleanArtist,
-                requestedAlbum = meaningfulAlbum,
-                requestedDurationSec = durationSeconds
-            )
-            if (eval.isValid) {
-                if (!eval.hasSyncAnomaly) {
-                    return@withContext eval.sanitizedResult
+        when (val tier1Res = fetchExactTier(cleanTitle, cleanArtist, albumName = null, durationSeconds = null)) {
+            is FetchResult.TransientError -> hadTransientError = true
+            is FetchResult.Ok -> {
+                val tier1Candidate = tier1Res.value
+                if (tier1Candidate != null) {
+                    val eval = LyricsMatcher.evaluate(
+                        candidate = tier1Candidate,
+                        requestedTitle = cleanTitle,
+                        requestedArtist = cleanArtist,
+                        requestedAlbum = meaningfulAlbum,
+                        requestedDurationSec = durationSeconds,
+                    )
+                    if (eval.isValid) {
+                        if (!eval.hasSyncAnomaly) {
+                            return eval.sanitizedResult to false
+                        }
+                        bestValid = eval
+                    }
                 }
-                bestValid = eval
             }
         }
 
         // Tier 1b: Album-qualified exact lookup when Tier 1a missed or returned no valid non-anomalous hit
         if (bestValid == null && meaningfulAlbum != null) {
-            val tier1bCandidate = fetchExactCandidate(
-                cleanTitle,
-                cleanArtist,
-                albumName = meaningfulAlbum,
-                durationSeconds = null
-            )
-            if (tier1bCandidate != null) {
-                val eval = LyricsMatcher.evaluate(
-                    candidate = tier1bCandidate,
-                    requestedTitle = cleanTitle,
-                    requestedArtist = cleanArtist,
-                    requestedAlbum = meaningfulAlbum,
-                    requestedDurationSec = durationSeconds
-                )
-                if (eval.isValid) {
-                    if (!eval.hasSyncAnomaly) {
-                        return@withContext eval.sanitizedResult
+            when (
+                val tier1bRes =
+                    fetchExactTier(
+                        cleanTitle,
+                        cleanArtist,
+                        albumName = meaningfulAlbum,
+                        durationSeconds = null,
+                    )
+            ) {
+                is FetchResult.TransientError -> hadTransientError = true
+                is FetchResult.Ok -> {
+                    val tier1bCandidate = tier1bRes.value
+                    if (tier1bCandidate != null) {
+                        val eval = LyricsMatcher.evaluate(
+                            candidate = tier1bCandidate,
+                            requestedTitle = cleanTitle,
+                            requestedArtist = cleanArtist,
+                            requestedAlbum = meaningfulAlbum,
+                            requestedDurationSec = durationSeconds,
+                        )
+                        if (eval.isValid) {
+                            if (!eval.hasSyncAnomaly) {
+                                return eval.sanitizedResult to false
+                            }
+                            bestValid = eval
+                        }
                     }
-                    bestValid = eval
                 }
             }
         }
 
         // Tier 2: Structured search with candidate validation and scoring
-        val structuredCandidates = fetchStructuredSearchCandidates(cleanTitle, cleanArtist)
-        bestValid = pickBestEvaluation(
-            candidates = structuredCandidates,
-            initialBest = bestValid,
-            requestedTitle = cleanTitle,
-            requestedArtist = cleanArtist,
-            requestedAlbum = meaningfulAlbum,
-            requestedDurationSec = durationSeconds
-        )
-        if (bestValid != null && !bestValid.hasSyncAnomaly) {
-            return@withContext bestValid.sanitizedResult
+        when (val structuredRes = fetchStructuredSearchTier(cleanTitle, cleanArtist)) {
+            is FetchResult.TransientError -> hadTransientError = true
+            is FetchResult.Ok -> {
+                bestValid = pickBestEvaluation(
+                    candidates = structuredRes.value,
+                    initialBest = bestValid,
+                    requestedTitle = cleanTitle,
+                    requestedArtist = cleanArtist,
+                    requestedAlbum = meaningfulAlbum,
+                    requestedDurationSec = durationSeconds,
+                )
+                if (bestValid != null && !bestValid.hasSyncAnomaly) {
+                    return bestValid.sanitizedResult to false
+                }
+            }
         }
 
         // Tier 3: Free-text search fallback only when no valid candidate was found yet
         if (bestValid == null) {
-            val freeCandidates = fetchFreeSearchCandidates(cleanTitle, cleanArtist)
-            bestValid = pickBestEvaluation(
-                candidates = freeCandidates,
-                initialBest = null,
-                requestedTitle = cleanTitle,
-                requestedArtist = cleanArtist,
-                requestedAlbum = meaningfulAlbum,
-                requestedDurationSec = durationSeconds
-            )
+            when (val freeRes = fetchFreeSearchTier(cleanTitle, cleanArtist)) {
+                is FetchResult.TransientError -> hadTransientError = true
+                is FetchResult.Ok -> {
+                    bestValid = pickBestEvaluation(
+                        candidates = freeRes.value,
+                        initialBest = null,
+                        requestedTitle = cleanTitle,
+                        requestedArtist = cleanArtist,
+                        requestedAlbum = meaningfulAlbum,
+                        requestedDurationSec = durationSeconds,
+                    )
+                }
+            }
         }
 
-        bestValid?.sanitizedResult ?: LyricsResult()
+        val finalResult = bestValid?.sanitizedResult ?: LyricsResult()
+        return finalResult to (bestValid == null && hadTransientError)
+    }
+
+    private fun buildCacheKey(
+        cleanTitle: String,
+        cleanArtist: String,
+        meaningfulAlbum: String?,
+        durationSeconds: Int?,
+    ): String =
+        "${cleanTitle.lowercase()}|${cleanArtist.lowercase()}|${meaningfulAlbum.orEmpty().lowercase()}|${durationSeconds ?: -1}"
+
+    private fun getCached(key: String): LyricsResult? =
+        synchronized(cacheLock) {
+            val entry = responseCache[key] ?: return null
+            val expiresAt = entry.expiresAtMs
+            if (expiresAt != null && clockMs() >= expiresAt) {
+                responseCache.remove(key)
+                return null
+            }
+            entry.result
+        }
+
+    private fun putCached(key: String, entry: CacheEntry) {
+        synchronized(cacheLock) {
+            responseCache[key] = entry
+        }
+    }
+
+    private suspend fun fetchExactTier(
+        trackName: String,
+        artistName: String,
+        albumName: String?,
+        durationSeconds: Int?,
+    ): FetchResult<LyricsCandidate?> {
+        currentCoroutineContext().ensureActive()
+        if (this::class.java != LrcLibClient::class.java) {
+            return try {
+                FetchResult.Ok(fetchExactCandidate(trackName, artistName, albumName, durationSeconds))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: IOException) {
+                FetchResult.TransientError
+            }
+        }
+        val request = buildExactRequest(trackName, artistName, albumName, durationSeconds)
+        return executeCancellableCall(request) { response ->
+            val code = response.code
+            if (code == 404) return@executeCancellableCall FetchResult.Ok(null)
+            if (code >= 500 || code == 429) {
+                if (code == 503) {
+                    L.w("LRCLIB /api/get returned 503 ServerOverloaded for %s - %s", artistName, trackName)
+                }
+                return@executeCancellableCall FetchResult.TransientError
+            }
+            if (!response.isSuccessful) return@executeCancellableCall FetchResult.Ok(null)
+            val body = response.body?.string() ?: return@executeCancellableCall FetchResult.Ok(null)
+            FetchResult.Ok(parseCandidate(JSONObject(body)))
+        }
+    }
+
+    private suspend fun fetchStructuredSearchTier(
+        trackName: String,
+        artistName: String,
+    ): FetchResult<List<LyricsCandidate>> {
+        currentCoroutineContext().ensureActive()
+        if (this::class.java != LrcLibClient::class.java) {
+            return try {
+                FetchResult.Ok(fetchStructuredSearchCandidates(trackName, artistName))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: IOException) {
+                FetchResult.TransientError
+            }
+        }
+        val url = "https://lrclib.net/api/search?" +
+            "track_name=${URLEncoder.encode(trackName, "UTF-8")}" +
+            "&artist_name=${URLEncoder.encode(artistName, "UTF-8")}"
+        return executeSearchRequestAsync(url, "$artistName - $trackName")
+    }
+
+    private suspend fun fetchFreeSearchTier(
+        trackName: String,
+        artistName: String,
+    ): FetchResult<List<LyricsCandidate>> {
+        currentCoroutineContext().ensureActive()
+        if (this::class.java != LrcLibClient::class.java) {
+            return try {
+                FetchResult.Ok(fetchFreeSearchCandidates(trackName, artistName))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: IOException) {
+                FetchResult.TransientError
+            }
+        }
+        val query = "$artistName $trackName"
+        val url = "https://lrclib.net/api/search?q=${URLEncoder.encode(query, "UTF-8")}"
+        return executeSearchRequestAsync(url, query)
+    }
+
+    private suspend fun executeSearchRequestAsync(
+        url: String,
+        logLabel: String,
+    ): FetchResult<List<LyricsCandidate>> {
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", userAgent)
+            .get()
+            .build()
+        return executeCancellableCall(request) { response ->
+            val code = response.code
+            if (code >= 500 || code == 429) {
+                if (code == 503) {
+                    L.w("LRCLIB /api/search returned 503 ServerOverloaded for %s", logLabel)
+                }
+                return@executeCancellableCall FetchResult.TransientError
+            }
+            if (!response.isSuccessful) return@executeCancellableCall FetchResult.Ok(emptyList())
+            val body = response.body?.string() ?: return@executeCancellableCall FetchResult.Ok(emptyList())
+            val jsonArray = JSONArray(body)
+            if (jsonArray.length() == 0) return@executeCancellableCall FetchResult.Ok(emptyList())
+
+            val candidates = ArrayList<LyricsCandidate>(jsonArray.length())
+            for (i in 0 until jsonArray.length()) {
+                val obj = jsonArray.optJSONObject(i) ?: continue
+                candidates.add(parseCandidate(obj))
+            }
+            FetchResult.Ok(candidates)
+        }
+    }
+
+    private suspend fun <T> executeCancellableCall(
+        request: Request,
+        parser: (Response) -> FetchResult<T>,
+    ): FetchResult<T> = suspendCancellableCoroutine { cont ->
+        val call = httpClient.newCall(request)
+        cont.invokeOnCancellation { call.cancel() }
+        call.enqueue(
+            object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (cont.isCancelled) return
+                    L.w(e, "Network error requesting %s", request.url)
+                    cont.resume(FetchResult.TransientError)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    response.use { res ->
+                        if (cont.isCancelled) return
+                        try {
+                            cont.resume(parser(res))
+                        } catch (e: Exception) {
+                            L.w(e, "Failed parsing response for %s", request.url)
+                            cont.resume(FetchResult.TransientError)
+                        }
+                    }
+                }
+            }
+        )
+    }
+
+    private fun buildExactRequest(
+        trackName: String,
+        artistName: String,
+        albumName: String?,
+        durationSeconds: Int?,
+    ): Request {
+        val urlBuilder = StringBuilder("https://lrclib.net/api/get?")
+        urlBuilder.append("track_name=").append(URLEncoder.encode(trackName, "UTF-8"))
+        urlBuilder.append("&artist_name=").append(URLEncoder.encode(artistName, "UTF-8"))
+        if (!albumName.isNullOrBlank()) {
+            urlBuilder.append("&album_name=").append(URLEncoder.encode(albumName, "UTF-8"))
+        }
+        if (durationSeconds != null && durationSeconds > 0) {
+            urlBuilder.append("&duration=").append(durationSeconds)
+        }
+        return Request.Builder()
+            .url(urlBuilder.toString())
+            .header("User-Agent", userAgent)
+            .get()
+            .build()
     }
 
     private fun pickBestEvaluation(
@@ -160,22 +448,7 @@ open class LrcLibClient @Inject constructor() {
         albumName: String?,
         durationSeconds: Int?
     ): LyricsCandidate? {
-        val urlBuilder = StringBuilder("https://lrclib.net/api/get?")
-        urlBuilder.append("track_name=").append(URLEncoder.encode(trackName, "UTF-8"))
-        urlBuilder.append("&artist_name=").append(URLEncoder.encode(artistName, "UTF-8"))
-        if (!albumName.isNullOrBlank()) {
-            urlBuilder.append("&album_name=").append(URLEncoder.encode(albumName, "UTF-8"))
-        }
-        if (durationSeconds != null && durationSeconds > 0) {
-            urlBuilder.append("&duration=").append(durationSeconds)
-        }
-
-        val request = Request.Builder()
-            .url(urlBuilder.toString())
-            .header("User-Agent", userAgent)
-            .get()
-            .build()
-
+        val request = buildExactRequest(trackName, artistName, albumName, durationSeconds)
         return try {
             httpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
@@ -284,4 +557,9 @@ open class LrcLibClient @Inject constructor() {
 
     internal fun parseLyricsJson(json: JSONObject): LyricsResult =
         parseCandidate(json).result
+
+    companion object {
+        internal const val MAX_CACHE_ENTRIES = 64
+        internal const val MISS_TTL_MS = 120_000L
+    }
 }

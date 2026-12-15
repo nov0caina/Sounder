@@ -33,6 +33,7 @@ import kotlin.math.min
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.FragmentQueueBinding
 import org.nov0caina.sounder.list.EditClickListListener
+import org.nov0caina.sounder.list.adapter.UpdateInstructions
 import org.nov0caina.sounder.playback.PlaybackViewModel
 import org.nov0caina.sounder.ui.Effect
 import org.nov0caina.sounder.ui.MotionPhysics
@@ -56,7 +57,12 @@ class QueueFragment : ViewBindingFragment<FragmentQueueBinding>(), EditClickList
     private val queueModel: QueueViewModel by viewModels()
     private val playbackModel: PlaybackViewModel by activityViewModels()
     private val queueAdapter = QueueAdapter(this)
+    private var dragCallback: QueueDragCallback? = null
     private var touchHelper: ItemTouchHelper? = null
+    private var isDragging = false
+    private var hasExternalQueueMutationDuringDrag = false
+    private var pendingExternalUpdate: Triple<List<Song>, Int, Boolean>? = null
+    private var pendingCommittedMove: Pair<Int, Int>? = null
     private var currentPillDirection = QueueJumpPillPolicy.Direction.HIDDEN
     private var pillScaleAnim: SpringAnimation? = null
     private var pillTranslateAnim: SpringAnimation? = null
@@ -70,10 +76,19 @@ class QueueFragment : ViewBindingFragment<FragmentQueueBinding>(), EditClickList
         // --- UI SETUP ---
         binding.queueRecycler.apply {
             adapter = queueAdapter
-            touchHelper =
-                ItemTouchHelper(QueueDragCallback(queueModel)).also {
-                    it.attachToRecyclerView(this)
-                }
+            val callback =
+                QueueDragCallback(
+                    queueModel = queueModel,
+                    onDragStart = {
+                        isDragging = true
+                        hasExternalQueueMutationDuringDrag = false
+                        pendingExternalUpdate = null
+                    },
+                    onLocalMove = { from, to -> queueAdapter.moveItemLocally(from, to) },
+                    onDragEnd = { startPos, endPos -> handleQueueDragEnd(startPos, endPos) },
+                )
+            dragCallback = callback
+            touchHelper = ItemTouchHelper(callback).also { it.attachToRecyclerView(this) }
         }
 
         // Sometimes the scroll can change without the listener being updated, so we also
@@ -130,6 +145,12 @@ class QueueFragment : ViewBindingFragment<FragmentQueueBinding>(), EditClickList
             cancelScaleSpring(resetScale = true)
         }
         currentPillDirection = QueueJumpPillPolicy.Direction.HIDDEN
+        dragCallback?.clear()
+        dragCallback = null
+        isDragging = false
+        hasExternalQueueMutationDuringDrag = false
+        pendingExternalUpdate = null
+        pendingCommittedMove = null
         touchHelper = null
         binding.queueRecycler.adapter = null
         // Avoid possible race conditions that could cause a bad instruction to be consumed
@@ -171,6 +192,13 @@ class QueueFragment : ViewBindingFragment<FragmentQueueBinding>(), EditClickList
         animate: Boolean,
     ) {
         val pill = binding.queueJumpPill.root
+        if (
+            direction == currentPillDirection &&
+                (direction != QueueJumpPillPolicy.Direction.HIDDEN || pill.isInvisible)
+        ) {
+            return
+        }
+
         if (direction == QueueJumpPillPolicy.Direction.UP) {
             pill.setIconResource(R.drawable.ic_arrow_up_24)
         } else if (direction == QueueJumpPillPolicy.Direction.DOWN) {
@@ -221,10 +249,70 @@ class QueueFragment : ViewBindingFragment<FragmentQueueBinding>(), EditClickList
         pillAlphaAnim = null
     }
 
+    private fun handleQueueDragEnd(startPos: Int, endPos: Int) {
+        isDragging = false
+        val deferred = pendingExternalUpdate
+        pendingExternalUpdate = null
+
+        if (hasExternalQueueMutationDuringDrag) {
+            hasExternalQueueMutationDuringDrag = false
+            pendingCommittedMove = null
+            if (deferred != null && binding != null) {
+                queueAdapter.update(deferred.first, UpdateInstructions.Diff)
+                queueAdapter.setPosition(deferred.second, deferred.third)
+                updateJumpPill()
+            }
+            return
+        }
+        hasExternalQueueMutationDuringDrag = false
+
+        if (
+            startPos != RecyclerView.NO_POSITION &&
+                endPos != RecyclerView.NO_POSITION &&
+                startPos != endPos
+        ) {
+            pendingCommittedMove = startPos to endPos
+            queueModel.moveQueueDataItems(startPos, endPos)
+        } else if (deferred != null && binding != null) {
+            queueAdapter.setPosition(deferred.second, deferred.third)
+            updateJumpPill()
+        }
+    }
+
     private fun updateQueue(queue: List<Song>, index: Int, isPlaying: Boolean) {
         val binding = requireBinding()
+        if (isDragging) {
+            val inst = queueModel.queueInstructions.consume()
+            if (inst != null || queue !== queueAdapter.currentList) {
+                hasExternalQueueMutationDuringDrag = true
+            }
+            pendingExternalUpdate = Triple(queue, index, isPlaying)
+            return
+        }
 
-        queueAdapter.update(queue, queueModel.queueInstructions.consume())
+        val instructions = queueModel.queueInstructions.consume()
+        val expectedMove = pendingCommittedMove
+        if (
+            expectedMove != null &&
+                instructions is UpdateInstructions.Move &&
+                instructions.from == expectedMove.first &&
+                instructions.to == expectedMove.second
+        ) {
+            pendingCommittedMove = null
+            val current = queueAdapter.currentList
+            val listsMatch =
+                queue.size == current.size &&
+                    queue.indices.all { queue[it].uid == current[it].uid }
+            queueAdapter.update(
+                queue,
+                if (listsMatch) UpdateInstructions.Silent else UpdateInstructions.Diff,
+            )
+        } else {
+            pendingCommittedMove = null
+            if (instructions != null || queue !== queueAdapter.currentList) {
+                queueAdapter.update(queue, instructions)
+            }
+        }
         queueAdapter.setPosition(index, isPlaying)
 
         // If requested, scroll to a new item (occurs when the index moves)

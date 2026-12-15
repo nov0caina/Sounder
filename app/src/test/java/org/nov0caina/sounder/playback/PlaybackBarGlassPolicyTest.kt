@@ -318,4 +318,52 @@ class PlaybackBarGlassPolicyTest {
             )
         }
     }
+
+    @Test
+    fun `glass policy safely handles NaN and infinite inputs`() {
+        val nonFinite = listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)
+        for (value in nonFinite) {
+            assertEquals(
+                0,
+                PlaybackBarGlassPolicy.sheetBackgroundAlpha(value, hasBackdropBlur = true),
+            )
+            assertEquals(
+                PlaybackBarGlassPolicy.FROSTED_GLASS_ALPHA,
+                PlaybackBarGlassPolicy.sheetBackgroundAlpha(value, hasBackdropBlur = false),
+            )
+            assertEquals(1.0f, PlaybackBarGlassPolicy.glassViewAlpha(value), 0.0001f)
+            assertEquals(
+                0f,
+                PlaybackBarGlassPolicy.sheetTranslationZ(
+                    playbackRatio = value,
+                    playbackLastStretchRatio = value,
+                    elevationNormal = value,
+                    hasBackdropBlur = true,
+                ),
+                0.0001f,
+            )
+            assertTrue(PlaybackBarGlassPolicy.isGlassActive(value, sheetVisible = true))
+            assertFalse(PlaybackBarGlassPolicy.isGlassActive(value, sheetVisible = false))
+        }
+        assertEquals(
+            3f,
+            PlaybackBarGlassPolicy.sheetTranslationZ(
+                playbackRatio = 1.0f,
+                playbackLastStretchRatio = Float.NaN,
+                elevationNormal = 3f,
+                hasBackdropBlur = true,
+            ),
+            0.0001f,
+        )
+        assertEquals(
+            0f,
+            PlaybackBarGlassPolicy.sheetTranslationZ(
+                playbackRatio = 1.0f,
+                playbackLastStretchRatio = 0f,
+                elevationNormal = Float.NaN,
+                hasBackdropBlur = true,
+            ),
+            0.0001f,
+        )
+    }
 }

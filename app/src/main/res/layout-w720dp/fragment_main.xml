@@ -5,7 +5,7 @@
     android:id="@+id/main_layout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="?attr/colorSurface">
+    android:transitionGroup="true">
 
 
     <org.nov0caina.sounder.ui.EatInsetsFrameLayout
@@ -16,11 +16,8 @@
 
         <androidx.fragment.app.FragmentContainerView
             android:id="@+id/explore_nav_host"
-            android:name="androidx.navigation.fragment.NavHostFragment"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            app:defaultNavHost="true"
-            app:navGraph="@navigation/inner"
             tools:layout="@layout/fragment_home" />
 
 
@@ -30,8 +27,7 @@
             android:layout_height="match_parent"
             android:layout_gravity="bottom|end"
             android:clipChildren="false"
-            android:clipToPadding="false"
-            app:layout_anchor="@id/home_content">
+            android:clipToPadding="false">
 
             <org.nov0caina.sounder.home.ThemedSpeedDialView
                 android:id="@+id/home_new_playlist_fab"
@@ -64,7 +60,8 @@
     <View
         android:id="@+id/main_scrim"
         android:layout_width="match_parent"
-        android:layout_height="match_parent" />
+        android:layout_height="match_parent"
+        android:visibility="invisible" />
 
     <View
         android:id="@+id/main_sheet_scrim"
@@ -96,16 +93,15 @@
         <androidx.constraintlayout.widget.ConstraintLayout
             style="@style/Widget.Auxio.DisableDropShadows"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:orientation="horizontal">
+            android:layout_height="match_parent">
 
             <androidx.fragment.app.FragmentContainerView
                 android:id="@+id/playback_panel_fragment"
-                android:name="org.nov0caina.sounder.playback.PlaybackPanelFragment"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 app:layout_constraintEnd_toStartOf="@+id/queue_sheet"
-                app:layout_constraintStart_toStartOf="parent" />
+                app:layout_constraintStart_toStartOf="parent"
+                tools:layout="@layout/fragment_playback_panel" />
 
             <LinearLayout
                 android:id="@+id/queue_sheet"
@@ -121,17 +117,14 @@
                     android:gravity="center"
                     android:text="@string/lbl_queue"
                     android:textAppearance="?attr/textAppearanceLabelLargeEmphasized"
-                    android:textColor="?attr/colorOnSurfaceVariant"
-                    app:layout_constraintBottom_toBottomOf="@+id/handle"
-                    app:layout_constraintEnd_toEndOf="@+id/handle"
-                    app:layout_constraintStart_toStartOf="parent" />
+                    android:textColor="?attr/colorOnSurfaceVariant" />
 
                 <androidx.fragment.app.FragmentContainerView
                     android:id="@+id/queue_fragment"
-                    android:name="org.nov0caina.sounder.playback.queue.QueueFragment"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
-                    android:layout_weight="1" />
+                    android:layout_weight="1"
+                    tools:layout="@layout/fragment_queue" />
 
             </LinearLayout>
         </androidx.constraintlayout.widget.ConstraintLayout>
@@ -139,7 +132,8 @@
         <View
             android:id="@+id/sheet_scrim"
             android:layout_width="match_parent"
-            android:layout_height="match_parent" />
+            android:layout_height="match_parent"
+            android:visibility="invisible" />
 
     </androidx.coordinatorlayout.widget.CoordinatorLayout>
 

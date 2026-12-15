@@ -10,11 +10,12 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import coil3.load
-import coil3.request.crossfade
 import coil3.request.error
+import coil3.request.transitionFactory
 import coil3.util.CoilUtils
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.ItemQuickPicksColumnBinding
+import org.nov0caina.sounder.image.coil.NetworkOnlyCrossfadeTransitionFactory
 import org.nov0caina.sounder.online.model.OnlineTrack
 import org.nov0caina.sounder.ui.RippleFixMaterialButton
 import org.nov0caina.sounder.ui.setAnimatedPlayingIndicator
@@ -35,6 +36,8 @@ class QuickPicksColumnAdapter(
             notifyItemRangeChanged(0, itemCount, PAYLOAD_STATE_CHANGED)
         }
     }
+
+    override fun getItemViewType(position: Int): Int = R.layout.item_quick_picks_column
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val binding = ItemQuickPicksColumnBinding.inflate(
@@ -182,19 +185,18 @@ class QuickPicksColumnAdapter(
             }
             if (boundCovers[slotIdx] != nextKey) {
                 boundCovers[slotIdx] = nextKey
-                CoilUtils.dispose(image)
-                image.setImageDrawable(null)
                 if (localCoverFile != null) {
                     image.load(localCoverFile) {
-                        crossfade(true)
+                        transitionFactory(NetworkOnlyCrossfadeTransitionFactory.INSTANCE)
                         error(R.drawable.ic_song_24)
                     }
                 } else if (!track.artworkUrl.isNullOrBlank()) {
                     image.load(track.artworkUrl) {
-                        crossfade(true)
+                        transitionFactory(NetworkOnlyCrossfadeTransitionFactory.INSTANCE)
                         error(R.drawable.ic_song_24)
                     }
                 } else {
+                    CoilUtils.dispose(image)
                     image.setImageResource(R.drawable.ic_song_24)
                 }
             }

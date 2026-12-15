@@ -54,10 +54,19 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
 
     fun setVisible(@IdRes viewId: Int): Boolean {
         val index = children.indexOfFirst { it.id == viewId }
-        if (index == currentlyVisible) return false
+        if (index < 0 || index == currentlyVisible) return false
         L.d("Switching toolbar visibility from $currentlyVisible -> $index")
-        animateToolbarsVisibility(currentlyVisible, index).also { currentlyVisible = index }
+        animateToolbarsVisibility(currentlyVisible, index)
+        currentlyVisible = index
         return true
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        inAnimators?.forEach { it.cancel() }
+        outAnimators?.forEach { it.cancel() }
+        inAnimators = null
+        outAnimators = null
     }
 
     private fun animateToolbarsVisibility(from: Int, to: Int) {
@@ -65,23 +74,22 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
         L.d("Changing toolbar visibility $from -> 0f, $to -> 1f")
         inAnimators?.forEach { it.cancel() }
         outAnimators?.forEach { it.cancel() }
-        val from = getChildAt(from)
-        val to = getChildAt(to)
-        // since we will lose track of the going-out view if we suddenly cancel it's probably better
-        // to just jump to the end rather than have overlapping views or a stuck toolbar
-        val outScaleAnimation = outScaleSpring.scale(from, 0.9f, jumpOnCancellation = true)
-        val outAlphaAnimation =
-            outAlphaSpring.alpha(from, 0.0f, jumpOnCancellation = true).addEndListener {
-                _,
-                cancelled,
-                _,
-                _ ->
-                if (!cancelled) {
-                    val inScaleAnimation = inScaleSpring.scale(to, 1.0f)
-                    val inAlphaAnimation = inAlphaSpring.alpha(to, 1.0f)
-                    inAnimators = listOf(inScaleAnimation, inAlphaAnimation)
-                }
+        val fromView = getChildAt(from)
+        val toView = getChildAt(to)
+        outAnimators =
+            fromView?.let { view ->
+                listOf(
+                    outScaleSpring.scale(view, 0.9f, jumpOnCancellation = true),
+                    outAlphaSpring.alpha(view, 0.0f, jumpOnCancellation = true),
+                )
             }
-        outAnimators = listOf(outScaleAnimation, outAlphaAnimation)
+        inAnimators =
+            toView?.let { view ->
+                view.isInvisible = false
+                listOf(
+                    inScaleSpring.scale(view, 1.0f, jumpOnCancellation = false),
+                    inAlphaSpring.alpha(view, 1.0f, jumpOnCancellation = false),
+                )
+            }
     }
 }

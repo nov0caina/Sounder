@@ -5,12 +5,10 @@ import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
-import coil3.load
-import coil3.request.crossfade
-import coil3.util.CoilUtils
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.ItemRecentArtistBinding
 import org.nov0caina.sounder.online.model.OnlineArtistSummary
+import org.nov0caina.sounder.playback.ui.loadWithPairedGlow
 import org.nov0caina.sounder.ui.MotionPhysics
 import org.nov0caina.sounder.ui.attachSpringTouchFeedback
 
@@ -18,6 +16,8 @@ class RecentArtistsAdapter(
     private val onArtistClick: (OnlineArtistSummary) -> Unit,
     private val onArtistLongClick: ((OnlineArtistSummary) -> Unit)? = null,
 ) : ListAdapter<OnlineArtistSummary, RecentArtistsAdapter.ViewHolder>(DiffCallback) {
+
+    override fun getItemViewType(position: Int): Int = R.layout.item_recent_artist
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val binding = ItemRecentArtistBinding.inflate(
@@ -36,6 +36,8 @@ class RecentArtistsAdapter(
         private val binding: ItemRecentArtistBinding
     ) : RecyclerView.ViewHolder(binding.root) {
 
+        private var boundCoverKey: String? = null
+
         init {
             binding.root.attachSpringTouchFeedback(MotionPhysics.DEFAULT_SQUISH_SCALE)
         }
@@ -43,16 +45,16 @@ class RecentArtistsAdapter(
         fun bind(artist: OnlineArtistSummary) {
             binding.recentArtistName.text = artist.name
 
-            CoilUtils.dispose(binding.recentArtistAvatar)
-            binding.recentArtistAvatar.setImageDrawable(null)
-            if (!artist.avatarUrl.isNullOrBlank()) {
-                binding.recentArtistAvatar.load(artist.avatarUrl) {
-                    crossfade(true)
-                }
-                binding.recentArtistAmbientGlow.bindData(artist.avatarUrl, artist.avatarUrl)
-            } else {
-                binding.recentArtistAvatar.setImageResource(R.drawable.ic_artist_24)
-                binding.recentArtistAmbientGlow.clearGlow()
+            val nextCoverKey = "url:${artist.avatarUrl.orEmpty()}"
+            if (boundCoverKey != nextCoverKey) {
+                boundCoverKey = nextCoverKey
+                binding.recentArtistAvatar.loadWithPairedGlow(
+                    data = artist.avatarUrl,
+                    glowView = binding.recentArtistAmbientGlow,
+                    key = artist.avatarUrl,
+                    crossfade = true,
+                    fallbackRes = R.drawable.ic_artist_24,
+                )
             }
 
             binding.root.setOnClickListener {

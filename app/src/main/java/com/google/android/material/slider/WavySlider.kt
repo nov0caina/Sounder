@@ -109,7 +109,7 @@ constructor(
         object : Runnable {
             override fun run() {
                 phaseTickerScheduled = false
-                if (!shouldTickPhase() && waveTransitionAnimation == null) {
+                if (!shouldSchedulePhaseTicker(shouldTickPhase(), waveTransitionAnimation != null, isViewActiveForAnimation())) {
                     return
                 }
 
@@ -194,11 +194,17 @@ constructor(
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
+        if (!isViewActiveForAnimation()) {
+            stopHiddenTransitionIfNeeded()
+        }
         ensurePhaseTickerState()
     }
 
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
+        if (!isViewActiveForAnimation()) {
+            stopHiddenTransitionIfNeeded()
+        }
         ensurePhaseTickerState()
     }
 
@@ -560,7 +566,10 @@ constructor(
                     ensurePhaseTickerState()
                     invalidate()
                 }
-                addEndListener { _, canceled, value, _ ->
+                addEndListener { anim, canceled, value, _ ->
+                    if (waveTransitionAnimation === anim) {
+                        waveTransitionAnimation = null
+                    }
                     currentAmplitudeFraction = value
                     updateActiveTrackSuppression()
                     ensurePhaseTickerState()
@@ -573,11 +582,40 @@ constructor(
 
         waveTransitionAnimation = springAnimation
         updateActiveTrackSuppression()
-        springAnimation.animateToFinalPosition(clampedTarget)
+        if (isViewActiveForAnimation()) {
+            springAnimation.animateToFinalPosition(clampedTarget)
+        } else {
+            waveTransitionAnimation = null
+            currentAmplitudeFraction = clampedTarget
+            updateActiveTrackSuppression()
+            if (!waveEnabled) {
+                resetPhaseClock()
+            }
+        }
+    }
+
+    private fun isViewActiveForAnimation(): Boolean =
+        isAttachedToWindow && isShown && windowVisibility == VISIBLE
+
+    private fun stopHiddenTransitionIfNeeded() {
+        val active = waveTransitionAnimation ?: return
+        waveTransitionAnimation = null
+        active.cancel()
+        currentAmplitudeFraction = if (waveEnabled) 1f else MIN_VISIBLE_WAVE_FRACTION
+        if (!waveEnabled) {
+            resetPhaseClock()
+        }
+        updateActiveTrackSuppression()
     }
 
     private fun ensurePhaseTickerState() {
-        if (shouldTickPhase() || waveTransitionAnimation != null) {
+        if (
+            shouldSchedulePhaseTicker(
+                shouldTickPhase = shouldTickPhase(),
+                hasActiveTransition = waveTransitionAnimation != null,
+                isVisibleAndAttached = isViewActiveForAnimation(),
+            )
+        ) {
             schedulePhaseTicker()
         } else {
             removeCallbacks(phaseTicker)
@@ -793,12 +831,18 @@ constructor(
         this.y += y
     }
 
-    private companion object {
+    internal companion object {
         const val MIN_SPRING_VISIBLE_CHANGE = 0.001f
         const val DEFAULT_WAVE_RAMP_PROGRESS_MAX = 0.03f
         const val MIN_VISIBLE_WAVE_FRACTION = 0.001f
         const val MIN_PHASE_FRACTION = 0.0001f
         const val EPSILON = 0.0001f
         const val WAVE_SMOOTHNESS = 0.48f
+
+        internal fun shouldSchedulePhaseTicker(
+            shouldTickPhase: Boolean,
+            hasActiveTransition: Boolean,
+            isVisibleAndAttached: Boolean,
+        ): Boolean = isVisibleAndAttached && (shouldTickPhase || hasActiveTransition)
     }
 }

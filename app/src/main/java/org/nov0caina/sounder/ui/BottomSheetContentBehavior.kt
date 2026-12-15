@@ -77,10 +77,10 @@ class BottomSheetContentBehavior<V : View>(context: Context, attributeSet: Attri
             }
 
             setup = true
+            // Seed initial inset dispatch once upon listener installation.
+            child.requestApplyInsets()
         }
 
-        // Critical: seed / refresh inset dispatch after listener installation.
-        child.requestApplyInsets()
         return true
     }
 
@@ -90,8 +90,21 @@ class BottomSheetContentBehavior<V : View>(context: Context, attributeSet: Attri
         dependency: View,
     ): Boolean {
         val behavior = dependency.coordinatorLayoutBehavior as BackportBottomSheetBehavior
+        val offset = behavior.calculateSlideOffset()
         val consumed = behavior.calculateConsumedByBar()
         if (consumed == Int.MIN_VALUE) {
+            return false
+        }
+
+        // Avoid re-measuring the full content hierarchy every frame during programmatic
+        // STATE_HIDDEN <-> STATE_COLLAPSED settling slides unless the change spans a full
+        // bar step or settles at an endpoint.
+        if (
+            behavior.state == BackportBottomSheetBehavior.STATE_SETTLING &&
+                offset < 0f &&
+                lastConsumed >= 0 &&
+                abs(consumed - lastConsumed) < behavior.peekHeight
+        ) {
             return false
         }
 

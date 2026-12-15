@@ -31,7 +31,14 @@ import javax.inject.Inject
 import org.nov0caina.sounder.InnerDirections
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.FragmentDiscoverBinding
+import org.nov0caina.sounder.databinding.LayoutDiscoverEmptyBinding
+import org.nov0caina.sounder.databinding.LayoutDiscoverHomeSectionsBinding
+import org.nov0caina.sounder.databinding.LayoutDiscoverResultsSectionsBinding
+import org.nov0caina.sounder.databinding.LayoutOfflineStateBinding
+import org.nov0caina.sounder.home.HomeViewModel
+import org.nov0caina.sounder.image.coil.ThumbnailUrlQuantizer
 import org.nov0caina.sounder.list.ListViewModel
+import org.nov0caina.sounder.playback.ui.loadWithPairedGlow
 import org.nov0caina.sounder.list.menu.Menu
 import org.nov0caina.sounder.list.recycler.SwipeToQueueHelper
 import org.nov0caina.sounder.music.IndexingState
@@ -64,13 +71,30 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
     @Inject lateinit var onlineSettings: OnlineSettings
 
     private val discoverModel: DiscoverViewModel by viewModels()
+    private val homeModel: HomeViewModel by activityViewModels()
     private val playbackModel: PlaybackViewModel by activityViewModels()
     private val musicModel: MusicViewModel by activityViewModels()
     private val listModel: ListViewModel by activityViewModels()
 
+    // Home sections + ConcatAdapter
+    private var homeSectionsBinding: LayoutDiscoverHomeSectionsBinding? = null
+    private var recentArtistsSectionAdapter: ConcatSectionAdapter? = null
+    private var discoverTrendingHeaderSectionAdapter: ConcatSectionAdapter? = null
+    private var discoverTrendingToggleSectionAdapter: ConcatSectionAdapter? = null
+    private var discoverHomeConcatAdapter: ConcatAdapter? = null
+
+    // All tab sections + ConcatAdapter
+    private var resultsSectionsBinding: LayoutDiscoverResultsSectionsBinding? = null
+    private var topResultSectionAdapter: ConcatSectionAdapter? = null
+    private var resultsRelatedArtistsSectionAdapter: ConcatSectionAdapter? = null
+    private var resultsTracksHeaderSectionAdapter: ConcatSectionAdapter? = null
+    private var resultsTracksToggleSectionAdapter: ConcatSectionAdapter? = null
+    private var discoverResultsConcatAdapter: ConcatAdapter? = null
+
     // All tab adapters
     private var allTrackAdapter: OnlineTrackAdapter? = null
     private var relatedArtistsAdapter: RecentArtistsAdapter? = null
+    private var categoryAllArtistsAdapter: OnlineArtistAdapter? = null
 
     // Artists tab ConcatAdapter parts
     private var artistsHeroAdapter: DiscoverHeroAdapter? = null
@@ -99,14 +123,17 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
     private var lastGenreVisibility: Pair<Boolean, Boolean>? = null
     private var lastDownloadStatuses: Map<String, DownloadStatus>? = null
 
-    private val artistGridInitialCap = 12
+    private val categoryAllGridCap = 9
     private val collapsedTracksCapAll = 10
     private val songsTopPicksCap = 6
-    private val songsMoreInitialCap = 14
 
     private var allTouchHelper: ItemTouchHelper? = null
     private var songsTabTouchHelper: ItemTouchHelper? = null
-    private var skeletonAnimator: ObjectAnimator? = null
+    private val prefetchDisposables = mutableListOf<coil3.request.Disposable>()
+    private val skeletonPulse = SkeletonPulseController()
+    private var discoverLoadingView: View? = null
+    private var discoverEmptyBinding: LayoutDiscoverEmptyBinding? = null
+    private var discoverOfflineBinding: LayoutOfflineStateBinding? = null
     private var scrollToTopController: ScrollToTopPillController? = null
     private var attachedScrollTarget: View? = null
     private var searchBackPressedCallback: OnBackPressedCallback? = null
@@ -151,6 +178,32 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
         }
 
         binding.discoverNormalToolbar.inflateMenu(R.menu.toolbar_discover)
+        binding.discoverNormalToolbar.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                R.id.action_settings -> {
+                    hideSearchKeyboard(binding)
+                    homeModel.showSettings()
+                    true
+                }
+                R.id.action_about -> {
+                    hideSearchKeyboard(binding)
+                    homeModel.showAbout()
+                    true
+                }
+                else -> false
+            }
+        }
+
+        val layoutInflaterContext = LayoutInflater.from(requireContext())
+        val homeSections = LayoutDiscoverHomeSectionsBinding.inflate(
+            layoutInflaterContext,
+        )
+        homeSectionsBinding = homeSections
+        val resultsSections = LayoutDiscoverResultsSectionsBinding.inflate(
+            layoutInflaterContext,
+        )
+        resultsSectionsBinding = resultsSections
+        val sharedHorizontalPool = RecyclerView.RecycledViewPool()
 
         // Setup Deduplicated Activity Mood Chips in Discover Home (leaves search bar clear)
         val quickMoods = DiscoverViewModel.ACTIVITY_MOODS
@@ -168,9 +221,10 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
                 }
             }
         )
-        binding.discoverMoodsRecycler.apply {
+        homeSections.discoverMoodsRecycler.apply {
             layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
             adapter = moodAdapter
+            setRecycledViewPool(sharedHorizontalPool)
         }
 
         // Setup Filter Chips Bar
@@ -194,9 +248,10 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             onArtistClick = { artist -> onArtistSelected(artist) },
             onArtistLongClick = { artist -> openArtistMenu(artist, showRemoveRecent = true) },
         )
-        binding.recentArtistsRecycler.apply {
+        homeSections.recentArtistsRecycler.apply {
             layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
             adapter = recentAdapter
+            setRecycledViewPool(sharedHorizontalPool)
         }
 
         // Setup Related Artists horizontal adapter for All tab
@@ -204,12 +259,31 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             onArtistClick = { artist -> onArtistSelected(artist) },
             onArtistLongClick = { artist -> openArtistMenu(artist, showRemoveRecent = false) },
         )
-        binding.resultsRelatedArtistsRecycler.apply {
+        resultsSections.resultsRelatedArtistsRecycler.apply {
             layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false)
             adapter = relatedArtistsAdapter
+            setRecycledViewPool(sharedHorizontalPool)
         }
 
         val layoutMetrics = ResponsiveLayoutMetrics.from(resources)
+        val artistSpans = layoutMetrics.adaptiveSpanCount(minItemWidthDp = 112, maxSpans = 3)
+
+        // Setup Category/Mood 3-column grid adapter for All tab
+        categoryAllArtistsAdapter = OnlineArtistAdapter(
+            onArtistClick = { artist -> onArtistSelected(artist) },
+            onArtistLongClick = { artist -> openArtistMenu(artist, showRemoveRecent = false) },
+        ).apply {
+            useGridLayout = true
+        }
+        resultsSections.resultsCategoryArtistsGridRecycler.apply {
+            layoutManager = GridLayoutManager(requireContext(), artistSpans)
+            adapter = categoryAllArtistsAdapter
+            itemAnimator = null
+            isNestedScrollingEnabled = false
+        }
+        resultsSections.resultsCategoryArtistsMoreBtn.setOnClickListener {
+            setFilter(DiscoverResultFilter.ARTISTS)
+        }
 
         // Setup Genre Adapter (leaves search bar clear)
         genreAdapter = GenreAdapter(genres = loadActiveGenres()) { genre ->
@@ -219,9 +293,10 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             startSearchLoading()
         }
         val genreSpans = layoutMetrics.adaptiveSpanCount(minItemWidthDp = 155, maxSpans = 2)
-        binding.genresRecycler.apply {
+        homeSections.genresRecycler.apply {
             layoutManager = GridLayoutManager(requireContext(), genreSpans)
             adapter = genreAdapter
+            isNestedScrollingEnabled = false
         }
 
         val handleDownloadTrack: (OnlineTrack) -> Unit = { track ->
@@ -240,8 +315,8 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             )
         }
 
-        // --- National Trending Charts Section in Discover Home ---
-        nationalTrendingAdapter = OnlineTrackAdapter(
+        // --- National Trending Charts Section in Discover Home (ConcatAdapter) ---
+        val trendingAdapter = OnlineTrackAdapter(
             onPlayClick = { track -> discoverModel.playTrendingTrack(track, playbackModel) },
             onDownloadClick = handleDownloadTrack,
             isDownloaded = { track -> discoverModel.isDownloaded(track) },
@@ -251,18 +326,40 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             onTrackLongClick = { track -> openSongMenu(track) },
             onTrackMenuClick = { track -> openSongMenu(track) }
         )
-        binding.discoverTrendingRecycler.apply {
+        nationalTrendingAdapter = trendingAdapter
+        val moodsSection = ConcatSectionAdapter(homeSections.discoverMoodsRecycler, initiallyVisible = true)
+        val recentSection = ConcatSectionAdapter(homeSections.recentArtistsSection, initiallyVisible = false)
+            .also { recentArtistsSectionAdapter = it }
+        val genresHeaderSection = ConcatSectionAdapter(homeSections.genresHeader, initiallyVisible = true)
+        val genresGridSection = ConcatSectionAdapter(homeSections.genresRecycler, initiallyVisible = true)
+        val trendingHeaderSection = ConcatSectionAdapter(homeSections.discoverTrendingSection, initiallyVisible = false)
+            .also { discoverTrendingHeaderSectionAdapter = it }
+        val trendingToggleSection = ConcatSectionAdapter(homeSections.discoverTrendingToggleContainer, initiallyVisible = false)
+            .also { discoverTrendingToggleSectionAdapter = it }
+
+        val homeConcat = ConcatAdapter(
+            moodsSection,
+            recentSection,
+            genresHeaderSection,
+            genresGridSection,
+            trendingHeaderSection,
+            trendingAdapter,
+            trendingToggleSection,
+        )
+        discoverHomeConcatAdapter = homeConcat
+        binding.discoverHomeScroll.apply {
             layoutManager = LinearLayoutManager(requireContext())
-            adapter = nationalTrendingAdapter
-            isNestedScrollingEnabled = false
+            adapter = homeConcat
+            itemAnimator = null
+            setHasFixedSize(false)
         }
         discoverTrendingTouchHelper = ItemTouchHelper(
             SwipeToQueueHelper(
-                canSwipe = { true },
+                canSwipe = { viewHolder -> viewHolder.bindingAdapter === trendingAdapter },
                 onEnqueue = { viewHolder ->
                     val pos = viewHolder.bindingAdapterPosition
                     if (pos != RecyclerView.NO_POSITION) {
-                        val track = nationalTrendingAdapter?.currentList?.getOrNull(pos)
+                        val track = trendingAdapter.currentList.getOrNull(pos)
                         if (track != null) {
                             discoverModel.enqueueTrack(track, playbackModel) {
                                 context?.showToast(R.string.lng_queue_added)
@@ -271,16 +368,16 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
                     }
                 }
             )
-        ).also { it.attachToRecyclerView(binding.discoverTrendingRecycler) }
-        binding.discoverTrendingToggleBtn.setOnClickListener {
+        ).also { it.attachToRecyclerView(binding.discoverHomeScroll) }
+        homeSections.discoverTrendingToggleBtn.setOnClickListener {
             discoverModel.toggleTrendingExpanded()
         }
-        binding.discoverTrendingToggleContainer.setOnClickListener {
+        homeSections.discoverTrendingToggleContainer.setOnClickListener {
             discoverModel.toggleTrendingExpanded()
         }
 
-        // --- TAB 1 (ALL): Ranked Tracks List ---
-        allTrackAdapter = OnlineTrackAdapter(
+        // --- TAB 1 (ALL): Ranked Tracks List (ConcatAdapter) ---
+        val rankedAdapter = OnlineTrackAdapter(
             onPlayClick = { track -> discoverModel.playTrack(track, playbackModel) },
             onDownloadClick = handleDownloadTrack,
             isDownloaded = { track -> discoverModel.isDownloaded(track) },
@@ -290,20 +387,39 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             onTrackLongClick = { track -> openSongMenu(track) },
             onTrackMenuClick = { track -> openSongMenu(track) }
         )
-        binding.discoverRecycler.apply {
+        allTrackAdapter = rankedAdapter
+        val topResultSection = ConcatSectionAdapter(resultsSections.topResultCard.root, initiallyVisible = false)
+            .also { topResultSectionAdapter = it }
+        val relatedArtistsSection = ConcatSectionAdapter(resultsSections.resultsRelatedArtistsSection, initiallyVisible = false)
+            .also { resultsRelatedArtistsSectionAdapter = it }
+        val resultsTracksHeaderSection = ConcatSectionAdapter(resultsSections.resultsTracksSection, initiallyVisible = false)
+            .also { resultsTracksHeaderSectionAdapter = it }
+        val resultsTracksToggleSection = ConcatSectionAdapter(resultsSections.resultsTracksToggleBtn, initiallyVisible = false)
+            .also { resultsTracksToggleSectionAdapter = it }
+
+        val resultsConcat = ConcatAdapter(
+            topResultSection,
+            relatedArtistsSection,
+            resultsTracksHeaderSection,
+            rankedAdapter,
+            resultsTracksToggleSection,
+        )
+        discoverResultsConcatAdapter = resultsConcat
+        binding.discoverResultsScroll.apply {
             layoutManager = LinearLayoutManager(requireContext())
-            adapter = allTrackAdapter
+            adapter = resultsConcat
             itemAnimator = null
             setItemViewCacheSize(24)
+            setHasFixedSize(false)
         }
 
         allTouchHelper = ItemTouchHelper(
             SwipeToQueueHelper(
-                canSwipe = { true },
+                canSwipe = { viewHolder -> viewHolder.bindingAdapter === rankedAdapter },
                 onEnqueue = { viewHolder ->
                     val pos = viewHolder.bindingAdapterPosition
                     if (pos != RecyclerView.NO_POSITION) {
-                        val track = allTrackAdapter?.currentList?.getOrNull(pos)
+                        val track = rankedAdapter.currentList.getOrNull(pos)
                         if (track != null) {
                             discoverModel.enqueueTrack(track, playbackModel) {
                                 context?.showToast(R.string.lng_queue_added)
@@ -312,9 +428,9 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
                     }
                 }
             )
-        ).also { it.attachToRecyclerView(binding.discoverRecycler) }
+        ).also { it.attachToRecyclerView(binding.discoverResultsScroll) }
 
-        binding.resultsTracksToggleBtn.setOnClickListener {
+        resultsSections.resultsTracksToggleBtn.setOnClickListener {
             discoverModel.toggleAllTracksExpanded()
             updateAllTracksSlice(binding, discoverModel.categorizedResults.value.tracks)
         }
@@ -351,16 +467,16 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             artistAdapter!!,
             artistsToggleFooterAdapter!!,
         )
-        val artistSpans = layoutMetrics.adaptiveSpanCount(minItemWidthDp = 112, maxSpans = 3)
+        val artistSpans2 = artistSpans
         binding.discoverArtistsTabRecycler.apply {
-            layoutManager = GridLayoutManager(requireContext(), artistSpans).apply {
+            layoutManager = GridLayoutManager(requireContext(), artistSpans2).apply {
                 spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
                     override fun getSpanSize(position: Int): Int {
                         val heroCount = artistsHeroAdapter?.itemCount ?: 0
                         val headerCount = artistsHeaderAdapter?.itemCount ?: 0
                         val gridCount = artistAdapter?.itemCount ?: 0
                         val gridStart = heroCount + headerCount
-                        return if (position in gridStart until (gridStart + gridCount)) 1 else artistSpans
+                        return if (position in gridStart until (gridStart + gridCount)) 1 else artistSpans2
                     }
                 }
             }
@@ -448,10 +564,11 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             setColorSchemeColors(refreshPrimary)
             setProgressBackgroundColorSchemeColor(refreshBg)
             setOnRefreshListener {
-                recentAdapter?.notifyDataSetChanged()
                 discoverModel.loadNationalTrends(forceRefresh = true)
-                isRefreshing = false
             }
+        }
+        collect(discoverModel.isRefreshingTrends) { refreshing ->
+            this.binding?.discoverHomeSwipeRefresh?.isRefreshing = refreshing
         }
 
         binding.discoverResultsSwipeRefresh.apply {
@@ -520,16 +637,6 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             )
         }
 
-        OfflineStateHelper.setup(
-            binding = binding.discoverOfflineLayout,
-            onRetry = {
-                if (discoverModel.activeQueryState.value !is DiscoverQueryState.Idle) {
-                    discoverModel.retryActiveQuery()
-                    startSearchLoading()
-                }
-            }
-        )
-
         hydrateInitialStateIfCached(binding)
         binding.discoverSearchClearBtn.isVisible = !binding.discoverSearchInput.text.isNullOrEmpty()
 
@@ -552,9 +659,8 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
 
         // Collect Recent Artists
         collect(discoverModel.recentArtists) { recents ->
-            val b = this.binding ?: return@collect
             recentAdapter?.submitList(recents)
-            b.recentArtistsSection.isVisible = recents.isNotEmpty()
+            recentArtistsSectionAdapter?.setVisible(recents.isNotEmpty())
         }
 
         // Collect Categorized Search Results
@@ -576,18 +682,16 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
                         b.discoverResultsSwipeRefresh.isVisible = false
                         b.resultsFilterChipsBar.isVisible = false
                         b.resultsSongsActionBar.isVisible = false
-                        hideEmptyAndOfflineState(b)
-                        b.discoverLoadingLayout.isVisible = true
-                        startSkeletonPulse()
+                        hideEmptyAndOfflineState()
+                        showSkeleton(b)
                     }
                 } else {
                     b.discoverResultsSwipeRefresh.isRefreshing = false
                     clearResultAdapters()
                     b.resultsFilterChipsBar.isVisible = false
                     b.resultsSongsActionBar.isVisible = false
-                    stopSkeletonPulse()
                     b.discoverHomeSwipeRefresh.isVisible = false
-                    b.discoverLoadingLayout.isVisible = false
+                    hideSkeleton()
                     b.discoverResultsSwipeRefresh.isVisible = false
                     showEmptyOrOfflineState(b)
                 }
@@ -602,11 +706,14 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             lastRenderedSearchResult = result
 
             // Reattach All tab adapters if detached cleanly
-            if (b.discoverRecycler.adapter == null) {
-                b.discoverRecycler.adapter = allTrackAdapter
+            if (b.discoverResultsScroll.adapter == null) {
+                b.discoverResultsScroll.adapter = discoverResultsConcatAdapter
             }
-            if (b.resultsRelatedArtistsRecycler.adapter == null) {
-                b.resultsRelatedArtistsRecycler.adapter = relatedArtistsAdapter
+            if (resultsSectionsBinding?.resultsRelatedArtistsRecycler?.adapter == null) {
+                resultsSectionsBinding?.resultsRelatedArtistsRecycler?.adapter = relatedArtistsAdapter
+            }
+            if (resultsSectionsBinding?.resultsCategoryArtistsGridRecycler?.adapter == null) {
+                resultsSectionsBinding?.resultsCategoryArtistsGridRecycler?.adapter = categoryAllArtistsAdapter
             }
 
             // Pre-populate ALL 3 tabs immediately in the same pass for 0ms chip switching
@@ -619,12 +726,12 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             val shouldResetScroll = !wasRefreshing && !alreadyRevealed
             discoverModel.markResultsRevealed()
             b.discoverHomeSwipeRefresh.isVisible = false
-            hideEmptyAndOfflineState(b)
+            hideEmptyAndOfflineState()
             b.resultsFilterChipsBar.isVisible = true
             b.discoverResultsSwipeRefresh.isVisible = true
 
             if (shouldResetScroll) {
-                b.discoverResultsScroll.scrollTo(0, 0)
+                b.discoverResultsScroll.scrollToPosition(0)
                 b.discoverArtistsTabRecycler.scrollToPosition(0)
                 b.discoverSongsTabRecycler.scrollToPosition(0)
             }
@@ -633,9 +740,8 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
                 val currentBinding = this.binding ?: return@post
                 val queryActive = discoverModel.activeQueryState.value !is DiscoverQueryState.Idle
                 if (queryActive) {
-                    stopSkeletonPulse()
-                    currentBinding.discoverLoadingLayout.isVisible = false
-                    hideEmptyAndOfflineState(currentBinding)
+                    hideSkeleton()
+                    hideEmptyAndOfflineState()
                     currentBinding.discoverHomeSwipeRefresh.isVisible = false
                     currentBinding.resultsFilterChipsBar.isVisible = true
                     currentBinding.discoverResultsSwipeRefresh.isVisible = true
@@ -663,15 +769,13 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
                         b.discoverResultsSwipeRefresh.isVisible = false
                         b.resultsFilterChipsBar.isVisible = false
                         b.resultsSongsActionBar.isVisible = false
-                        hideEmptyAndOfflineState(b)
-                        b.discoverLoadingLayout.isVisible = true
-                        startSkeletonPulse()
+                        hideEmptyAndOfflineState()
+                        showSkeleton(b)
                     }
                 } else {
                     val result = discoverModel.categorizedResults.value
                     if (result.artists.isEmpty() && result.tracks.isEmpty()) {
-                        stopSkeletonPulse()
-                        b.discoverLoadingLayout.isVisible = false
+                        hideSkeleton()
                         b.discoverResultsSwipeRefresh.isVisible = false
                         b.resultsFilterChipsBar.isVisible = false
                         b.resultsSongsActionBar.isVisible = false
@@ -702,8 +806,7 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             refreshTrackLoadingStates()
         }
 
-        collect(discoverModel.downloads) { items ->
-            val statusMap = items.associate { it.trackId to it.status }
+        collect(discoverModel.downloadStatuses) { statusMap ->
             if (statusMap != lastDownloadStatuses) {
                 lastDownloadStatuses = statusMap
                 allTrackAdapter?.refreshTrackStates()
@@ -763,7 +866,7 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
         // Pre-populate Discover home sections when returning to Idle or ready
         val cachedRecents = discoverModel.recentArtists.value
         recentAdapter?.submitList(cachedRecents)
-        binding.recentArtistsSection.isVisible = cachedRecents.isNotEmpty()
+        recentArtistsSectionAdapter?.setVisible(cachedRecents.isNotEmpty())
         val cachedTrends = discoverModel.nationalTrendingTracks.value
         if (cachedTrends.isNotEmpty()) {
             updateDiscoverTrendingCharts(cachedTrends, discoverModel.isTrendingExpanded.value)
@@ -802,10 +905,9 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
                 )
                 updateFilterButtons(binding)
                 applyTabVisibility(binding, result)
-                stopSkeletonPulse()
                 binding.discoverHomeSwipeRefresh.isVisible = false
-                binding.discoverLoadingLayout.isVisible = false
-                hideEmptyAndOfflineState(binding)
+                hideSkeleton()
+                hideEmptyAndOfflineState()
                 binding.resultsFilterChipsBar.isVisible = true
                 binding.discoverResultsSwipeRefresh.isVisible = true
                 binding.discoverResultsSwipeRefresh.isRefreshing = discoverModel.isSearching.value
@@ -813,7 +915,9 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
                 val savedAllScrollY = presentation.allResultsScrollY
                 if (savedAllScrollY > 0) {
                     binding.discoverResultsScroll.post {
-                        this@DiscoverFragment.binding?.discoverResultsScroll?.scrollTo(0, savedAllScrollY)
+                        val rv = this@DiscoverFragment.binding?.discoverResultsScroll ?: return@post
+                        val delta = savedAllScrollY - rv.computeVerticalScrollOffset()
+                        if (delta > 0) rv.scrollBy(0, delta)
                     }
                 }
             } else {
@@ -825,7 +929,9 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             val savedHomeScrollY = presentation.homeScrollY
             if (savedHomeScrollY > 0) {
                 binding.discoverHomeScroll.post {
-                    this@DiscoverFragment.binding?.discoverHomeScroll?.scrollTo(0, savedHomeScrollY)
+                    val rv = this@DiscoverFragment.binding?.discoverHomeScroll ?: return@post
+                    val delta = savedHomeScrollY - rv.computeVerticalScrollOffset()
+                    if (delta > 0) rv.scrollBy(0, delta)
                 }
             }
         }
@@ -853,9 +959,9 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             controller.attachScrollTarget(targetView)
         }
         val suppressed =
-            binding.discoverLoadingLayout.isVisible ||
-                binding.discoverEmptyState.isVisible ||
-                binding.discoverOfflineLayout.root.isVisible
+            discoverLoadingView?.isVisible == true ||
+                discoverEmptyBinding?.root?.isVisible == true ||
+                discoverOfflineBinding?.root?.isVisible == true
         controller.setSuppressed(suppressed)
     }
 
@@ -863,12 +969,12 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
         val b = binding ?: return
         scrollToTopController?.reset()
         if (discoverModel.activeQueryState.value is DiscoverQueryState.Idle) {
-            SmartScrollToTop.scrollNestedToTop(b.discoverHomeScroll, b.discoverAppbar)
+            SmartScrollToTop.scrollRecyclerToTop(b.discoverHomeScroll, b.discoverAppbar)
             return
         }
         when (discoverModel.presentationState.value.activeFilter) {
             DiscoverResultFilter.ALL ->
-                SmartScrollToTop.scrollNestedToTop(b.discoverResultsScroll, b.discoverAppbar)
+                SmartScrollToTop.scrollRecyclerToTop(b.discoverResultsScroll, b.discoverAppbar)
             DiscoverResultFilter.ARTISTS ->
                 SmartScrollToTop.scrollRecyclerToTop(b.discoverArtistsTabRecycler, b.discoverAppbar)
             DiscoverResultFilter.SONGS ->
@@ -918,6 +1024,8 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
 
     private fun clearResultAdapters() {
         relatedArtistsAdapter?.submitList(emptyList())
+        categoryAllArtistsAdapter?.submitList(emptyList())
+        resultsSectionsBinding?.resultsCategoryArtistsMoreBtn?.isVisible = false
         allTrackAdapter?.submitList(emptyList())
         artistsHeroAdapter?.artist = null
         artistsHeaderAdapter?.visible = false
@@ -937,15 +1045,22 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
         return true
     }
 
+    private fun hideSearchKeyboard(b: FragmentDiscoverBinding) {
+        val imm = context?.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+        imm?.hideSoftInputFromWindow(b.discoverSearchInput.windowToken, 0)
+        b.discoverSearchInput.clearFocus()
+    }
+
     private fun exitResultsToHome(b: FragmentDiscoverBinding) {
         val imm = context?.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
         imm?.hideSoftInputFromWindow(b.discoverSearchInput.windowToken, 0)
         lastRenderedSearchResult = null
         moodAdapter?.setSelectedMood("all")
         clearResultAdapters()
-        b.topResultCard.root.isVisible = false
-        b.resultsRelatedArtistsSection.isVisible = false
-        b.resultsTracksSection.isVisible = false
+        topResultSectionAdapter?.setVisible(false)
+        resultsRelatedArtistsSectionAdapter?.setVisible(false)
+        resultsTracksHeaderSectionAdapter?.setVisible(false)
+        resultsTracksToggleSectionAdapter?.setVisible(false)
         b.resultsFilterChipsBar.isVisible = false
         b.resultsSongsActionBar.isVisible = false
         b.discoverCategoryHeader.isVisible = false
@@ -953,19 +1068,20 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
         discoverModel.clearSearch()
         scrollToTopController?.reset()
         updateFilterButtons(b)
-        stopSkeletonPulse()
         b.discoverResultsSwipeRefresh.isRefreshing = false
-        b.discoverHomeSwipeRefresh.isRefreshing = false
-        b.discoverLoadingLayout.isVisible = false
+        b.discoverHomeSwipeRefresh.isRefreshing = discoverModel.isRefreshingTrends.value
+        hideSkeleton()
         b.discoverResultsSwipeRefresh.isVisible = false
-        hideEmptyAndOfflineState(b)
+        hideEmptyAndOfflineState()
         b.discoverHomeSwipeRefresh.isVisible = true
         searchBackPressedCallback?.isEnabled = false
         updateLiftOnScrollTarget(b)
         val savedHomeY = discoverModel.presentationState.value.homeScrollY
         if (savedHomeY > 0) {
             b.discoverHomeScroll.post {
-                this@DiscoverFragment.binding?.discoverHomeScroll?.scrollTo(0, savedHomeY)
+                val rv = this@DiscoverFragment.binding?.discoverHomeScroll ?: return@post
+                val delta = savedHomeY - rv.computeVerticalScrollOffset()
+                if (delta > 0) rv.scrollBy(0, delta)
             }
         }
     }
@@ -978,20 +1094,22 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
         searchBackPressedCallback?.isEnabled = true
 
         clearResultAdapters()
-        b.topResultCard.root.isVisible = false
-        b.resultsRelatedArtistsSection.isVisible = false
-        b.resultsTracksSection.isVisible = false
+        topResultSectionAdapter?.setVisible(false)
+        resultsRelatedArtistsSectionAdapter?.setVisible(false)
+        resultsTracksHeaderSectionAdapter?.setVisible(false)
+        resultsTracksToggleSectionAdapter?.setVisible(false)
         b.resultsFilterChipsBar.isVisible = false
         b.resultsSongsActionBar.isVisible = false
 
         b.discoverHomeSwipeRefresh.isVisible = false
         b.discoverResultsSwipeRefresh.isVisible = false
+        b.resultsFilterChipsBar.isVisible = false
+        b.resultsSongsActionBar.isVisible = false
         b.discoverResultsSwipeRefresh.isRefreshing = false
-        hideEmptyAndOfflineState(b)
-        b.discoverLoadingLayout.isVisible = true
-        b.discoverResultsScroll.scrollTo(0, 0)
+        hideEmptyAndOfflineState()
+        showSkeleton(b)
+        b.discoverResultsScroll.scrollToPosition(0)
         updateLiftOnScrollTarget(b)
-        startSkeletonPulse()
     }
 
     private fun setupFilterChips(binding: FragmentDiscoverBinding) {
@@ -1034,16 +1152,36 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
         onArtistsCommitted: (() -> Unit)? = null,
         onSongsCommitted: (() -> Unit)? = null,
     ) {
-        val validArtists = result.artists.filter { !it.avatarUrl.isNullOrBlank() }
+        val slice = DiscoverViewModel.computeArtistPresentationSlice(
+            queryState = discoverModel.activeQueryState.value,
+            artists = result.artists,
+            categoryAllGridCap = categoryAllGridCap,
+        )
 
         // 1. Tab ALL
-        updateAllTabTopResult(binding, result, validArtists.firstOrNull())
-        relatedArtistsAdapter?.submitList(validArtists)
-        binding.resultsRelatedArtistsSection.isVisible = validArtists.isNotEmpty()
+        val resultsSections = resultsSectionsBinding ?: return
+        updateAllTabTopResult(resultsSections, result, if (slice.showTopResultHero) slice.topHeroArtist else null)
+        resultsSections.resultsRelatedArtistsHeader.setText(
+            if (slice.allTabUsesGrid) R.string.header_artists else R.string.header_related_artists
+        )
+        if (slice.allTabUsesGrid) {
+            resultsSections.resultsRelatedArtistsRecycler.isVisible = false
+            relatedArtistsAdapter?.submitList(emptyList())
+            resultsSections.resultsCategoryArtistsGridRecycler.isVisible = slice.allTabArtists.isNotEmpty()
+            categoryAllArtistsAdapter?.submitList(slice.allTabArtists)
+            resultsSections.resultsCategoryArtistsMoreBtn.isVisible = slice.showAllTabMoreArtistsButton
+        } else {
+            resultsSections.resultsCategoryArtistsGridRecycler.isVisible = false
+            categoryAllArtistsAdapter?.submitList(emptyList())
+            resultsSections.resultsCategoryArtistsMoreBtn.isVisible = false
+            resultsSections.resultsRelatedArtistsRecycler.isVisible = slice.allTabArtists.isNotEmpty()
+            relatedArtistsAdapter?.submitList(slice.allTabArtists)
+        }
+        resultsRelatedArtistsSectionAdapter?.setVisible(slice.allTabArtists.isNotEmpty())
         updateAllTracksSlice(binding, result.tracks)
 
-        // 2. Tab ARTISTS (Hero + 3-col recycling grid)
-        artistsHeroAdapter?.artist = validArtists.firstOrNull()
+        // 2. Tab ARTISTS (Hero in Search only + 3-col recycling grid)
+        artistsHeroAdapter?.artist = if (slice.showTopResultHero) slice.topHeroArtist else null
         updateArtistsTabSlice(result, onArtistsCommitted)
 
         // 3. Tab SONGS (Action header + 2-col Top Picks + Compact list)
@@ -1065,23 +1203,22 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
     }
 
     private fun updateAllTabTopResult(
-        binding: FragmentDiscoverBinding,
+        resultsSections: LayoutDiscoverResultsSectionsBinding,
         result: OnlineSearchResult,
         topArtist: OnlineArtistSummary?,
     ) {
-        val cardBinding = binding.topResultCard
+        val cardBinding = resultsSections.topResultCard
         if (topArtist != null) {
-            cardBinding.root.isVisible = true
+            topResultSectionAdapter?.setVisible(true)
             cardBinding.topResultTitle.text = topArtist.name
             cardBinding.topResultSubtitle.text = topArtist.subtitle ?: getString(R.string.header_artists)
-            cardBinding.topResultAvatar.load(topArtist.avatarUrl) {
-                crossfade(true)
-            }
-            if (!topArtist.avatarUrl.isNullOrBlank()) {
-                cardBinding.topResultAmbientGlow.bindData(topArtist.avatarUrl, topArtist.avatarUrl)
-            } else {
-                cardBinding.topResultAmbientGlow.clearGlow()
-            }
+            cardBinding.topResultAvatar.loadWithPairedGlow(
+                data = topArtist.avatarUrl,
+                glowView = cardBinding.topResultAmbientGlow,
+                key = topArtist.avatarUrl,
+                crossfade = true,
+                fallbackRes = R.drawable.ic_artist_24,
+            )
             cardBinding.root.setOnClickListener { onArtistSelected(topArtist) }
             cardBinding.topResultAvatar.setOnClickListener { onArtistSelected(topArtist) }
             cardBinding.topResultTitle.setOnClickListener { onArtistSelected(topArtist) }
@@ -1104,56 +1241,49 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             }
         } else {
             cardBinding.topResultAmbientGlow.clearGlow()
-            cardBinding.root.isVisible = false
+            topResultSectionAdapter?.setVisible(false)
         }
     }
 
     private fun updateAllTracksSlice(binding: FragmentDiscoverBinding, tracks: List<OnlineTrack>) {
+        val toggleBtn = resultsSectionsBinding?.resultsTracksToggleBtn
         if (tracks.isEmpty()) {
-            binding.resultsTracksSection.isVisible = false
-            binding.resultsTracksToggleBtn.isVisible = false
+            resultsTracksHeaderSectionAdapter?.setVisible(false)
+            resultsTracksToggleSectionAdapter?.setVisible(false)
             allTrackAdapter?.submitList(emptyList())
             return
         }
         val isExpanded = discoverModel.presentationState.value.isAllTracksExpanded
-        binding.resultsTracksSection.isVisible = true
+        resultsTracksHeaderSectionAdapter?.setVisible(true)
         val hasOverflow = tracks.size > collapsedTracksCapAll
-        binding.resultsTracksToggleBtn.isVisible = hasOverflow
+        resultsTracksToggleSectionAdapter?.setVisible(hasOverflow)
         val listToSubmit = if (isExpanded) tracks else tracks.take(collapsedTracksCapAll)
         val buttonTextRes = if (isExpanded) R.string.btn_show_less_tracks else R.string.btn_show_more_tracks
-        binding.resultsTracksToggleBtn.setText(buttonTextRes)
+        toggleBtn?.setText(buttonTextRes)
         allTrackAdapter?.submitList(listToSubmit)
     }
 
-    private fun currentArtistsForGrid(result: OnlineSearchResult): List<OnlineArtistSummary> {
-        val validArtists = result.artists.filter { !it.avatarUrl.isNullOrBlank() }
-        return if (validArtists.size > 1) validArtists.drop(1) else emptyList()
-    }
+    private fun currentArtistsForGrid(result: OnlineSearchResult): List<OnlineArtistSummary> =
+        DiscoverViewModel.computeArtistPresentationSlice(
+            queryState = discoverModel.activeQueryState.value,
+            artists = result.artists,
+            categoryAllGridCap = categoryAllGridCap,
+        ).artistsTabGridArtists
 
     private fun updateArtistsTabSlice(
         result: OnlineSearchResult,
         onCommitted: (() -> Unit)? = null,
     ) {
         val gridArtists = currentArtistsForGrid(result)
+        artistsToggleFooterAdapter?.textRes = null
         if (gridArtists.isEmpty()) {
             artistsHeaderAdapter?.visible = false
-            artistsToggleFooterAdapter?.textRes = null
             artistAdapter?.submitList(emptyList())
             onCommitted?.let { binding?.discoverArtistsTabRecycler?.post { it() } }
             return
         }
-        val isExpanded = discoverModel.presentationState.value.isArtistsExpanded
         artistsHeaderAdapter?.visible = true
-        val hasOverflow = gridArtists.size > artistGridInitialCap
-        val listToSubmit = if (isExpanded) gridArtists else gridArtists.take(artistGridInitialCap)
-        artistsToggleFooterAdapter?.textRes = if (!hasOverflow) {
-            null
-        } else if (isExpanded) {
-            R.string.btn_show_less_artists
-        } else {
-            R.string.btn_show_more_artists
-        }
-        artistAdapter?.submitList(listToSubmit)
+        artistAdapter?.submitList(gridArtists)
         onCommitted?.let { binding?.discoverArtistsTabRecycler?.post { it() } }
     }
 
@@ -1161,36 +1291,38 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
         allTracks: List<OnlineTrack>,
         onCommitted: (() -> Unit)? = null,
     ) {
-        val moreTracks = allTracks.drop(songsTopPicksCap)
+        val moreTracks = DiscoverViewModel.computeSongsTabMoreList(allTracks, songsTopPicksCap)
+        songsToggleFooterAdapter?.textRes = null
         if (moreTracks.isEmpty()) {
             moreSongsHeaderAdapter?.visible = false
-            songsToggleFooterAdapter?.textRes = null
             compactTrackAdapter?.submitList(emptyList()) { onCommitted?.invoke() }
             return
         }
-        val isExpanded = discoverModel.presentationState.value.isSongsExpanded
         moreSongsHeaderAdapter?.visible = true
-        val hasOverflow = moreTracks.size > songsMoreInitialCap
-        val listToSubmit = if (isExpanded) moreTracks else moreTracks.take(songsMoreInitialCap)
-        songsToggleFooterAdapter?.textRes = if (!hasOverflow) {
-            null
-        } else if (isExpanded) {
-            R.string.btn_show_less_tracks
-        } else {
-            R.string.btn_show_more_tracks
-        }
-        compactTrackAdapter?.submitList(listToSubmit) { onCommitted?.invoke() }
+        compactTrackAdapter?.submitList(moreTracks) { onCommitted?.invoke() }
+    }
+
+    private fun cancelPrefetchRequests() {
+        prefetchDisposables.forEach { it.dispose() }
+        prefetchDisposables.clear()
     }
 
     private fun prefetchUpcomingArtwork(result: OnlineSearchResult) {
         val ctx = context ?: return
+        cancelPrefetchRequests()
         val urls = buildList {
-            result.artists.drop(1).drop(artistGridInitialCap).take(18).mapNotNullTo(this) { it.avatarUrl }
-            result.tracks.drop(songsTopPicksCap + songsMoreInitialCap).take(16).mapNotNullTo(this) { it.artworkUrl }
+            result.artists.take(18).mapNotNullTo(this) { it.avatarUrl }
+            result.tracks.drop(songsTopPicksCap).take(18).mapNotNullTo(this) { it.artworkUrl }
         }
+        val bucketPx = ThumbnailUrlQuantizer.BUCKET_SMALL_PX
         for (url in urls) {
             if (url.isNotBlank()) {
-                imageLoader.enqueue(ImageRequest.Builder(ctx).data(url).build())
+                prefetchDisposables += imageLoader.enqueue(
+                    ImageRequest.Builder(ctx)
+                        .data(url)
+                        .size(bucketPx, bucketPx)
+                        .build()
+                )
             }
         }
     }
@@ -1215,38 +1347,35 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             b.discoverHomeSwipeRefresh.isVisible = false
             if (isSearching) {
                 if (!b.discoverResultsSwipeRefresh.isRefreshing) {
-                    b.discoverLoadingLayout.isVisible = true
+                    showSkeleton(b)
                     b.discoverResultsSwipeRefresh.isVisible = false
                     b.resultsFilterChipsBar.isVisible = false
                     b.resultsSongsActionBar.isVisible = false
-                    hideEmptyAndOfflineState(b)
-                    startSkeletonPulse()
+                    hideEmptyAndOfflineState()
                 }
             } else if (!isEmpty) {
-                if (!b.discoverLoadingLayout.isVisible) {
-                    stopSkeletonPulse()
+                if (discoverLoadingView?.isVisible != true) {
+                    hideSkeleton()
                     b.resultsFilterChipsBar.isVisible = true
                     applyTabVisibility(b, result)
                     b.discoverResultsSwipeRefresh.isVisible = true
-                    hideEmptyAndOfflineState(b)
+                    hideEmptyAndOfflineState()
                 }
             } else {
-                stopSkeletonPulse()
-                b.discoverLoadingLayout.isVisible = false
+                hideSkeleton()
                 b.discoverResultsSwipeRefresh.isVisible = false
                 b.resultsFilterChipsBar.isVisible = false
                 b.resultsSongsActionBar.isVisible = false
                 showEmptyOrOfflineState(b)
             }
         } else {
-            stopSkeletonPulse()
-            b.discoverLoadingLayout.isVisible = false
+            hideSkeleton()
             b.discoverResultsSwipeRefresh.isVisible = false
             b.discoverResultsSwipeRefresh.isRefreshing = false
             b.resultsFilterChipsBar.isVisible = false
             b.resultsSongsActionBar.isVisible = false
             b.discoverCategoryHeader.isVisible = false
-            hideEmptyAndOfflineState(b)
+            hideEmptyAndOfflineState()
             b.discoverHomeSwipeRefresh.isVisible = true
         }
         b.discoverProgress.isVisible = false
@@ -1256,65 +1385,64 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
     private fun showEmptyOrOfflineState(b: FragmentDiscoverBinding) {
         val isConnected = NetworkUtil.isConnected(requireContext())
         if (!isConnected) {
-            b.discoverEmptyState.isVisible = false
-            b.discoverOfflineLayout.root.isVisible = true
-            OfflineStateHelper.applyProposal(
-                binding = b.discoverOfflineLayout,
-                proposal = OfflineStateHelper.getNextProposal(requireContext())
+            discoverEmptyBinding?.root?.isVisible = false
+            OfflineStateHelper.showOrInflate(
+                existingBinding = discoverOfflineBinding,
+                stub = b.discoverOfflineStub,
+                onInflated = { discoverOfflineBinding = it },
+                onRetry = {
+                    if (discoverModel.activeQueryState.value !is DiscoverQueryState.Idle) {
+                        discoverModel.retryActiveQuery()
+                        startSearchLoading()
+                    }
+                },
             )
         } else {
-            b.discoverOfflineLayout.root.isVisible = false
-            b.discoverEmptyState.isVisible = true
+            discoverOfflineBinding?.root?.isVisible = false
+            val emptyBinding =
+                discoverEmptyBinding
+                    ?: LayoutDiscoverEmptyBinding.bind(b.discoverEmptyStub.inflate()).also {
+                        discoverEmptyBinding = it
+                    }
+            emptyBinding.root.isVisible = true
         }
     }
 
-    private fun hideEmptyAndOfflineState(b: FragmentDiscoverBinding) {
-        b.discoverEmptyState.isVisible = false
-        b.discoverOfflineLayout.root.isVisible = false
+    private fun hideEmptyAndOfflineState() {
+        discoverEmptyBinding?.root?.isVisible = false
+        discoverOfflineBinding?.root?.isVisible = false
     }
 
-    private fun startSkeletonPulse() {
-        val b = binding ?: return
-        val target = b.discoverLoadingLayout.findViewById<View>(R.id.skeleton_root) ?: b.discoverLoadingLayout
-        if (skeletonAnimator == null) {
-            skeletonAnimator = ObjectAnimator.ofFloat(target, "alpha", 0.35f, 0.85f).apply {
-                duration = 900
-                repeatMode = ValueAnimator.REVERSE
-                repeatCount = ValueAnimator.INFINITE
-                interpolator = AccelerateDecelerateInterpolator()
-            }
-        }
-        if (skeletonAnimator?.isStarted != true) {
-            skeletonAnimator?.start()
-        }
+    private fun showSkeleton(b: FragmentDiscoverBinding) {
+        val target = discoverLoadingView ?: b.discoverLoadingStub.inflate().also { discoverLoadingView = it }
+        target.isVisible = true
+        skeletonPulse.start(target)
+    }
+
+    private fun hideSkeleton() {
+        skeletonPulse.stop(discoverLoadingView)
+        discoverLoadingView?.isVisible = false
     }
 
     private fun updateDiscoverTrendingCharts(allTracks: List<OnlineTrack>, isExpanded: Boolean) {
-        val b = binding ?: return
-        b.discoverTrendingSection.isVisible = allTracks.isNotEmpty()
+        val homeSections = homeSectionsBinding ?: return
+        discoverTrendingHeaderSectionAdapter?.setVisible(allTracks.isNotEmpty())
         val tracksToShow = if (isExpanded) allTracks.take(20) else allTracks.take(5)
-        b.discoverTrendingToggleContainer.isVisible = allTracks.size > 5
+        discoverTrendingToggleSectionAdapter?.setVisible(allTracks.size > 5)
         if (isExpanded) {
-            b.discoverTrendingToggleBtn.setText(R.string.home_show_top_5)
+            homeSections.discoverTrendingToggleBtn.setText(R.string.home_show_top_5)
         } else {
-            b.discoverTrendingToggleBtn.setText(R.string.home_show_top_20)
+            homeSections.discoverTrendingToggleBtn.setText(R.string.home_show_top_20)
         }
 
         val targetRotation = if (isExpanded) 180f else 0f
-        b.discoverTrendingToggleChevron.animate()
+        homeSections.discoverTrendingToggleChevron.animate()
             .rotation(targetRotation)
             .setDuration(250)
             .setInterpolator(AccelerateDecelerateInterpolator())
             .start()
 
         nationalTrendingAdapter?.submitList(tracksToShow)
-    }
-
-    private fun stopSkeletonPulse() {
-        skeletonAnimator?.cancel()
-        val b = binding ?: return
-        val target = b.discoverLoadingLayout.findViewById<View>(R.id.skeleton_root) ?: b.discoverLoadingLayout
-        target.alpha = 1.0f
     }
 
     private fun loadActiveGenres(): List<GenreItem> {
@@ -1341,8 +1469,9 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
     }
 
     override fun onDestroyBinding(binding: FragmentDiscoverBinding) {
-        discoverModel.saveHomeScrollY(binding.discoverHomeScroll.scrollY)
-        discoverModel.saveAllResultsScrollY(binding.discoverResultsScroll.scrollY)
+        cancelPrefetchRequests()
+        discoverModel.saveHomeScrollY(binding.discoverHomeScroll.computeVerticalScrollOffset())
+        discoverModel.saveAllResultsScrollY(binding.discoverResultsScroll.computeVerticalScrollOffset())
         discoverModel.artistsRecyclerState =
             binding.discoverArtistsTabRecycler.layoutManager?.onSaveInstanceState()
         discoverModel.songsRecyclerState =
@@ -1352,6 +1481,7 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
         scrollToTopController = null
         attachedScrollTarget = null
         super.onDestroyBinding(binding)
+        binding.discoverNormalToolbar.setOnMenuItemClickListener(null)
         lastGenreVisibility = null
         lastDownloadStatuses = null
         searchBackPressedCallback?.remove()
@@ -1362,17 +1492,30 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
         songsTabTouchHelper = null
         discoverTrendingTouchHelper?.attachToRecyclerView(null)
         discoverTrendingTouchHelper = null
+        binding.discoverHomeScroll.adapter = null
+        binding.discoverResultsScroll.adapter = null
         binding.discoverArtistsTabRecycler.adapter = null
         binding.discoverSongsTabRecycler.adapter = null
-        binding.discoverRecycler.adapter = null
-        binding.resultsRelatedArtistsRecycler.adapter = null
-        binding.recentArtistsRecycler.adapter = null
-        binding.discoverMoodsRecycler.adapter = null
-        binding.genresRecycler.adapter = null
-        binding.discoverTrendingRecycler.adapter = null
+        resultsSectionsBinding?.resultsRelatedArtistsRecycler?.adapter = null
+        resultsSectionsBinding?.resultsCategoryArtistsGridRecycler?.adapter = null
+        homeSectionsBinding?.recentArtistsRecycler?.adapter = null
+        homeSectionsBinding?.discoverMoodsRecycler?.adapter = null
+        homeSectionsBinding?.genresRecycler?.adapter = null
+        homeSectionsBinding = null
+        recentArtistsSectionAdapter = null
+        discoverTrendingHeaderSectionAdapter = null
+        discoverTrendingToggleSectionAdapter = null
+        discoverHomeConcatAdapter = null
+        resultsSectionsBinding = null
+        topResultSectionAdapter = null
+        resultsRelatedArtistsSectionAdapter = null
+        resultsTracksHeaderSectionAdapter = null
+        resultsTracksToggleSectionAdapter = null
+        discoverResultsConcatAdapter = null
         allTrackAdapter = null
         nationalTrendingAdapter = null
         relatedArtistsAdapter = null
+        categoryAllArtistsAdapter = null
         artistsHeroAdapter = null
         artistsHeaderAdapter = null
         artistAdapter = null
@@ -1387,7 +1530,9 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
         recentAdapter = null
         moodAdapter = null
         genreAdapter = null
-        stopSkeletonPulse()
-        skeletonAnimator = null
+        skeletonPulse.release()
+        discoverLoadingView = null
+        discoverEmptyBinding = null
+        discoverOfflineBinding = null
     }
 }

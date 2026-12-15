@@ -4,9 +4,13 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.core.view.isInvisible
 import androidx.core.widget.NestedScrollView
+import androidx.dynamicanimation.animation.DynamicAnimation
+import androidx.dynamicanimation.animation.FloatValueHolder
 import androidx.dynamicanimation.animation.SpringAnimation
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
+import org.nov0caina.sounder.R
+import org.nov0caina.sounder.util.scale
 
 /**
  * Spring-animated controller for the top-centered Back-to-Top floating pill. Supports attaching
@@ -30,9 +34,47 @@ class ScrollToTopPillController(
     private var manageNestedListener: Boolean = false
     private var lastAnimatedVisibility: Boolean = false
 
-    private var scaleAnim: SpringAnimation? = null
-    private var translateAnim: SpringAnimation? = null
-    private var alphaAnim: SpringAnimation? = null
+    private val spatialSpringForce = Spatial.DEFAULT.resolve(pillView.context)
+    private val alphaSpringForce = Effect.FAST.resolve(pillView.context)
+
+    private val scaleAnim: SpringAnimation by lazy {
+        SpringAnimation(FloatValueHolder(HIDDEN_SCALE)).apply {
+            spring = spatialSpringForce
+            setMinimumVisibleChange(DynamicAnimation.MIN_VISIBLE_CHANGE_SCALE)
+            addUpdateListener { _, value, _ -> pillView.scale = value }
+            addEndListener { _, canceled, value, _ ->
+                if (!canceled) pillView.scale = value
+            }
+        }
+    }
+
+    private val translateAnim: SpringAnimation by lazy {
+        SpringAnimation(FloatValueHolder(hiddenTranslationYPx)).apply {
+            spring = spatialSpringForce
+            setMinimumVisibleChange(DynamicAnimation.MIN_VISIBLE_CHANGE_PIXELS)
+            addUpdateListener { _, value, _ -> pillView.translationY = value }
+        }
+    }
+
+    private val alphaAnim: SpringAnimation by lazy {
+        SpringAnimation(FloatValueHolder(0f)).apply {
+            spring = alphaSpringForce
+            setMinimumVisibleChange(DynamicAnimation.MIN_VISIBLE_CHANGE_ALPHA)
+            addUpdateListener { _, value, _ ->
+                pillView.alpha = value
+                pillView.isInvisible = value <= 0.001f
+            }
+            addEndListener { _, canceled, value, _ ->
+                if (!canceled) {
+                    val finalAlpha = if (lastAnimatedVisibility) 1f else 0f
+                    pillView.alpha = finalAlpha
+                    pillView.isInvisible = !lastAnimatedVisibility
+                } else {
+                    pillView.isInvisible = value <= 0.001f
+                }
+            }
+        }
+    }
 
     private val recyclerScrollListener =
         object : RecyclerView.OnScrollListener() {
@@ -121,6 +163,10 @@ class ScrollToTopPillController(
         cancelAnimations()
         pillView.setOnClickListener(null)
         pillView.setOnTouchListener(null)
+        (pillView.getTag(R.id.tag_spring_attach_listener) as? View.OnAttachStateChangeListener)?.let {
+            pillView.removeOnAttachStateChangeListener(it)
+            pillView.setTag(R.id.tag_spring_attach_listener, null)
+        }
         pillView.cancelScaleSpring(resetScale = true)
     }
 
@@ -143,13 +189,16 @@ class ScrollToTopPillController(
         }
         lastAnimatedVisibility = visible
         pillView.isClickable = visible
-        cancelAnimations()
+
+        val targetScale = if (visible) 1f else HIDDEN_SCALE
+        val targetTranslateY = if (visible) 0f else hiddenTranslationYPx
+        val targetAlpha = if (visible) 1f else 0f
 
         if (!animate) {
-            pillView.alpha = if (visible) 1f else 0f
-            pillView.scaleX = if (visible) 1f else HIDDEN_SCALE
-            pillView.scaleY = if (visible) 1f else HIDDEN_SCALE
-            pillView.translationY = if (visible) 0f else hiddenTranslationYPx
+            cancelAnimations()
+            pillView.alpha = targetAlpha
+            pillView.scale = targetScale
+            pillView.translationY = targetTranslateY
             pillView.isInvisible = !visible
             return
         }
@@ -157,33 +206,25 @@ class ScrollToTopPillController(
         if (visible && pillView.isInvisible) {
             pillView.isInvisible = false
         }
-        scaleAnim =
-            Spatial.DEFAULT.scale(
-                pillView,
-                if (visible) 1f else HIDDEN_SCALE,
-                jumpOnCancellation = false,
-            )
-        translateAnim =
-            Spatial.DEFAULT.translateY(
-                pillView,
-                if (visible) 0f else hiddenTranslationYPx,
-                jumpOnCancellation = false,
-            )
-        alphaAnim =
-            Effect.FAST.alpha(
-                pillView,
-                if (visible) 1f else 0f,
-                jumpOnCancellation = false,
-            )
+
+        scaleAnim.apply {
+            if (!isRunning) setStartValue(pillView.scale)
+            animateToFinalPosition(targetScale)
+        }
+        translateAnim.apply {
+            if (!isRunning) setStartValue(pillView.translationY)
+            animateToFinalPosition(targetTranslateY)
+        }
+        alphaAnim.apply {
+            if (!isRunning) setStartValue(pillView.alpha)
+            animateToFinalPosition(targetAlpha)
+        }
     }
 
     private fun cancelAnimations() {
-        scaleAnim?.cancel()
-        scaleAnim = null
-        translateAnim?.cancel()
-        translateAnim = null
-        alphaAnim?.cancel()
-        alphaAnim = null
+        scaleAnim.cancel()
+        translateAnim.cancel()
+        alphaAnim.cancel()
     }
 
     private companion object {

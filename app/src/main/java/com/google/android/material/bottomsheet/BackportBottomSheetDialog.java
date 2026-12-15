@@ -486,7 +486,7 @@ public class BackportBottomSheetDialog extends AppCompatDialog {
     }
 
     @Override
-    void onLayout(@NonNull View bottomSheet) {
+    public void onLayout(@NonNull View bottomSheet) {
       setPaddingForPosition(bottomSheet);
     }
 

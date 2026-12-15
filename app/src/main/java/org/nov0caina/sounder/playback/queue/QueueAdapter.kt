@@ -26,10 +26,13 @@ import androidx.core.view.isInvisible
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.R as MR
 import com.google.android.material.shape.MaterialShapeDrawable
+import kotlin.math.max
+import kotlin.math.min
 import org.nov0caina.sounder.databinding.ItemEditableSongBinding
 import org.nov0caina.sounder.list.EditClickListListener
 import org.nov0caina.sounder.list.adapter.FlexibleListAdapter
 import org.nov0caina.sounder.list.adapter.PlayingIndicatorAdapter
+import org.nov0caina.sounder.list.adapter.UpdateInstructions
 import org.nov0caina.sounder.list.recycler.MaterialDragCallback
 import org.nov0caina.sounder.list.recycler.SongViewHolder
 import org.nov0caina.sounder.music.resolve
@@ -39,6 +42,37 @@ import org.nov0caina.sounder.util.getAttrColorCompat
 import org.nov0caina.sounder.util.inflater
 import org.oxycblt.musikr.Song
 import timber.log.Timber as L
+
+/**
+ * Pure-JVM helper for active-index tracking during local queue drags and narrow invalidation
+ * bounds in [QueueAdapter].
+ */
+internal object QueuePositionPolicy {
+    fun remapActiveIndexOnMove(activeIndex: Int, from: Int, to: Int): Int =
+        when {
+            activeIndex == from -> to
+            from < activeIndex && to >= activeIndex -> activeIndex - 1
+            from > activeIndex && to <= activeIndex -> activeIndex + 1
+            else -> activeIndex
+        }
+
+    fun computeInvalidationRange(
+        lastIndex: Int,
+        newIndex: Int,
+        wasPlaying: Boolean,
+        isPlaying: Boolean,
+        itemCount: Int,
+    ): IntRange? {
+        if (itemCount <= 0) return null
+        if (lastIndex == newIndex && wasPlaying == isPlaying) return null
+        if (lastIndex == newIndex) {
+            return if (newIndex in 0 until itemCount) newIndex..newIndex else null
+        }
+        val clampedOld = lastIndex.coerceIn(0, itemCount - 1)
+        val clampedNew = newIndex.coerceIn(0, itemCount - 1)
+        return min(clampedOld, clampedNew)..max(clampedOld, clampedNew)
+    }
+}
 
 /**
  * A [RecyclerView.Adapter] that shows an editable list of queue items.
@@ -74,6 +108,32 @@ class QueueAdapter(private val listener: EditClickListListener<Song>) :
     }
 
     /**
+     * Perform an immediate local reorder during active drag-and-drop while keeping [currentIndex]
+     * and past/future styling synchronized until drop commit.
+     */
+    fun moveItemLocally(from: Int, to: Int): Boolean {
+        if (from == to || from !in currentList.indices || to !in currentList.indices) {
+            return false
+        }
+        val reordered = currentList.toMutableList()
+        val moved = reordered.removeAt(from)
+        reordered.add(to, moved)
+
+        val oldActive = currentIndex
+        val newActive = QueuePositionPolicy.remapActiveIndexOnMove(oldActive, from, to)
+        currentIndex = newActive
+
+        update(reordered, UpdateInstructions.Move(from, to))
+
+        if (itemCount > 0 && (oldActive != newActive || (from > oldActive) != (to > oldActive))) {
+            val minAffected = minOf(from, to, oldActive, newActive).coerceIn(0, itemCount - 1)
+            val maxAffected = maxOf(from, to, oldActive, newActive).coerceIn(0, itemCount - 1)
+            notifyItemRangeChanged(minAffected, maxAffected - minAffected + 1, PAYLOAD_UPDATE_POSITION)
+        }
+        return true
+    }
+
+    /**
      * Set the position of the currently playing item in the queue. This will mark the item as
      * playing and any previous items as played.
      *
@@ -81,23 +141,28 @@ class QueueAdapter(private val listener: EditClickListListener<Song>) :
      * @param isPlaying Whether playback is ongoing or paused.
      */
     fun setPosition(index: Int, isPlaying: Boolean) {
-        L.d("Updating index")
         val lastIndex = currentIndex
+        val wasPlaying = this.isPlaying
+        val range =
+            QueuePositionPolicy.computeInvalidationRange(
+                lastIndex = lastIndex,
+                newIndex = index,
+                wasPlaying = wasPlaying,
+                isPlaying = isPlaying,
+                itemCount = itemCount,
+            )
+
         currentIndex = index
-
-        // Have to update not only the currently playing item, but also all items marked
-        // as playing.
-        // TODO: Optimize this by only updating the range between old and new indices?
-        // TODO: Don't update when the index has not moved.
-        if (currentIndex < lastIndex) {
-            L.d("Moved backwards, must update items above last index")
-            notifyItemRangeChanged(0, lastIndex + 1, PAYLOAD_UPDATE_POSITION)
-        } else {
-            L.d("Moved forwards, update items after index")
-            notifyItemRangeChanged(0, currentIndex + 1, PAYLOAD_UPDATE_POSITION)
-        }
-
         this.isPlaying = isPlaying
+
+        if (range == null) return
+
+        L.d("Updating queue position range $range (index=$index, isPlaying=$isPlaying)")
+        if (range.first == range.last) {
+            notifyItemChanged(range.first, PAYLOAD_UPDATE_POSITION)
+        } else {
+            notifyItemRangeChanged(range.first, range.last - range.first + 1, PAYLOAD_UPDATE_POSITION)
+        }
     }
 
     private companion object {

@@ -103,8 +103,6 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>(), ScrollableToTop {
     @Inject lateinit var playbackRecordDao: PlaybackRecordDao
     @Inject lateinit var onlineSettings: OnlineSettings
     private var latestMonthlyPlayedMs: Long = 0L
-    private var storagePermissionLauncher: ActivityResultLauncher<String>? = null
-    private var getContentLauncher: ActivityResultLauncher<String>? = null
     private var pendingImportTarget: Playlist? = null
     private var homePagerAdapter: HomePagerAdapter? = null
     private var scrollToTopController: ScrollToTopPillController? = null
@@ -112,6 +110,32 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>(), ScrollableToTop {
     private var isSettingUpPager: Boolean = false
     private var isDraggingTab: Boolean = false
     private var pendingDeviceScanAfterPermission: Boolean = false
+
+    private val storagePermissionLauncher: ActivityResultLauncher<String> =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted ->
+            val runPendingScan = pendingDeviceScanAfterPermission
+            pendingDeviceScanAfterPermission = false
+            if (runPendingScan) {
+                if (isGranted) {
+                    musicModel.scanAndIndexDeviceMusic()
+                } else {
+                    requireContext().showToast(R.string.lng_grant_storage_discover)
+                }
+            } else {
+                musicModel.refresh()
+            }
+        }
+
+    private val getContentLauncher: ActivityResultLauncher<String> =
+        registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri == null) {
+                L.w("No URI returned from file picker")
+                return@registerForActivityResult
+            }
+
+            L.d("Received playlist URI $uri")
+            musicModel.importPlaylist(uri, pendingImportTarget)
+        }
 
     private val tabSelectedListener =
         object : TabLayout.OnTabSelectedListener {
@@ -147,33 +171,6 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>(), ScrollableToTop {
     @SuppressLint("ClickableViewAccessibility")
     override fun onBindingCreated(binding: FragmentHomeBinding, savedInstanceState: Bundle?) {
         super.onBindingCreated(binding, savedInstanceState)
-
-        // Have to set up the permission launcher before the view is shown
-        storagePermissionLauncher =
-            registerForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted ->
-                val runPendingScan = pendingDeviceScanAfterPermission
-                pendingDeviceScanAfterPermission = false
-                if (runPendingScan) {
-                    if (isGranted) {
-                        musicModel.scanAndIndexDeviceMusic()
-                    } else {
-                        requireContext().showToast(R.string.lng_grant_storage_discover)
-                    }
-                } else {
-                    musicModel.refresh()
-                }
-            }
-
-        getContentLauncher =
-            registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-                if (uri == null) {
-                    L.w("No URI returned from file picker")
-                    return@registerForActivityResult
-                }
-
-                L.d("Received playlist URI $uri")
-                musicModel.importPlaylist(uri, pendingImportTarget)
-            }
 
         // --- UI SETUP ---
 
@@ -221,11 +218,9 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>(), ScrollableToTop {
             // listener with a non-consuming listener.
             setOnApplyWindowInsetsListener { _, insets -> insets }
 
-            // We know that there will only be a fixed amount of tabs, so we manually set this
-            // limit to the maximum amount possible. This will prevent the tab ripple from
-            // bugging out due to dynamically inflating each fragment, at the cost of slower
-            // debug UI performance.
-            offscreenPageLimit = Tab.MAX_SEQUENCE_IDX + 1
+            // Inflate only the active tab and its immediate neighbor to cut cold Library inflation
+            // cost while keeping adjacent swipe previews warm.
+            offscreenPageLimit = 1
 
             dampen()
         }
@@ -298,7 +293,6 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>(), ScrollableToTop {
         binding.homeTabs.removeOnTabSelectedListener(tabSelectedListener)
         homePagerAdapter = null
         binding.homeLayout.setOnDragListener(null)
-        storagePermissionLauncher = null
         binding.homeListeningSummaryCloseBtn.setOnClickListener(null)
         binding.homeNormalToolbar.setOnMenuItemClickListener(null)
     }
@@ -404,6 +398,7 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>(), ScrollableToTop {
     internal fun onChildScrollViewReady(child: Fragment) {
         val b = binding ?: return
         if (child === findActiveTabFragment()) {
+            b.homeAppbar.setLiftOnScrollTargetView((child as? ScrollableToTop)?.getScrollTargetView())
             attachPillToActiveTab(b)
         }
     }
@@ -712,7 +707,7 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>(), ScrollableToTop {
             musicModel.scanAndIndexDeviceMusic()
         } else {
             pendingDeviceScanAfterPermission = true
-            storagePermissionLauncher?.launch(permission)
+            storagePermissionLauncher.launch(permission)
         }
     }
 
@@ -778,10 +773,7 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>(), ScrollableToTop {
                 is PlaylistDecision.Import -> {
                     L.d("Importing playlist")
                     pendingImportTarget = decision.target
-                    requireNotNull(getContentLauncher) {
-                            "Content picker launcher was not available"
-                        }
-                        .launch(M3U.MIME_TYPE)
+                    getContentLauncher.launch(M3U.MIME_TYPE)
                     musicModel.playlistDecision.consume()
                     return
                 }

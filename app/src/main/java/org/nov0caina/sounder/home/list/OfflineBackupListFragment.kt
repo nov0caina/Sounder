@@ -8,6 +8,7 @@ import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
+import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -15,6 +16,7 @@ import com.google.android.material.snackbar.Snackbar
 import dagger.hilt.android.AndroidEntryPoint
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.FragmentOfflineBackupListBinding
+import org.nov0caina.sounder.databinding.LayoutOfflineBackupHeaderBinding
 import org.nov0caina.sounder.home.HomeFragment
 import org.nov0caina.sounder.list.ListViewModel
 import org.nov0caina.sounder.list.recycler.SwipeToQueueHelper
@@ -23,6 +25,7 @@ import org.nov0caina.sounder.music.MusicViewModel
 import org.nov0caina.sounder.online.download.DownloadStatus
 import org.nov0caina.sounder.online.model.OnlineSong
 import org.nov0caina.sounder.online.model.OnlineTrack
+import org.nov0caina.sounder.online.ui.ConcatSectionAdapter
 import org.nov0caina.sounder.online.ui.OfflineBackupUiBinder
 import org.nov0caina.sounder.online.ui.OnlineTrackAdapter
 import org.nov0caina.sounder.playback.PlaySong
@@ -47,6 +50,7 @@ class OfflineBackupListFragment :
     private val listModel: ListViewModel by activityViewModels()
     private val musicModel: MusicViewModel by activityViewModels()
 
+    private var headerBinding: LayoutOfflineBackupHeaderBinding? = null
     private var trackAdapter: OnlineTrackAdapter? = null
     private var touchHelper: ItemTouchHelper? = null
     private var lastDownloadStatuses: Map<String, DownloadStatus>? = null
@@ -58,8 +62,10 @@ class OfflineBackupListFragment :
         super.onBindingCreated(binding, savedInstanceState)
 
         val content = binding.offlineBackupContent
-        content.offlineBackupModeBadge.isVisible = false
         content.offlineBackupRoot.id = R.id.home_offline_backup_recycler
+        val header = LayoutOfflineBackupHeaderBinding.inflate(layoutInflater)
+        headerBinding = header
+        header.offlineBackupModeBadge.isVisible = false
 
         val adapter = OnlineTrackAdapter(
             onPlayClick = { track ->
@@ -90,14 +96,15 @@ class OfflineBackupListFragment :
         )
         trackAdapter = adapter
 
-        content.offlineBackupRecycler.apply {
+        val headerSection = ConcatSectionAdapter(header.root, initiallyVisible = true)
+        content.offlineBackupRoot.apply {
             layoutManager = LinearLayoutManager(requireContext())
-            this.adapter = adapter
+            this.adapter = ConcatAdapter(headerSection, adapter)
         }
 
         touchHelper = ItemTouchHelper(
             SwipeToQueueHelper(
-                canSwipe = { true },
+                canSwipe = { viewHolder -> viewHolder.bindingAdapter === trackAdapter },
                 onEnqueue = { viewHolder ->
                     val pos = viewHolder.bindingAdapterPosition
                     if (pos != RecyclerView.NO_POSITION) {
@@ -109,18 +116,18 @@ class OfflineBackupListFragment :
                 },
             )
         ).also {
-            it.attachToRecyclerView(content.offlineBackupRecycler)
+            it.attachToRecyclerView(content.offlineBackupRoot)
         }
 
-        content.offlineBackupPlayAllBtn.setOnClickListener {
+        header.offlineBackupPlayAllBtn.setOnClickListener {
             backupModel.play(startTrack = null, shuffle = false, playbackModel = playbackModel)
         }
-        content.offlineBackupShuffleBtn.setOnClickListener {
+        header.offlineBackupShuffleBtn.setOnClickListener {
             backupModel.play(startTrack = null, shuffle = true, playbackModel = playbackModel)
         }
 
         OfflineBackupUiBinder.bindFilterChips(
-            binding = content,
+            binding = header,
             onModeSelected = { mode -> backupModel.selectFilterMode(mode) }
         )
 
@@ -129,10 +136,10 @@ class OfflineBackupListFragment :
             content.root.isVisible = hasTracks
             binding.offlineBackupEmpty.isInvisible = hasTracks
             val mb = (bytes / (1024L * 1024L)).toInt()
-            content.offlineBackupSubtitle.text =
+            header.offlineBackupSubtitle.text =
                 getString(R.string.offline_backup_storage_summary, allTracks.size, mb)
             OfflineBackupUiBinder.renderFilterState(
-                binding = content,
+                binding = header,
                 allTracks = allTracks,
                 state = backupModel.filterState.value,
                 onValueSelected = { value -> backupModel.selectFilterValue(value) }
@@ -141,7 +148,7 @@ class OfflineBackupListFragment :
 
         collect(backupModel.filterState) { state ->
             OfflineBackupUiBinder.renderFilterState(
-                binding = content,
+                binding = header,
                 allTracks = backupModel.cachedTracks.value,
                 state = state,
                 onValueSelected = { value -> backupModel.selectFilterValue(value) }
@@ -179,7 +186,7 @@ class OfflineBackupListFragment :
 
     override fun scrollToTop() {
         binding?.offlineBackupContent?.offlineBackupRoot?.let {
-            SmartScrollToTop.scrollNestedToTop(it)
+            SmartScrollToTop.scrollRecyclerToTop(it)
         }
     }
 
@@ -193,7 +200,8 @@ class OfflineBackupListFragment :
         lastDownloadStatuses = null
         touchHelper?.attachToRecyclerView(null)
         touchHelper = null
-        binding.offlineBackupContent.offlineBackupRecycler.adapter = null
+        binding.offlineBackupContent.offlineBackupRoot.adapter = null
+        headerBinding = null
         trackAdapter = null
     }
 

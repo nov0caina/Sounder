@@ -4,13 +4,12 @@ import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.annotation.StringRes
 import androidx.recyclerview.widget.RecyclerView
-import coil3.load
-import coil3.request.crossfade
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.ItemDiscoverSectionHeaderBinding
 import org.nov0caina.sounder.databinding.ItemDiscoverToggleFooterBinding
 import org.nov0caina.sounder.databinding.ItemDiscoverTopResultBinding
 import org.nov0caina.sounder.online.model.OnlineArtistSummary
+import org.nov0caina.sounder.playback.ui.loadWithPairedGlow
 
 /**
  * Single-item adapter rendering the #1 Top Result hero card inside [DiscoverFragment]'s
@@ -53,15 +52,22 @@ class DiscoverHeroAdapter(
         private val binding: ItemDiscoverTopResultBinding
     ) : RecyclerView.ViewHolder(binding.root) {
 
+        private var boundCoverKey: String? = null
+
         fun bind(item: OnlineArtistSummary) {
             val ctx = binding.root.context
             binding.topResultTitle.text = item.name
             binding.topResultSubtitle.text = item.subtitle ?: ctx.getString(R.string.header_artists)
-            binding.topResultAvatar.load(item.avatarUrl) { crossfade(true) }
-            if (!item.avatarUrl.isNullOrBlank()) {
-                binding.topResultAmbientGlow.bindData(item.avatarUrl, item.avatarUrl)
-            } else {
-                binding.topResultAmbientGlow.clearGlow()
+            val nextCoverKey = "url:${item.avatarUrl.orEmpty()}"
+            if (boundCoverKey != nextCoverKey) {
+                boundCoverKey = nextCoverKey
+                binding.topResultAvatar.loadWithPairedGlow(
+                    data = item.avatarUrl,
+                    glowView = binding.topResultAmbientGlow,
+                    key = item.avatarUrl,
+                    crossfade = true,
+                    fallbackRes = R.drawable.ic_artist_24,
+                )
             }
             binding.root.setOnClickListener { onArtistClick(item) }
             binding.topResultAvatar.setOnClickListener { onArtistClick(item) }

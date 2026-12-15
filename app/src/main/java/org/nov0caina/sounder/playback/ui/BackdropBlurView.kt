@@ -28,6 +28,7 @@ import android.graphics.RenderEffect
 import android.graphics.RenderNode
 import android.graphics.Shader
 import android.os.Build
+import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.View
 import androidx.annotation.RequiresApi
@@ -62,6 +63,7 @@ object PlaybackBarGlassPolicy {
      */
     fun sheetBackgroundAlpha(playbackRatio: Float, hasBackdropBlur: Boolean = false): Int {
         val startAlpha = if (hasBackdropBlur) 0 else FROSTED_GLASS_ALPHA
+        if (!playbackRatio.isFinite()) return startAlpha
         val clamped = playbackRatio.coerceIn(0f, 1f)
         if (clamped <= SOLID_TRANSITION_START_RATIO) return startAlpha
         if (clamped >= SOLID_TRANSITION_END_RATIO) return 255
@@ -88,7 +90,9 @@ object PlaybackBarGlassPolicy {
         if (sheetBackgroundAlpha(playbackRatio, hasBackdropBlur) < 255) {
             return 0f
         }
-        return (1f - playbackLastStretchRatio.coerceIn(0f, 1f)) * elevationNormal.coerceAtLeast(0f)
+        val safeStretch = if (playbackLastStretchRatio.isFinite()) playbackLastStretchRatio.coerceIn(0f, 1f) else 0f
+        val safeElevation = if (elevationNormal.isFinite()) elevationNormal.coerceAtLeast(0f) else 0f
+        return (1f - safeStretch) * safeElevation
     }
 
     /** Complement ratio of the glass state. */
@@ -97,8 +101,10 @@ object PlaybackBarGlassPolicy {
         return 1f - ((currentAlpha - FROSTED_GLASS_ALPHA).toFloat() / (255f - FROSTED_GLASS_ALPHA)).coerceIn(0f, 1f)
     }
 
-    fun isGlassActive(playbackRatio: Float, sheetVisible: Boolean): Boolean =
-        sheetVisible && playbackRatio < SOLID_TRANSITION_END_RATIO
+    fun isGlassActive(playbackRatio: Float, sheetVisible: Boolean): Boolean {
+        val safeRatio = if (playbackRatio.isFinite()) playbackRatio else 0f
+        return sheetVisible && safeRatio < SOLID_TRANSITION_END_RATIO
+    }
 
     /**
      * Whether the minimized playback bar glass layer currently covers the bottom navigation region
@@ -153,6 +159,38 @@ object PlaybackBarGlassPolicy {
 }
 
 /**
+ * Pure-JVM throttle policy capping rapid backdrop recaptures during fast scrolls and flings
+ * while scheduling a trailing catch-up capture when motion settles.
+ */
+internal class BackdropCaptureThrottle(private val minIntervalMs: Long = 32L) {
+    private var lastCaptureMs: Long = Long.MIN_VALUE
+
+    fun tryConsumeNow(nowMs: Long): Boolean {
+        val last = lastCaptureMs
+        if (last == Long.MIN_VALUE || nowMs - last >= minIntervalMs) {
+            lastCaptureMs = nowMs
+            return true
+        }
+        return false
+    }
+
+    fun recordCapture(nowMs: Long) {
+        lastCaptureMs = nowMs
+    }
+
+    fun remainingDelayMs(nowMs: Long): Long {
+        val last = lastCaptureMs
+        if (last == Long.MIN_VALUE) return 0L
+        val elapsed = nowMs - last
+        return if (elapsed >= minIntervalMs) 0L else (minIntervalMs - elapsed).coerceAtLeast(1L)
+    }
+
+    fun reset() {
+        lastCaptureMs = Long.MIN_VALUE
+    }
+}
+
+/**
  * Hardware-accelerated frosted backdrop blur view placed behind the minimized playback bar controls.
  * Uses a downscaled offscreen [RenderNode] + Gaussian [RenderEffect] on Android 12+ (API 31+) and
  * falls back gracefully to a frosted translucent wash on API 24–30.
@@ -201,6 +239,30 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     private var lastDy = Int.MIN_VALUE
     private var lastVisibleHeight = -1
 
+    private val captureThrottle = BackdropCaptureThrottle(MIN_CAPTURE_INTERVAL_MS)
+    private var refreshPosted = false
+    private var trailingRefreshPosted = false
+
+    private val frameRefreshRunnable = Runnable {
+        refreshPosted = false
+        if (isAttachedToWindow && isVisible && !isCapturing) {
+            val captured = captureFromSource(allowInvalidate = true)
+            if (captured) {
+                captureThrottle.recordCapture(SystemClock.uptimeMillis())
+            }
+        }
+    }
+
+    private val trailingRefreshRunnable = Runnable {
+        trailingRefreshPosted = false
+        if (isAttachedToWindow && isVisible && !isCapturing) {
+            val captured = captureFromSource(allowInvalidate = true)
+            if (captured) {
+                captureThrottle.recordCapture(SystemClock.uptimeMillis())
+            }
+        }
+    }
+
     private val selfLoc = IntArray(2)
     private val sourceLoc = IntArray(2)
     private val clipRectF = RectF()
@@ -225,22 +287,60 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         }
 
     /**
-     * Marks the underlying [backdropSource] content as changed so the next pre-draw cycle records a
-     * fresh blurred slice without causing idle invalidation loops.
+     * Marks the underlying [backdropSource] content as changed and schedules a throttled
+     * background slice capture when visible.
      */
     fun markBackdropDirty() {
-        if (!isCapturing) {
-            isBackdropDirty = true
+        if (isCapturing) return
+        isBackdropDirty = true
+        if (isAttachedToWindow && isVisible && backdropSource != null) {
+            scheduleRefresh()
         }
     }
 
     /**
-     * Re-record the region of [backdropSource] currently behind this view. Invoked from
-     * `MainFragment.onPreDraw()` only while the minimized glass bar is visible so scrolling and
-     * sheet motion blur live without triggering idle redraw loops.
+     * Schedules a backdrop recapture capped by [BackdropCaptureThrottle], with a trailing settle
+     * refresh if a fast scroll/fling burst is inside the cooldown window.
      */
-    fun refreshBackdrop() {
-        captureFromSource(allowInvalidate = true)
+    fun scheduleRefresh() {
+        if (isCapturing || !isAttachedToWindow || width <= 0 || height <= 0 || !isVisible) return
+        if (backdropSource == null) return
+
+        val now = SystemClock.uptimeMillis()
+        if (captureThrottle.tryConsumeNow(now)) {
+            if (trailingRefreshPosted) {
+                removeCallbacks(trailingRefreshRunnable)
+                trailingRefreshPosted = false
+            }
+            if (!refreshPosted) {
+                refreshPosted = true
+                postOnAnimation(frameRefreshRunnable)
+            }
+        } else if (!trailingRefreshPosted) {
+            trailingRefreshPosted = true
+            postDelayed(trailingRefreshRunnable, captureThrottle.remainingDelayMs(now))
+        }
+    }
+
+    /**
+     * Re-record the region of [backdropSource] currently behind this view. Invoked on sheet
+     * motion, layout changes, or explicit glass updates without polling every idle frame.
+     */
+    fun refreshBackdrop(forceGeometryCheck: Boolean = true) {
+        if (isCapturing || !isAttachedToWindow || width <= 0 || height <= 0 || !isVisible) return
+        if (backdropSource == null) return
+
+        val hasRecorded =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                (hardwareBackdrop as? Api31RenderNodeBackdrop)?.hasRecorded == true
+        if (!forceGeometryCheck && !isBackdropDirty && hasRecorded) {
+            return
+        }
+
+        val captured = captureFromSource(allowInvalidate = true)
+        if (captured) {
+            captureThrottle.recordCapture(SystemClock.uptimeMillis())
+        }
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -277,6 +377,11 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
     }
 
     override fun onDetachedFromWindow() {
+        removeCallbacks(frameRefreshRunnable)
+        removeCallbacks(trailingRefreshRunnable)
+        refreshPosted = false
+        trailingRefreshPosted = false
+        captureThrottle.reset()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             (hardwareBackdrop as? Api31RenderNodeBackdrop)?.discard()
         }
@@ -284,17 +389,23 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
         super.onDetachedFromWindow()
     }
 
-    private fun captureFromSource(allowInvalidate: Boolean) {
-        if (isCapturing || !isAttachedToWindow || width <= 0 || height <= 0 || !isVisible) return
-        val source = backdropSource ?: return
-        if (source.width <= 0 || source.height <= 0) return
+    private fun captureFromSource(allowInvalidate: Boolean): Boolean {
+        if (isCapturing || !isAttachedToWindow || width <= 0 || height <= 0 || !isVisible) {
+            return false
+        }
+        val source = backdropSource ?: return false
+        if (source.width <= 0 || source.height <= 0) return false
+
+        val hasRecordedBefore =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                (hardwareBackdrop as? Api31RenderNodeBackdrop)?.hasRecorded == true
 
         getLocationInWindow(selfLoc)
         source.getLocationInWindow(sourceLoc)
         val dx = selfLoc[0] - sourceLoc[0]
         val dy = selfLoc[1] - sourceLoc[1]
         val visibleHeight = (sourceLoc[1] + source.height - selfLoc[1]).coerceIn(0, height)
-        if (visibleHeight <= 0) return
+        if (visibleHeight <= 0) return false
 
         val geometryChanged = dx != lastDx || dy != lastDy || visibleHeight != lastVisibleHeight
         val contentDirty = isBackdropDirty
@@ -308,7 +419,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
                     ?: Api31RenderNodeBackdrop().also { hardwareBackdrop = it }
             val hadRecorded = holder.hasRecorded
             if (!geometryChanged && !contentDirty && hadRecorded) {
-                return
+                return false
             }
             isCapturing = true
             try {
@@ -325,15 +436,23 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
                 isCapturing = false
             }
             isBackdropDirty = false
-            if (allowInvalidate && (geometryChanged || contentDirty || !hadRecorded)) {
+            val didChange = geometryChanged || contentDirty || !hadRecorded
+            if (allowInvalidate && didChange) {
                 invalidate()
             }
+            return didChange
         } else {
             isBackdropDirty = false
+            val didChange = geometryChanged || !hasRecordedBefore
             if (allowInvalidate && geometryChanged) {
                 invalidate()
             }
+            return didChange
         }
+    }
+
+    private companion object {
+        const val MIN_CAPTURE_INTERVAL_MS = 32L
     }
 
     private fun resetCachedCapture() {
