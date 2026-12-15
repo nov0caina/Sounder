@@ -180,4 +180,44 @@ class BatchDownloadQueueSchedulerTest {
         )
         assertNull(userOwnedLocal)
     }
+
+    @Test
+    fun `reconcileAndDispatchIfIdle does not hold scheduler lock across WorkManager status checks`() = runTest {
+        val networkDispatched = mutableListOf<String>()
+        val scheduler = BatchDownloadQueueScheduler(
+            scope = this,
+            cooldownRangeMs = 1500L..1500L,
+            isDownloaded = { false },
+            isEnqueuedOrDownloading = { false },
+            isFullyCached = { false },
+            onPrepareBatch = { _, _ -> },
+            onDispatchCachePromotion = {},
+            onDispatchNetworkDownload = { track, _ -> networkDispatched.add(track.id) },
+            onCancelBatchState = {},
+            onPersistNetworkOrder = {},
+            onStateChanged = {},
+        )
+
+        scheduler.enqueueBatch(listOf(track("n1"), track("n2")))
+        assertEquals("n1", scheduler.activeNetworkTrackId())
+
+        var lockAcquiredFromOtherThread = false
+        scheduler.reconcileAndDispatchIfIdle {
+            val worker = Thread {
+                scheduler.queuedNetworkTrackIds()
+                lockAcquiredFromOtherThread = true
+            }
+            worker.start()
+            worker.join(1500L)
+            false
+        }
+
+        assertTrue(
+            "Scheduler lock must not be held while checking external WorkManager status",
+            lockAcquiredFromOtherThread,
+        )
+        // Interrupted n1 was re-queued and immediately re-dispatched as active
+        assertEquals("n1", scheduler.activeNetworkTrackId())
+        assertEquals(listOf("n1", "n1"), networkDispatched)
+    }
 }

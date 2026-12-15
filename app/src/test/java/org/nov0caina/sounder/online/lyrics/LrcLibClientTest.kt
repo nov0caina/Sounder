@@ -5,9 +5,12 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -539,5 +542,61 @@ class LrcLibClientTest {
         assertEquals("Is it getting better", d1.await().plainLyrics)
         assertEquals("Is it getting better", d2.await().plainLyrics)
         assertEquals(1, callCount.get())
+    }
+
+    @Test
+    fun testGetLyricsDoesNotLivelockWhenCreatorIsCancelled() = runBlocking {
+        val callCount = AtomicInteger(0)
+        val firstEntered = CountDownLatch(1)
+        val firstRelease = CountDownLatch(1)
+        val secondResult = LyricsCandidate(
+            trackName = "Two",
+            artistName = "Band",
+            albumName = "Album",
+            durationSeconds = 200.0,
+            result = LyricsResult(plainLyrics = "Recovered after cancellation"),
+        )
+
+        val clientWithCancel = object : LrcLibClient() {
+            override fun fetchExactCandidate(
+                trackName: String,
+                artistName: String,
+                albumName: String?,
+                durationSeconds: Int?
+            ): LyricsCandidate? {
+                val n = callCount.incrementAndGet()
+                if (n == 1) {
+                    firstEntered.countDown()
+                    firstRelease.await(2, TimeUnit.SECONDS)
+                    return null
+                }
+                return secondResult
+            }
+
+            override fun fetchStructuredSearchCandidates(
+                trackName: String,
+                artistName: String
+            ): List<LyricsCandidate> = emptyList()
+
+            override fun fetchFreeSearchCandidates(
+                trackName: String,
+                artistName: String
+            ): List<LyricsCandidate> = emptyList()
+        }
+
+        val job1 = launch(Dispatchers.IO) {
+            clientWithCancel.getLyrics("Two", "Band", "Album", 200)
+        }
+        assertTrue(firstEntered.await(2, TimeUnit.SECONDS))
+
+        val waiter = async(Dispatchers.IO) {
+            clientWithCancel.getLyrics("Two", "Band", "Album", 200)
+        }
+        Thread.sleep(30)
+        job1.cancel()
+        firstRelease.countDown()
+
+        val recovered = withTimeout(3_000L) { waiter.await() }
+        assertEquals("Recovered after cancellation", recovered.plainLyrics)
     }
 }

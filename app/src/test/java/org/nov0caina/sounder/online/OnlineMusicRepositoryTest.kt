@@ -1,6 +1,7 @@
 package org.nov0caina.sounder.online
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -8,7 +9,9 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -579,5 +582,52 @@ class OnlineMusicRepositoryTest {
         val refreshedArtist = repo.browseArtist("UC_COALESCE", recordRecent = false)
         assertEquals("Artist #2", refreshedArtist.name)
         assertEquals(2, artistCalls)
+    }
+
+    @Test
+    fun testCoalesceDoesNotLivelockWhenCreatorCancelledWithUnconfinedWaiter() = runBlocking {
+        var albumCalls = 0
+        val firstCallStarted = CompletableDeferred<Unit>()
+        val firstCallGate = CompletableDeferred<Unit>()
+        val secondCallGate = CompletableDeferred<Unit>()
+
+        val client = object : InnerTubeClient() {
+            override suspend fun browseAlbum(browseId: String): OnlineAlbumDetail {
+                val callIndex = ++albumCalls
+                if (callIndex == 1) {
+                    firstCallStarted.complete(Unit)
+                    firstCallGate.await()
+                } else {
+                    secondCallGate.await()
+                }
+                return OnlineAlbumDetail(
+                    id = browseId,
+                    title = "Album #$callIndex",
+                    artist = "Artist",
+                    year = "2024",
+                    coverUrl = null,
+                )
+            }
+        }
+
+        val repo = OnlineMusicRepositoryImpl(client = client)
+
+        val job1 = launch(Dispatchers.Unconfined) {
+            repo.browseAlbum("MPREb_ANR_GUARD")
+        }
+        firstCallStarted.await()
+
+        val waiter2 = async(Dispatchers.Unconfined) {
+            repo.browseAlbum("MPREb_ANR_GUARD")
+        }
+
+        secondCallGate.complete(Unit)
+        job1.cancel()
+
+        val resolved = withTimeout(2_000L) {
+            waiter2.await()
+        }
+        assertEquals("Album #2", resolved.title)
+        assertEquals(2, albumCalls)
     }
 }
