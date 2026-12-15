@@ -57,7 +57,7 @@ class InnerTubeClientTest {
 
     @Test
     fun testSearchCategorizedMergesAndDeduplicatesArtists() = runBlocking {
-        val calls = mutableListOf<Pair<String, String?>>()
+        val calls = java.util.Collections.synchronizedList(mutableListOf<Pair<String, String?>>())
 
         val client = object : InnerTubeClient() {
             override suspend fun browseArtist(browseId: String) =
@@ -108,7 +108,7 @@ class InnerTubeClientTest {
 
     @Test
     fun testSearchCategorizedNormalizesQueryForDedicatedArtistSearch() = runBlocking {
-        val calls = mutableListOf<Pair<String, String?>>()
+        val calls = java.util.Collections.synchronizedList(mutableListOf<Pair<String, String?>>())
 
         val client = object : InnerTubeClient() {
             override suspend fun browseArtist(browseId: String) =
@@ -135,7 +135,7 @@ class InnerTubeClientTest {
 
     @Test
     fun testSearchCategorizedExcludesLowSubscriberChannelsAndMerges25PlusSongsForCategory() = runBlocking {
-        val calls = mutableListOf<Pair<String, String?>>()
+        val calls = java.util.Collections.synchronizedList(mutableListOf<Pair<String, String?>>())
         val songBatch1 = (1..15).map { idx ->
             OnlineTrack("vid_$idx", "Song $idx", "Band $idx", "Album $idx", 210_000L, "https://art/$idx.jpg")
         }
@@ -149,8 +149,9 @@ class InnerTubeClientTest {
 
             override internal suspend fun fetchSearchPayload(query: String, params: String?): OnlineSearchResult {
                 calls.add(query to params)
-                return when (params) {
-                    PARAMS_ARTISTS -> OnlineSearchResult(
+                val anchors = categoryAnchorArtistQueries("Metal", "en", kotlin.random.Random(1))
+                return when {
+                    params == PARAMS_ARTISTS && (query == anchors[0] || query == anchors[1]) -> OnlineSearchResult(
                         artists = listOf(
                             OnlineArtistSummary("UC_in_this_moment", "In This Moment", "https://art/itm.jpg", "1.18M monthly audience"),
                             OnlineArtistSummary("UC_random_1", "Heavy Metal Songs", "https://art/r1.jpg", "79 subscribers"),
@@ -159,31 +160,34 @@ class InnerTubeClientTest {
                             OnlineArtistSummary("UC_metallica", "Metallica", "https://art/met.jpg", "75.8M monthly audience")
                         )
                     )
-                    PARAMS_SONGS -> OnlineSearchResult(
-                        tracks = if (query.contains("top songs")) songBatch1 else songBatch2
-                    )
-                    else -> OnlineSearchResult(
+                    params == PARAMS_ARTISTS -> OnlineSearchResult(
                         artists = listOf(
                             OnlineArtistSummary("UC_bloodywood", "Bloodywood", "https://art/bw.jpg", "317K monthly audience")
-                        ),
-                        tracks = listOf(songBatch1.first()) // overlapping track should deduplicate cleanly
+                        )
                     )
+                    params == PARAMS_SONGS && query == anchors[0] -> OnlineSearchResult(tracks = songBatch1)
+                    params == PARAMS_SONGS -> OnlineSearchResult(
+                        tracks = songBatch2 + listOf(songBatch1.first()) // overlapping track deduplicates cleanly
+                    )
+                    else -> OnlineSearchResult()
                 }
             }
+        }.apply {
+            deviceLanguageProvider = { "en" }
+            randomProvider = { kotlin.random.Random(1) }
         }
 
         val result = client.searchCategorized("Metal artists", isCategory = true)
 
-        assertTrue(calls.contains("Metal" to null))
-        assertTrue(calls.contains("Metal" to InnerTubeClient.PARAMS_ARTISTS))
-        assertTrue(calls.contains("Metal top songs" to InnerTubeClient.PARAMS_SONGS))
-        assertTrue(calls.contains("Metal hits" to InnerTubeClient.PARAMS_SONGS))
+        assertFalse("Category artist search must not query bare 'Metal' on PARAMS_ARTISTS", calls.contains("Metal" to InnerTubeClient.PARAMS_ARTISTS))
+        assertFalse("Category song search must not query 'Metal top songs'", calls.contains("Metal top songs" to InnerTubeClient.PARAMS_SONGS))
 
         assertEquals(28, result.tracks.size)
         assertEquals(
-            listOf("Bloodywood", "Metallica", "In This Moment"),
-            result.artists.map { it.name }
+            setOf("Metallica", "In This Moment", "Bloodywood"),
+            result.artists.map { it.name }.toSet()
         )
+        assertEquals("Metallica", result.artists.first().name)
     }
 
     @Test
@@ -280,7 +284,8 @@ class InnerTubeClientTest {
         assertTrue(phase1.tracks.isNotEmpty())
         assertTrue(browseCallsAtPhase2 > 0)
         assertTrue(phase2.artists.size >= 50)
-        assertEquals(phase1.artists.map { it.id }, phase2.artists.take(phase1.artists.size).map { it.id })
+        val phase2Ids = phase2.artists.mapTo(HashSet()) { it.id }
+        assertTrue(phase1.artists.all { it.id in phase2Ids })
     }
 
     @Test
@@ -493,13 +498,14 @@ class InnerTubeClientTest {
 
     @Test
     fun testResolveStreamInfoZeroOverheadForAtvAndSelfHealsLegacyOmvWithoutVideoFallback() = runBlocking {
+        var iosProducerCalls = 0
         var iosCalls = 0
-        var tvCalls = 0
+        var androidCalls = 0
         var pipedCalls = 0
         var altCalls = 0
 
         val atvClient = object : InnerTubeClient() {
-            override fun tryResolveAndroidPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+            override fun tryResolveVisionOsPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
                 return PlayerResolutionResult(
                     streamInfo = StreamInfo(url = "https://atv.direct/audio", durationMs = 200_000L, resolvedVideoId = videoId, musicVideoType = InnerTubeParser.MUSIC_VIDEO_TYPE_ATV),
                     detectedTitle = "Track",
@@ -509,13 +515,18 @@ class InnerTubeClientTest {
                 )
             }
 
+            override fun tryResolveIosProducerPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+                iosProducerCalls++
+                return PlayerResolutionResult(null)
+            }
+
             override fun tryResolveIosPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
                 iosCalls++
                 return PlayerResolutionResult(null)
             }
 
-            override fun tryResolveTvPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
-                tvCalls++
+            override fun tryResolveAndroidPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+                androidCalls++
                 return PlayerResolutionResult(null)
             }
 
@@ -534,15 +545,16 @@ class InnerTubeClientTest {
         assertNotNull(directAtv)
         assertEquals("https://atv.direct/audio", directAtv?.url)
         assertEquals("atv_id", directAtv?.resolvedVideoId)
+        assertEquals(0, iosProducerCalls)
         assertEquals(0, iosCalls)
-        assertEquals(0, tvCalls)
+        assertEquals(0, androidCalls)
         assertEquals(0, altCalls)
         assertEquals(0, pipedCalls)
 
-        // Legacy OMV track: must NOT try iOS/TV/Piped fallback; must self-heal via alternative ATV search
-        iosCalls = 0; tvCalls = 0; pipedCalls = 0; altCalls = 0
+        // Legacy OMV track: must NOT try IOS_PRODUCER/iOS/Android/Piped fallback; must self-heal via alternative ATV search
+        iosProducerCalls = 0; iosCalls = 0; androidCalls = 0; pipedCalls = 0; altCalls = 0
         val healingClient = object : InnerTubeClient() {
-            override fun tryResolveAndroidPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+            override fun tryResolveVisionOsPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
                 return PlayerResolutionResult(
                     streamInfo = null,
                     detectedTitle = "Bohemian Rhapsody (Official Video)",
@@ -552,13 +564,18 @@ class InnerTubeClientTest {
                 )
             }
 
+            override fun tryResolveIosProducerPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+                iosProducerCalls++
+                return PlayerResolutionResult(StreamInfo("https://should.not.use", resolvedVideoId = videoId))
+            }
+
             override fun tryResolveIosPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
                 iosCalls++
                 return PlayerResolutionResult(StreamInfo("https://should.not.use", resolvedVideoId = videoId))
             }
 
-            override fun tryResolveTvPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
-                tvCalls++
+            override fun tryResolveAndroidPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+                androidCalls++
                 return PlayerResolutionResult(StreamInfo("https://should.not.use", resolvedVideoId = videoId))
             }
 
@@ -583,15 +600,16 @@ class InnerTubeClientTest {
         assertNotNull(healed)
         assertEquals("https://atv.healed/audio", healed?.url)
         assertEquals("healed_atv_id", healed?.resolvedVideoId)
+        assertEquals(0, iosProducerCalls)
         assertEquals(0, iosCalls)
-        assertEquals(0, tvCalls)
+        assertEquals(0, androidCalls)
         assertEquals(1, altCalls)
         assertEquals(0, pipedCalls)
 
         // Legacy UGC track with NO ATV counterpart: must return null and NEVER fall back to Piped video
         pipedCalls = 0
         val noAtvClient = object : InnerTubeClient() {
-            override fun tryResolveAndroidPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+            override fun tryResolveVisionOsPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
                 return PlayerResolutionResult(
                     streamInfo = null,
                     detectedTitle = "Fan Cover",
@@ -791,5 +809,411 @@ class InnerTubeClientTest {
         assertEquals(listOf(1, 2, 3), healed.tracks.map { it.trackNumber })
         assertTrue(healed.tracks.all { it.isStudioTrack && it.albumId == "MPREb_reise_reise" })
         assertTrue(recordedQueries.all { it.second == InnerTubeClient.PARAMS_SONGS })
+    }
+
+    @Test
+    fun testFetchWatchNextRadioPagesContinuationAndRejectsVideos() = runBlocking {
+        val page1Json = """
+        {
+          "contents": {
+            "singleColumnMusicWatchNextResultsRenderer": {
+              "playlist": {
+                "playlistPanelRenderer": {
+                  "continuations": [{ "nextRadioContinuationData": { "continuation": "tok_2" } }],
+                  "contents": [
+                    {
+                      "playlistPanelVideoRenderer": {
+                        "videoId": "atv_radio_1",
+                        "title": { "runs": [{ "text": "Radio One" }] },
+                        "longBylineText": { "runs": [{ "text": "Similar Artist 1", "navigationEndpoint": { "browseEndpoint": { "browseId": "UC_s1" } } }] },
+                        "lengthText": { "runs": [{ "text": "3:10" }] },
+                        "navigationEndpoint": { "watchEndpoint": { "videoId": "atv_radio_1", "watchEndpointMusicSupportedConfigs": { "watchEndpointMusicConfig": { "musicVideoType": "MUSIC_VIDEO_TYPE_ATV" } } } }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+        """.trimIndent()
+        val page2Json = """
+        {
+          "continuationContents": {
+            "playlistPanelContinuation": {
+              "contents": [
+                {
+                  "playlistPanelVideoRenderer": {
+                    "videoId": "atv_radio_2",
+                    "title": { "runs": [{ "text": "Radio Two" }] },
+                    "longBylineText": { "runs": [{ "text": "Similar Artist 2", "navigationEndpoint": { "browseEndpoint": { "browseId": "UC_s2" } } }] },
+                    "lengthText": { "runs": [{ "text": "4:05" }] },
+                    "navigationEndpoint": { "watchEndpoint": { "videoId": "atv_radio_2", "watchEndpointMusicSupportedConfigs": { "watchEndpointMusicConfig": { "musicVideoType": "MUSIC_VIDEO_TYPE_ATV" } } } }
+                  }
+                }
+              ]
+            }
+          }
+        }
+        """.trimIndent()
+
+        val recordedCalls = mutableListOf<Triple<String?, String?, String?>>()
+        val client = object : InnerTubeClient() {
+            override internal fun fetchWatchNextJson(
+                videoId: String?,
+                playlistId: String?,
+                continuation: String?
+            ): String? {
+                recordedCalls.add(Triple(videoId, playlistId, continuation))
+                return if (continuation == null) page1Json else page2Json
+            }
+        }
+
+        val tracks = client.fetchWatchNextRadio("seed1234567", maxTracks = 25)
+        assertEquals(2, recordedCalls.size)
+        assertEquals(Triple("seed1234567", "RDAMVMseed1234567", null), recordedCalls[0])
+        assertEquals(Triple(null, null, "tok_2"), recordedCalls[1])
+        assertEquals(listOf("atv_radio_1", "atv_radio_2"), tracks.map { it.id })
+    }
+
+    @Test
+    fun testCategoryArtistSeedsCoverAllGenresAndMoodsAcrossLocalesWithRotation() {
+        val client = InnerTubeClient()
+        val categories = listOf(
+            "Rock",
+            "Metal",
+            "Pop",
+            "Hip Hop",
+            "Electronic",
+            "Jazz",
+            "Latin",
+            "Classical",
+            "Indie rock",
+            "R&B",
+            "Christian worship",
+            "K-Pop",
+            "workout",
+            "focus",
+            "party",
+            "chill",
+        )
+        val locales = listOf("es", "pt", "fr", "en")
+
+        for (cat in categories) {
+            for (lang in locales) {
+                val seeds1 = client.categoryArtistSeeds(cat, lang, kotlin.random.Random(1))
+                val seeds2 = client.categoryArtistSeeds(cat, lang, kotlin.random.Random(42))
+                assertTrue("Expected curated seeds for $cat [$lang], got $seeds1", seeds1.size >= 2)
+                assertFalse("Generic '<cat> band' fallback must not be used for $cat [$lang]", seeds1.any { it.equals("$cat band", ignoreCase = true) })
+                assertFalse("Generic '<cat> band' fallback must not be used for $cat [$lang]", seeds2.any { it.equals("$cat band", ignoreCase = true) })
+            }
+        }
+
+        // Indie rock must resolve to indie anchor icons rather than classic rock, and K-Pop must use K-Pop groups
+        val indieSeeds = client.categoryArtistSeeds("Indie rock", "en", kotlin.random.Random(3))
+        assertTrue(indieSeeds.any { it.contains("Arctic Monkeys", ignoreCase = true) || it.contains("Tame Impala", ignoreCase = true) })
+        assertFalse(indieSeeds.any { it.equals("classic rock", ignoreCase = true) })
+
+        val kpopSeeds = client.categoryArtistSeeds("K-Pop", "en", kotlin.random.Random(3))
+        assertTrue(kpopSeeds.any { it.contains("BTS", ignoreCase = true) || it.contains("BLACKPINK", ignoreCase = true) })
+
+        // Verify rotation changes sub-seeds across random draws for non-fallback genres
+        val draws = (1..20).map { s -> client.categoryArtistSeeds("Jazz", "en", kotlin.random.Random(s)) }.toSet()
+        assertTrue("Sub-seed rotation should produce varied seed combinations", draws.size > 1)
+    }
+
+    @Test
+    fun testCategoryCentralityRanksCoreGenreArtistsAboveCrossoverPopIntrusions() = runBlocking {
+        val anchors = InnerTubeClient().categoryAnchorArtistQueries("Rock", "en", kotlin.random.Random(7))
+        val client = object : InnerTubeClient() {
+            override internal suspend fun fetchSearchPayload(query: String, params: String?): OnlineSearchResult {
+                return when {
+                    params == PARAMS_ARTISTS && query == anchors[0] -> OnlineSearchResult(
+                        artists = listOf(
+                            OnlineArtistSummary("UC_top_rock", "Queen", "https://art/queen.jpg", "40M monthly audience"),
+                            OnlineArtistSummary("UC_core_metallica", "Metallica", "https://art/met.jpg", "800K monthly audience"),
+                        ),
+                    )
+                    params == PARAMS_ARTISTS && query == anchors[1] -> OnlineSearchResult(
+                        artists = listOf(
+                            OnlineArtistSummary("UC_hop_source", "One-Hop Anchor", "https://art/hop.jpg", "500K monthly audience"),
+                            OnlineArtistSummary("UC_core_metallica", "Metallica", "https://art/met.jpg", "800K monthly audience"),
+                        )
+                    )
+                    params == PARAMS_ARTISTS -> OnlineSearchResult(
+                        artists = listOf(
+                            OnlineArtistSummary("UC_core_niche", "Interpol", "https://art/interpol.jpg", "600K monthly audience"),
+                        )
+                    )
+                    params == PARAMS_SONGS -> OnlineSearchResult(
+                        tracks = listOf(
+                            OnlineTrack("v_r1", "Master of Puppets", "Metallica", "Master of Puppets", 515_000L, "https://art/met.jpg", artistId = "UC_core_metallica"),
+                            OnlineTrack("v_s1", "Obstacle 1", "Interpol", "Turn On the Bright Lights", 251_000L, "https://art/interpol.jpg", artistId = "UC_core_niche"),
+                        )
+                    )
+                    else -> OnlineSearchResult()
+                }
+            }
+
+            override suspend fun browseArtist(browseId: String) =
+                org.nov0caina.sounder.online.model.OnlineArtistDetail(
+                    id = browseId,
+                    name = "Resolved $browseId",
+                    avatarUrl = "https://art/$browseId.jpg",
+                    description = null,
+                    relatedArtists = listOf(
+                        // 85M crossover pop star entering only via 1-hop relatedArtists
+                        OnlineArtistSummary("UC_pop_intruder", "Crossover Pop Star", "https://art/pop.jpg", "85M monthly audience"),
+                    ),
+                )
+        }.apply {
+            deviceLanguageProvider = { "en" }
+            randomProvider = { kotlin.random.Random(7) }
+        }
+
+        val result = client.searchCategorized("Rock artists", isCategory = true)
+        val names = result.artists.map { it.name }
+        assertTrue(names.containsAll(listOf("Queen", "Metallica", "Interpol", "Crossover Pop Star")))
+        assertTrue(
+            "Core multi-seed & track-present rock artists must rank ahead of 85M 1-hop crossover intrusion: $names",
+            names.indexOf("Interpol") < names.indexOf("Crossover Pop Star"),
+        )
+        assertTrue(names.indexOf("Metallica") < names.indexOf("Crossover Pop Star"))
+    }
+
+    @Test
+    fun testNativeMoodsAndGenresDirectoryAndPlaylistResolutionWorksWithCaching() = runBlocking {
+        var directoryCalls = 0
+        val dirJson = """
+        {
+          "contents": {
+            "singleColumnBrowseResultsRenderer": {
+              "tabs": [{
+                "tabRenderer": {
+                  "content": {
+                    "sectionListRenderer": {
+                      "contents": [{
+                        "gridRenderer": {
+                          "items": [{
+                            "musicNavigationButtonRenderer": {
+                              "buttonText": { "runs": [{ "text": "Hip-Hop" }] },
+                              "clickCommand": {
+                                "browseEndpoint": {
+                                  "browseId": "FEmusic_moods_and_genres_category",
+                                  "params": "params_hiphop_1"
+                                }
+                              }
+                            }
+                          }]
+                        }
+                      }]
+                    }
+                  }
+                }
+              }]
+            }
+          }
+        }
+        """.trimIndent()
+        val catJson = """
+        {
+          "contents": {
+            "singleColumnBrowseResultsRenderer": {
+              "tabs": [{
+                "tabRenderer": {
+                  "content": {
+                    "sectionListRenderer": {
+                      "contents": [
+                        {
+                          "musicCarouselShelfRenderer": {
+                            "header": { "musicCarouselShelfBasicHeaderRenderer": { "title": { "runs": [{ "text": "Playlists" }] } } },
+                            "contents": [{
+                              "musicTwoRowItemRenderer": {
+                                "title": { "runs": [{ "text": "Rap Hits" }] },
+                                "navigationEndpoint": {
+                                  "browseEndpoint": {
+                                    "browseId": "VLRDCLAK_rap",
+                                    "browseEndpointContextSupportedConfigs": { "browseEndpointContextMusicConfig": { "pageType": "MUSIC_PAGE_TYPE_PLAYLIST" } }
+                                  }
+                                }
+                              }
+                            }]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }]
+            }
+          }
+        }
+        """.trimIndent()
+        val plJson = """
+        {
+          "contents": {
+            "twoColumnBrowseResultsRenderer": {
+              "secondaryContents": {
+                "sectionListRenderer": {
+                  "contents": [{
+                    "musicPlaylistShelfRenderer": {
+                      "contents": [{
+                        "musicResponsiveListItemRenderer": {
+                          "playlistItemData": { "videoId": "atv_native_2pac" },
+                          "doubleTapCommand": {
+                            "watchEndpoint": {
+                              "videoId": "atv_native_2pac",
+                              "watchEndpointMusicSupportedConfigs": { "watchEndpointMusicConfig": { "musicVideoType": "MUSIC_VIDEO_TYPE_ATV" } }
+                            }
+                          },
+                          "flexColumns": [
+                            { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "California Love" }] } } },
+                            { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "2Pac", "navigationEndpoint": { "browseEndpoint": { "browseId": "UC_2pac" } } }] } } }
+                          ]
+                        }
+                      }]
+                    }
+                  }]
+                }
+              }
+            }
+          }
+        }
+        """.trimIndent()
+
+        val client = object : InnerTubeClient() {
+            override internal suspend fun fetchMoodsAndGenresDirectoryJson(): String {
+                directoryCalls++
+                return dirJson
+            }
+
+            override internal suspend fun fetchCategoryBrowseJson(browseId: String, params: String?): String = catJson
+
+            override internal suspend fun fetchPlaylistBrowseJson(playlistBrowseId: String): String = plJson
+
+            override internal suspend fun fetchSearchPayload(query: String, params: String?): OnlineSearchResult =
+                OnlineSearchResult(
+                    artists = listOf(
+                        OnlineArtistSummary("UC_kl", "Kendrick Lamar", "https://art/kl.jpg", "65M monthly audience"),
+                    )
+                )
+        }
+
+        val first = client.searchCategorized("Hip Hop artists", isCategory = true)
+        assertTrue(first.tracks.any { it.id == "atv_native_2pac" })
+        assertTrue(first.artists.any { it.name == "Kendrick Lamar" })
+        assertEquals(1, directoryCalls)
+
+        // Second lookup reuses cached moods/genres directory without another FEmusic_moods_and_genres call
+        client.resolveNativeCategoryContent("Hip Hop")
+        assertEquals(1, directoryCalls)
+    }
+
+    @Test
+    fun testElectronicAndHipHopCategoriesRejectBeatFarmsHomonymsAndMicroChannelsWhileLeadingWithRealIcons() = runBlocking {
+        val client = object : InnerTubeClient() {
+            override suspend fun browseArtist(browseId: String) =
+                org.nov0caina.sounder.online.model.OnlineArtistDetail(browseId, "", null, null)
+
+            override internal suspend fun fetchSearchPayload(query: String, params: String?): OnlineSearchResult {
+                return when {
+                    params == PARAMS_ARTISTS && query.contains("Daft Punk") -> OnlineSearchResult(
+                        artists = listOf(
+                            OnlineArtistSummary("UC_hom", "Electronic", "https://art/el.jpg", "152K monthly audience"),
+                            OnlineArtistSummary("UC_sp1", "Electronic music explorer", "https://art/sp1.jpg", "66 subscribers"),
+                            OnlineArtistSummary("UC_sp2", "Electronic Work Music", "https://art/sp2.jpg", "18 subscribers"),
+                            OnlineArtistSummary("UC_sp3", "Electronic Music", "https://art/sp3.jpg", "12 subscribers"),
+                            OnlineArtistSummary("UC_dp", "Daft Punk", "https://art/dp.jpg", "28M monthly audience"),
+                            OnlineArtistSummary("UC_ch", "Calvin Harris", "https://art/ch.jpg", "62M monthly audience"),
+                        )
+                    )
+                    params == PARAMS_ARTISTS && query.contains("Kendrick Lamar") -> OnlineSearchResult(
+                        artists = listOf(
+                            OnlineArtistSummary("UC_bf", "Hip hop beats", "https://art/bf.jpg", "103K monthly audience"),
+                            OnlineArtistSummary("UC_harry", "Hip Hop Harry", "https://art/harry.jpg", "500K monthly audience"),
+                            OnlineArtistSummary("UC_2pac", "2Pac", "https://art/2pac.jpg", "40M monthly audience"),
+                            OnlineArtistSummary("UC_kl", "Kendrick Lamar", "https://art/kl.jpg", "65M monthly audience"),
+                        )
+                    )
+                    else -> OnlineSearchResult()
+                }
+            }
+        }
+
+        val electronic = client.searchCategorized("Electronic music artists", isCategory = true)
+        assertEquals(setOf("Daft Punk", "Calvin Harris"), electronic.artists.map { it.name }.toSet())
+
+        val hiphop = client.searchCategorized("Hip Hop artists", isCategory = true)
+        assertEquals(setOf("2Pac", "Kendrick Lamar"), hiphop.artists.map { it.name }.toSet())
+    }
+
+    @Test
+    fun testManualSearchReranksWithPersonalAffinityAndDemotesHomonymousTitleCollisions() = runBlocking {
+        val client = object : InnerTubeClient() {
+            override suspend fun browseArtist(browseId: String) =
+                org.nov0caina.sounder.online.model.OnlineArtistDetail(browseId, "", null, null)
+
+            override internal suspend fun fetchSearchPayload(query: String, params: String?): OnlineSearchResult {
+                return when (params) {
+                    PARAMS_ARTISTS -> OnlineSearchResult(
+                        artists = listOf(
+                            OnlineArtistSummary("UC_m2", "Metallica Cover Band", "https://art/c.jpg", "2M monthly audience"),
+                            OnlineArtistSummary("UC_m1", "Metallica", "https://art/m.jpg", "10M monthly audience"),
+                        )
+                    )
+                    PARAMS_SONGS -> OnlineSearchResult(
+                        tracks = listOf(
+                            // Homonymous 3rd-party title collision returned at top of raw YouTube results
+                            OnlineTrack("v_hom", "Metallica", "Random Rapper", "Mixtape", 180_000L, "https://art/hom.jpg", isStudioTrack = true),
+                            OnlineTrack("v_real", "Enter Sandman", "Metallica", "Metallica", 331_000L, "https://art/es.jpg", isStudioTrack = true, isExplicit = false),
+                        )
+                    )
+                    else -> OnlineSearchResult(
+                        artists = listOf(
+                            OnlineArtistSummary("UC_m1", "Metallica", "https://art/m.jpg", "10M monthly audience"),
+                        ),
+                        tracks = listOf(
+                            OnlineTrack("v_hom", "Metallica", "Random Rapper", "Mixtape", 180_000L, "https://art/hom.jpg", isStudioTrack = true),
+                            OnlineTrack("v_real", "Enter Sandman", "Metallica", "Metallica", 331_000L, "https://art/es.jpg", isStudioTrack = true, isExplicit = false),
+                        ),
+                    )
+                }
+            }
+        }
+
+        // 1. Homonymous track collision demoted below real Metallica track
+        val metallicaSearch = client.searchCategorized("Metallica", isCategory = false)
+        assertEquals("Metallica", metallicaSearch.artists.first().name)
+        assertEquals("v_real", metallicaSearch.tracks.first().id)
+
+        // 2. Personal affinity tie-breaking among equally matching candidates
+        val auroraHints = SearchAffinityHints(
+            favoriteArtistNorms = setOf("aurora"),
+            artistScoreByNormName = mapOf("aurora" to 15.0),
+            trackScoreByKey = mapOf(
+                org.nov0caina.sounder.online.recommendation.OnDeviceAffinityEngine
+                    .trackAffinityKey("Runaway", "Aurora") to 18.0
+            ),
+        )
+        val tieClient = object : InnerTubeClient() {
+            override suspend fun browseArtist(browseId: String) =
+                org.nov0caina.sounder.online.model.OnlineArtistDetail(browseId, "", null, null)
+
+            override internal suspend fun fetchSearchPayload(query: String, params: String?): OnlineSearchResult {
+                return OnlineSearchResult(
+                    artists = listOf(
+                        OnlineArtistSummary("UC_k1", "Runaway Band", "https://art/r1.jpg", "5M monthly audience"),
+                    ),
+                    tracks = listOf(
+                        OnlineTrack("v_kanye", "Runaway", "Kanye West", "MBDTF", 547_000L, "https://art/kw.jpg", isStudioTrack = true),
+                        OnlineTrack("v_aurora", "Runaway", "Aurora", "All My Demons", 248_000L, "https://art/au.jpg", isStudioTrack = true),
+                    ),
+                )
+            }
+        }.apply {
+            affinityHintsProvider = { auroraHints }
+        }
+        val auroraResult = tieClient.searchCategorized("Runaway", isCategory = false)
+        assertEquals("v_aurora", auroraResult.tracks.first().id)
     }
 }

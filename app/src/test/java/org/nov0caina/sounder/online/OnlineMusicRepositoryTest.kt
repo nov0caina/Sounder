@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -12,10 +14,13 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.nov0caina.sounder.online.db.ExcludedRecommendationEntity
 import org.nov0caina.sounder.online.db.RecentArtistEntity
 import org.nov0caina.sounder.online.db.RecentArtistsDao
+import org.nov0caina.sounder.online.exclusion.RecommendationExclusionFilter
 import org.nov0caina.sounder.online.innertube.InnerTubeClient
 import org.nov0caina.sounder.online.model.AudioQuality
+import org.nov0caina.sounder.online.model.OnlineAlbumDetail
 import org.nov0caina.sounder.online.model.OnlineArtistDetail
 import org.nov0caina.sounder.online.model.OnlineArtistSummary
 import org.nov0caina.sounder.online.model.OnlineSearchResult
@@ -206,9 +211,10 @@ class OnlineMusicRepositoryTest {
         }
         phase1Delivered.await()
 
-        // After Phase 1, loading indicator must already be off while Phase 2 is pending
+        // After Phase 1 only, results publish immediately and loading clears while Phase 2 enriches
         assertFalse(repo.isSearching.value)
         assertEquals(1, repo.categorizedResults.value.artists.size)
+        assertEquals(1, repo.categorizedResults.value.tracks.size)
 
         allowPhase2.complete(Unit)
         job.join()
@@ -365,5 +371,213 @@ class OnlineMusicRepositoryTest {
         assertNotNull(info)
         assertEquals("new_atv_id", info?.resolvedVideoId)
         assertEquals(215_000L, repo.getCachedTrack("legacy_omv_id")?.durationMs)
+    }
+
+    @Test
+    fun testGetTrackRadioCachesResultsAppliesExclusionsAndBridgesLocalTracks() = runTest {
+        var nowMs = 1_000_000L
+        var radioCalls = 0
+        var counterpartCalls = 0
+
+        val client = object : InnerTubeClient() {
+            override suspend fun findAtvCounterpart(
+                title: String,
+                artist: String?,
+                excludeVideoId: String?
+            ): OnlineTrack {
+                counterpartCalls++
+                return OnlineTrack("dQw4w9WgXcQ", title, artist ?: "Artist", "Album", 200_000L, null)
+            }
+
+            override suspend fun fetchWatchNextRadio(
+                videoId: String,
+                playlistId: String,
+                maxTracks: Int
+            ): List<OnlineTrack> {
+                radioCalls++
+                return listOf(
+                    OnlineTrack("r_ok_111111", "Good Radio", "Peer Artist", null, 200_000L, null),
+                    OnlineTrack("r_ex_222222", "Blocked Radio", "Blocked Artist", null, 200_000L, null),
+                )
+            }
+        }
+
+        val repo = OnlineMusicRepositoryImpl(client = client).apply { clockMs = { nowMs } }
+        val exclusion = RecommendationExclusionFilter(
+            listOf(
+                ExcludedRecommendationEntity.fromArtist(
+                    OnlineArtistSummary("UC_blk", "Blocked Artist", null, null)
+                )
+            )
+        )
+
+        // Local synthetic UID bridges via findAtvCounterpart -> fetchWatchNextRadio
+        val localSeed = OnlineTrack("auxio-local-uuid-1234", "Local Song", "Local Band", null, 200_000L, null)
+        val radio1 = repo.getTrackRadio(localSeed, maxTracks = 20, exclusionFilter = exclusion)
+        val radio2 = repo.getTrackRadio(localSeed, maxTracks = 20, exclusionFilter = exclusion)
+
+        assertEquals(1, counterpartCalls)
+        assertEquals(1, radioCalls)
+        assertEquals(listOf("r_ok_111111"), radio1.map { it.id })
+        assertEquals(listOf("r_ok_111111"), radio2.map { it.id })
+
+        // Cache expiry triggers fresh fetch
+        nowMs += 31L * 60L * 1000L
+        repo.getTrackRadio(localSeed, maxTracks = 20, exclusionFilter = exclusion)
+        assertEquals(2, radioCalls)
+        assertEquals(1, counterpartCalls)
+    }
+
+    @Test
+    fun testResolveFreshStreamInfoEvictsStaleCacheAndRotatesClients() = runTest {
+        val calls = mutableListOf<String>()
+        val client = object : InnerTubeClient() {
+            override fun tryResolveVisionOsPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+                calls.add("VISIONOS")
+                return PlayerResolutionResult(
+                    StreamInfo("https://rr.googlevideo.com/videoplayback?c=VISIONOS&call=${calls.size}", resolvedVideoId = videoId)
+                )
+            }
+
+            override fun tryResolveIosProducerPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+                calls.add("IOS_PRODUCER")
+                return PlayerResolutionResult(
+                    StreamInfo("https://rr.googlevideo.com/videoplayback?c=IOS_PRODUCER&call=${calls.size}", resolvedVideoId = videoId)
+                )
+            }
+
+            override fun tryResolveIosPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+                calls.add("IOS")
+                return PlayerResolutionResult(
+                    StreamInfo("https://rr.googlevideo.com/videoplayback?c=IOS&call=${calls.size}", resolvedVideoId = videoId)
+                )
+            }
+
+            override fun tryResolveAndroidPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+                calls.add("ANDROID")
+                return PlayerResolutionResult(
+                    StreamInfo("https://rr.googlevideo.com/videoplayback?c=ANDROID&call=${calls.size}", resolvedVideoId = videoId)
+                )
+            }
+
+            override fun tryResolveAlternativeTrack(
+                title: String,
+                artist: String?,
+                quality: AudioQuality,
+                excludeVideoId: String
+            ): StreamInfo {
+                calls.add("ALT")
+                return StreamInfo("https://rr.googlevideo.com/videoplayback?c=VISIONOS&alt=1", resolvedVideoId = "alt_$excludeVideoId")
+            }
+        }
+
+        val repo = OnlineMusicRepositoryImpl(client = client)
+
+        // Initial resolution hits cache cleanly via VISIONOS
+        val initial = repo.resolveStreamInfo("v_rot", AudioQuality.HIGH_QUALITY, "Song", "Artist")
+        assertEquals(listOf("VISIONOS"), calls)
+        assertEquals(initial?.url, repo.resolveStreamUrl("v_rot", AudioQuality.HIGH_QUALITY))
+
+        // First fresh retry avoids VISIONOS and tries IOS_PRODUCER immediately
+        val retry1 = repo.resolveFreshStreamInfo(
+            trackId = "v_rot",
+            title = "Song",
+            artist = "Artist",
+            failedUrl = initial?.url,
+            attempt = 1,
+        )
+        assertEquals(listOf("VISIONOS", "IOS_PRODUCER"), calls)
+        assertTrue(retry1?.url?.contains("c=IOS_PRODUCER") == true)
+        assertEquals(retry1?.url, repo.resolveStreamUrl("v_rot", AudioQuality.HIGH_QUALITY))
+
+        // Attempt 2 prioritizes alternate official ATV track
+        val retry2 = repo.resolveFreshStreamInfo(
+            trackId = "v_rot",
+            title = "Song",
+            artist = "Artist",
+            failedUrl = retry1?.url,
+            attempt = 2,
+        )
+        assertEquals(listOf("VISIONOS", "IOS_PRODUCER", "ALT"), calls)
+        assertEquals("alt_v_rot", retry2?.resolvedVideoId)
+
+        // Fresh retry after an IOS_PRODUCER failure rotates back to VISIONOS first
+        calls.clear()
+        val retryFromProducer = repo.resolveFreshStreamInfo(
+            trackId = "v_rot_2",
+            title = "Song 2",
+            artist = "Artist 2",
+            failedUrl = "https://rr.googlevideo.com/videoplayback?c=IOS_PRODUCER",
+            attempt = 1,
+        )
+        assertEquals(listOf("VISIONOS"), calls)
+        assertTrue(retryFromProducer?.url?.contains("c=VISIONOS") == true)
+    }
+
+    @Test
+    fun testBrowseArtistAndAlbumCoalesceConcurrentCallsRespectTtlAndStillRecordRecent() = runTest {
+        var nowMs = 5_000_000L
+        var artistCalls = 0
+        var albumCalls = 0
+        val gate = CompletableDeferred<Unit>()
+        val fakeDao = FakeRecentArtistsDao()
+
+        val client = object : InnerTubeClient() {
+            override suspend fun browseArtist(browseId: String): OnlineArtistDetail {
+                artistCalls++
+                gate.await()
+                return OnlineArtistDetail(
+                    id = browseId,
+                    name = "Artist #$artistCalls",
+                    avatarUrl = "https://example.com/a.jpg",
+                    description = null,
+                )
+            }
+
+            override suspend fun browseAlbum(browseId: String): OnlineAlbumDetail {
+                albumCalls++
+                gate.await()
+                return OnlineAlbumDetail(
+                    id = browseId,
+                    title = "Album #$albumCalls",
+                    artist = "Artist",
+                    year = "2024",
+                    coverUrl = "https://example.com/alb.jpg",
+                )
+            }
+        }
+
+        val repo = OnlineMusicRepositoryImpl(client = client, recentArtistsDao = fakeDao).apply {
+            clockMs = { nowMs }
+        }
+
+        // Concurrent in-flight calls coalesce to a single network fetch each
+        val a1 = async { repo.browseArtist("UC_COALESCE", recordRecent = true) }
+        val a2 = async { repo.browseArtist("UC_COALESCE", recordRecent = false) }
+        val b1 = async { repo.browseAlbum("MPREb_COALESCE") }
+        val b2 = async { repo.browseAlbum("MPREb_COALESCE") }
+        delay(20)
+        gate.complete(Unit)
+
+        assertEquals("Artist #1", a1.await().name)
+        assertEquals("Artist #1", a2.await().name)
+        assertEquals(1, artistCalls)
+        assertEquals("Album #1", b1.await().title)
+        assertEquals("Album #1", b2.await().title)
+        assertEquals(1, albumCalls)
+        assertEquals(1, repo.recentArtists.first().size)
+
+        // Cached hit still records recent when recordRecent == true
+        repo.removeRecentArtist(RecentArtist("UC_COALESCE", "Artist #1", null, null))
+        assertEquals(0, repo.recentArtists.first().size)
+        repo.browseArtist("UC_COALESCE", recordRecent = true)
+        assertEquals(1, artistCalls)
+        assertEquals(1, repo.recentArtists.first().size)
+
+        // Advancing past 10m expires artist cache and triggers a fresh fetch
+        nowMs += 10L * 60L * 1000L + 1L
+        val refreshedArtist = repo.browseArtist("UC_COALESCE", recordRecent = false)
+        assertEquals("Artist #2", refreshedArtist.name)
+        assertEquals(2, artistCalls)
     }
 }

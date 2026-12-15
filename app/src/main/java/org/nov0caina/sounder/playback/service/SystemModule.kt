@@ -21,12 +21,15 @@ package org.nov0caina.sounder.playback.service
 import android.content.Context
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
-import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import java.util.concurrent.TimeUnit
+import okhttp3.OkHttpClient
 import androidx.media3.datasource.cache.Cache
 import androidx.media3.datasource.cache.CacheDataSink
 import androidx.media3.datasource.cache.CacheDataSource
@@ -50,12 +53,14 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import java.io.File
+import java.io.IOException
 import javax.inject.Singleton
 import kotlinx.coroutines.runBlocking
 import org.nov0caina.sounder.online.OnlineSettings
 import org.nov0caina.sounder.online.cache.RotatingCacheEvictor
 import org.nov0caina.sounder.online.cache.RoutingCacheDataSourceFactory
 import org.nov0caina.sounder.online.cache.StreamingCacheManager
+import org.nov0caina.sounder.online.innertube.InnerTubeClient
 import org.nov0caina.sounder.online.repository.OnlineMusicRepository
 
 @Module
@@ -86,59 +91,106 @@ class SystemModule {
     fun mediaSourceFactory(
         dataSourceFactory: DataSource.Factory,
         extractorsFactory: ExtractorsFactory,
-    ): MediaSource.Factory = ProgressiveMediaSource.Factory(dataSourceFactory, extractorsFactory)
+    ): MediaSource.Factory =
+        ProgressiveMediaSource.Factory(dataSourceFactory, extractorsFactory)
+            .setLoadErrorHandlingPolicy(OnlineStreamLoadErrorHandlingPolicy())
 
     @Provides
+    @Singleton
     fun dataSourceFactory(
         @ApplicationContext context: Context,
         onlineRepository: Lazy<OnlineMusicRepository>,
-        streamingCache: Cache,
+        streamingCache: Lazy<Cache>,
         streamingCacheManager: Lazy<StreamingCacheManager>,
+        sharedOkHttpClient: OkHttpClient,
     ): DataSource.Factory {
-        val httpDataSourceFactory = DefaultHttpDataSource.Factory()
+        val directHttpClient = sharedOkHttpClient.newBuilder()
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+        val directHttpDataSourceFactory = OkHttpDataSource.Factory(directHttpClient)
             .setUserAgent("Sounder")
-            .setAllowCrossProtocolRedirects(true)
-        val directDataSourceFactory = DefaultDataSource.Factory(context, httpDataSourceFactory)
+        val directDataSourceFactory = DefaultDataSource.Factory(context, directHttpDataSourceFactory)
+
+        val streamHttpClient = sharedOkHttpClient.newBuilder()
+            .connectTimeout(STREAM_CONNECT_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+            .readTimeout(STREAM_READ_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+            .followRedirects(true)
+            .followSslRedirects(true)
+            .build()
+        val streamHttpDataSourceFactory = OkHttpDataSource.Factory(streamHttpClient)
+            .setUserAgent(null)
 
         // Upstream factory invoked ONLY on cache misses (never invoked when SimpleCache serves a hit)
-        val resolvingUpstreamFactory = ResolvingDataSource.Factory(httpDataSourceFactory) { dataSpec ->
+        val resolvingUpstreamFactory = ResolvingDataSource.Factory(streamHttpDataSourceFactory) { dataSpec ->
             val uriStr = dataSpec.uri.toString()
             val needsResolution = uriStr.contains("watch?v=") ||
                 uriStr.startsWith("https://music.youtube.com/watch") ||
                 uriStr.startsWith("sounder://") ||
                 isExpiredGoogleVideoUrl(dataSpec.uri)
 
-            if (needsResolution) {
+            val resolvedSpec = if (needsResolution) {
                 val videoId = RoutingCacheDataSourceFactory.extractVideoId(dataSpec)
-                if (!videoId.isNullOrBlank()) {
-                    val streamUrl = runBlocking {
-                        try {
-                            onlineRepository.get().resolveStreamUrl(videoId)
-                        } catch (e: Exception) {
-                            null
-                        }
-                    }
-                    if (!streamUrl.isNullOrBlank()) {
-                        streamingCacheManager.get().recordStreamExtension(videoId, streamUrl)
-                        return@Factory dataSpec.buildUpon()
-                            .setUri(Uri.parse(streamUrl))
-                            .setKey(StreamingCacheManager.cacheKeyFor(videoId))
-                            .build()
+                if (videoId.isNullOrBlank()) {
+                    throw IOException("Missing videoId for stream URI")
+                }
+                val repo = onlineRepository.get()
+                val cachedTrack = repo.getCachedTrack(videoId)
+                val streamUrl = runBlocking {
+                    try {
+                        repo.resolveStreamUrl(
+                            trackId = videoId,
+                            title = cachedTrack?.title,
+                            artist = cachedTrack?.artist,
+                        )
+                    } catch (e: Exception) {
+                        null
                     }
                 }
+                if (streamUrl.isNullOrBlank()) {
+                    throw IOException("Failed to resolve playable stream URL for $videoId")
+                }
+                streamingCacheManager.get().recordStreamExtension(videoId, streamUrl)
+                dataSpec.buildUpon()
+                    .setUri(Uri.parse(streamUrl))
+                    .setKey(StreamingCacheManager.cacheKeyFor(videoId))
+                    .build()
+            } else {
+                dataSpec
             }
-            dataSpec
-        }
 
-        val cacheDataSourceFactory = CacheDataSource.Factory()
-            .setCache(streamingCache)
-            .setUpstreamDataSourceFactory(resolvingUpstreamFactory)
-            .setCacheWriteDataSinkFactory(CacheDataSink.Factory().setCache(streamingCache))
-            .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+            val existingHeaders = resolvedSpec.httpRequestHeaders
+            val updatedHeaders = LinkedHashMap<String, String>(existingHeaders.size + 2).apply {
+                putAll(existingHeaders)
+                if (!containsKey("User-Agent")) {
+                    put("User-Agent", InnerTubeClient.userAgentForStreamUri(resolvedSpec.uri.toString()))
+                }
+                val isGooglevideo = resolvedSpec.uri.host?.contains("googlevideo.com", ignoreCase = true) == true
+                if (
+                    isGooglevideo &&
+                        resolvedSpec.position == 0L &&
+                        resolvedSpec.length == C.LENGTH_UNSET.toLong() &&
+                        keys.none { it.equals("Range", ignoreCase = true) }
+                ) {
+                    // Explicit Range triggers YouTube CDN's unthrottled fast transfer path (~7-10 MB/s vs ~32 KB/s).
+                    put("Range", "bytes=0-")
+                }
+            }
+            resolvedSpec.buildUpon()
+                .setHttpRequestHeaders(updatedHeaders)
+                .build()
+        }
 
         return RoutingCacheDataSourceFactory(
             directDataSourceFactory = directDataSourceFactory,
-            cacheDataSourceFactory = cacheDataSourceFactory,
+            cacheDataSourceFactoryProvider = {
+                val cache = streamingCache.get()
+                CacheDataSource.Factory()
+                    .setCache(cache)
+                    .setUpstreamDataSourceFactory(resolvingUpstreamFactory)
+                    .setCacheWriteDataSinkFactory(CacheDataSink.Factory().setCache(cache))
+                    .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+            },
             downloadedFileProvider = { videoId ->
                 val sp = context.getSharedPreferences("sounder_downloads_store", Context.MODE_PRIVATE)
                 val localPath = sp.getString(videoId, null) ?: sp.getString("path_$videoId", null)
@@ -156,6 +208,11 @@ class SystemModule {
         val expireSec = uri.getQueryParameter("expire")?.toLongOrNull() ?: return false
         val nowSec = System.currentTimeMillis() / 1000L
         return expireSec <= nowSec + 60L
+    }
+
+    private companion object {
+        const val STREAM_CONNECT_TIMEOUT_MS = 12_000
+        const val STREAM_READ_TIMEOUT_MS = 15_000
     }
 
     @Provides

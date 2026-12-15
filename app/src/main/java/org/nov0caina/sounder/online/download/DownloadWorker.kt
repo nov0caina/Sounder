@@ -20,7 +20,12 @@ import java.io.FileOutputStream
 import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
@@ -35,6 +40,7 @@ import org.nov0caina.sounder.online.innertube.InnerTubeClient
 import org.nov0caina.sounder.online.innertube.InnerTubeParser
 import org.nov0caina.sounder.online.lyrics.LrcLibClient
 import org.nov0caina.sounder.online.lyrics.LyricsSanitizer
+import org.nov0caina.sounder.online.repository.OnlineMusicRepository
 import org.nov0caina.sounder.support.SupportMilestoneManager
 import org.oxycblt.musikr.metadata.TagLibJNI
 import timber.log.Timber as L
@@ -50,6 +56,8 @@ interface DownloadWorkerEntryPoint {
     fun downloadManager(): DownloadManager
     fun artistCoverResolver(): ArtistCoverResolver
     fun supportMilestoneManager(): SupportMilestoneManager
+    fun okHttpClient(): OkHttpClient
+    fun onlineMusicRepository(): OnlineMusicRepository
 }
 
 class DownloadWorker(
@@ -79,7 +87,17 @@ class DownloadWorker(
         const val KEY_YEAR = "year"
         const val KEY_ARTIST_ID = "artist_id"
         const val KEY_RESOLVED_TRACK_ID = "resolved_track_id"
+        const val KEY_DID_USE_NETWORK = "did_use_network"
         private const val MAX_RETRY_ATTEMPTS = 6
+        private val ITUNES_YEAR_REGEX = Regex("\\b(19|20)\\d{2}\\b")
+        private val SAFE_TEMP_ID_REGEX = Regex("[^a-zA-Z0-9._-]")
+        private val SANITIZE_FILENAME_REGEX = Regex("""[\\/:*?"<>|]""")
+        private val backgroundEnrichmentScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        private sealed class DownloadAttemptResult {
+            data class Success(val file: File, val audioExtension: String) : DownloadAttemptResult()
+            data class Failed(val httpCode: Int? = null, val cancelled: Boolean = false) : DownloadAttemptResult()
+        }
 
         private data class ITunesMeta(
             val genre: String?,
@@ -103,6 +121,9 @@ class DownloadWorker(
         val notificationId = trackId.hashCode()
         ensureNotificationChannel()
 
+        var shouldNotifyFinished = false
+        var didUseNetwork = false
+
         try {
             try {
                 setForeground(createForegroundInfo(notificationId, title, artist, 0))
@@ -110,7 +131,8 @@ class DownloadWorker(
                 L.w(e, "Failed to set foreground info for download")
             }
 
-            val okHttpClient = OkHttpClient.Builder()
+            val sharedHttpClient = entryPoint.okHttpClient()
+            val okHttpClient = sharedHttpClient.newBuilder()
                 .connectTimeout(30, TimeUnit.SECONDS)
                 .readTimeout(60, TimeUnit.SECONDS)
                 .build()
@@ -127,67 +149,252 @@ class DownloadWorker(
 
             // 1. Resolve Metadata via iTunes Search API (skip when offline & promoting from cache)
             val resolvedTitle = LyricsSanitizer.cleanTitle(title, artist)
+            val safeTrackTempKey = "dl_${trackId.replace(SAFE_TEMP_ID_REGEX, "_")}"
             val isNetworkAvailable = org.nov0caina.sounder.util.NetworkUtil.isConnected(context)
             val needsITunes = isNetworkAvailable && !isFullyCached &&
                 (effectiveAlbum.isNullOrBlank() || effectiveAlbum.equals("Single", ignoreCase = true) || effectiveArtworkUrl.isNullOrBlank() || effectiveTrackNumber <= 0 || effectiveYear <= 0)
             val itunesClient = if (needsITunes) {
-                OkHttpClient.Builder()
+                sharedHttpClient.newBuilder()
                     .connectTimeout(3, TimeUnit.SECONDS)
                     .readTimeout(3, TimeUnit.SECONDS)
                     .build()
             } else null
 
-            val itunesMeta = if (needsITunes && itunesClient != null) {
-                withTimeoutOrNull(2500L) {
-                    fetchITunesMetadata(itunesClient, artist, resolvedTitle)
+            val providedArtwork = if (!effectiveArtworkUrl.isNullOrBlank()) {
+                InnerTubeParser.upgradeArtworkResolution(effectiveArtworkUrl)
+            } else {
+                null
+            }
+
+            // 1. Run metadata (iTunes), cover bytes, lyrics, and audio acquisition concurrently
+            var resolvedTrackId = trackId
+            var resolvedDurationMs = durationMs
+
+            lateinit var acquiredAudio: ResolvedDownloadAudio
+            var itunesMeta: ITunesMeta? = null
+            var coverBytes: ByteArray? = null
+            var lyricsContent: String? = null
+
+            val audioOrNull = coroutineScope {
+                val itunesDeferred = async {
+                    if (needsITunes && itunesClient != null) {
+                        withTimeoutOrNull(2500L) {
+                            fetchITunesMetadata(itunesClient, artist, resolvedTitle)
+                        }
+                    } else null
                 }
-            } else null
+
+                val coverDeferred = async {
+                    var bytes: ByteArray? = cacheManager.getCachedCoverBytes(trackId)
+                    if (bytes == null && isNetworkAvailable) {
+                        val candidateUrls = LinkedHashSet<String>()
+                        if (!providedArtwork.isNullOrBlank()) candidateUrls.add(providedArtwork)
+                        val iTunesArt = if (providedArtwork.isNullOrBlank()) itunesDeferred.await()?.artworkUrl else null
+                        if (!iTunesArt.isNullOrBlank()) candidateUrls.add(iTunesArt)
+                        for (artUrl in candidateUrls) {
+                            try {
+                                val coverReq = Request.Builder()
+                                    .url(artUrl)
+                                    .header("User-Agent", "Mozilla/5.0")
+                                    .build()
+                                okHttpClient.newCall(coverReq).execute().use { res ->
+                                    if (res.isSuccessful) {
+                                        bytes = res.body?.bytes()
+                                    }
+                                }
+                                if (bytes != null) break
+                            } catch (e: Exception) {
+                                L.w(e, "Failed to download artwork from %s", artUrl)
+                            }
+                        }
+                        if (bytes == null) {
+                            val fallbackUrl = itunesDeferred.await()?.artworkUrl
+                            if (!fallbackUrl.isNullOrBlank() && fallbackUrl !in candidateUrls) {
+                                try {
+                                    val fallbackReq = Request.Builder()
+                                        .url(fallbackUrl)
+                                        .header("User-Agent", "Mozilla/5.0")
+                                        .build()
+                                    okHttpClient.newCall(fallbackReq).execute().use { res ->
+                                        if (res.isSuccessful) {
+                                            bytes = res.body?.bytes()
+                                        }
+                                    }
+                                } catch (e: Exception) {
+                                    L.w(e, "Failed to download fallback artwork from %s", fallbackUrl)
+                                }
+                            }
+                        }
+                    }
+                    bytes
+                }
+
+                val lyricsDeferred = async {
+                    try {
+                        val cachedLrc = cacheManager.getCachedLyricsRaw(trackId)
+                        if (!cachedLrc.isNullOrBlank()) {
+                            cachedLrc
+                        } else if (isNetworkAvailable) {
+                            withTimeoutOrNull(2500L) {
+                                val meta = itunesDeferred.await()
+                                val lyricsAlbum = effectiveAlbum?.takeIf { it.isNotBlank() && !it.equals("Single", ignoreCase = true) }
+                                    ?: meta?.album?.takeIf { it.isNotBlank() }
+                                    ?: effectiveAlbum?.takeIf { it.isNotBlank() }
+                                    ?: "Single"
+                                val durationSec = if (durationMs > 0) (durationMs / 1000).toInt() else null
+                                val lyricsResult = entryPoint.lrcLibClient().getLyrics(
+                                    trackName = resolvedTitle,
+                                    artistName = artist,
+                                    albumName = lyricsAlbum,
+                                    durationSeconds = durationSec
+                                )
+                                when {
+                                    lyricsResult.hasSyncedLyrics -> lyricsResult.syncedLyrics.joinToString("\n") { line ->
+                                        val minutes = line.timeMs / 60_000
+                                        val seconds = (line.timeMs % 60_000) / 1000
+                                        val hundredths = (line.timeMs % 1000) / 10
+                                        String.format("[%02d:%02d.%02d] %s", minutes, seconds, hundredths, line.text)
+                                    }
+                                    lyricsResult.hasPlainLyrics -> lyricsResult.plainLyrics.orEmpty()
+                                    else -> null
+                                }
+                            }
+                        } else {
+                            null
+                        }
+                    } catch (e: Exception) {
+                        L.w(e, "Could not resolve lyrics for %s", resolvedTitle)
+                        null
+                    }
+                }
+
+                val audioDeferred = async {
+                    CacheDownloadPromoter.acquireAudio(
+                        trackId = trackId,
+                        tempDir = context.cacheDir,
+                        baseFileName = safeTrackTempKey,
+                        isFullyCached = { id -> cacheManager.isTrackFullyCached(id) },
+                        shouldPromoteFromCache = { id ->
+                            if (!isNetworkAvailable || entryPoint.downloadManager().isAtvVerified(id)) {
+                                true
+                            } else {
+                                val meta = entryPoint.innerTubeClient().inspectTrackVideoType(id)
+                                if (meta?.isNonAtvVideo == true) {
+                                    cacheManager.removeCachedTrack(id)
+                                    false
+                                } else {
+                                    if (meta != null) {
+                                        entryPoint.downloadManager().markAtvVerified(id)
+                                    }
+                                    true
+                                }
+                            }
+                        },
+                        copyFromCache = { id, dest -> cacheManager.copyCachedAudioToFile(id, dest) },
+                        detectExtension = { file ->
+                            StreamingCacheManager.detectAudioExtension(file, cachedEntity?.audioExtension ?: "opus")
+                        },
+                        networkDownload = {
+                            val quality = entryPoint.onlineSettings().audioQuality
+                            val repo = entryPoint.onlineMusicRepository()
+                            val initialInfo = repo.resolveStreamInfo(trackId, quality, title, artist)
+                                ?: return@acquireAudio null
+
+                            suspend fun tryAcquireFromStreamInfo(
+                                streamInfo: org.nov0caina.sounder.online.model.StreamInfo
+                            ): DownloadAttemptResult {
+                                val streamUrl = streamInfo.url
+                                if (streamUrl.isBlank()) {
+                                    return DownloadAttemptResult.Failed()
+                                }
+                                resolvedTrackId = streamInfo.resolvedVideoId?.takeIf { it.isNotBlank() } ?: trackId
+                                if (streamInfo.durationMs > 0L) {
+                                    resolvedDurationMs = streamInfo.durationMs
+                                }
+                                val ext = StreamDownloadHelper.audioExtensionForStreamUrl(streamUrl)
+                                val tempFile = File(context.cacheDir, "$safeTrackTempKey.$ext.tmp")
+                                val attemptResult = downloadStreamToFile(
+                                    okHttpClient = okHttpClient,
+                                    streamUrl = streamUrl,
+                                    audioExtension = ext,
+                                    tempFile = tempFile,
+                                    notificationId = notificationId,
+                                    title = title,
+                                    artist = artist,
+                                )
+                                if (attemptResult !is DownloadAttemptResult.Success) {
+                                    tempFile.delete()
+                                }
+                                return attemptResult
+                            }
+
+                            var attemptResult = tryAcquireFromStreamInfo(initialInfo)
+                            if (attemptResult is DownloadAttemptResult.Failed && !attemptResult.cancelled && !isStopped) {
+                                L.w(
+                                    "Download stream failed for %s (http=%s); rotating client via resolveFreshStreamInfo",
+                                    trackId,
+                                    attemptResult.httpCode,
+                                )
+                                val freshInfo = repo.resolveFreshStreamInfo(
+                                    trackId = trackId,
+                                    title = title,
+                                    artist = artist,
+                                    failedUrl = initialInfo.url,
+                                    attempt = 1,
+                                )
+                                if (freshInfo != null && freshInfo.url.isNotBlank()) {
+                                    attemptResult = tryAcquireFromStreamInfo(freshInfo)
+                                }
+                            }
+
+                            val successResult = attemptResult as? DownloadAttemptResult.Success
+                            if (successResult != null && successResult.file.exists() && successResult.file.length() > 0L) {
+                                ResolvedDownloadAudio(
+                                    tempFile = successResult.file,
+                                    audioExtension = successResult.audioExtension,
+                                    promotedFromCache = false,
+                                )
+                            } else {
+                                null
+                            }
+                        }
+                    )
+                }
+
+                val audio = audioDeferred.await()
+                if (audio == null) {
+                    itunesDeferred.cancel()
+                    coverDeferred.cancel()
+                    lyricsDeferred.cancel()
+                    null
+                } else {
+                    itunesMeta = itunesDeferred.await()
+                    coverBytes = coverDeferred.await()
+                    lyricsContent = lyricsDeferred.await()
+                    audio
+                }
+            }
+
+            if (audioOrNull == null) {
+                notificationManager.cancel(notificationId)
+                return@withContext if (!isStopped && runAttemptCount < MAX_RETRY_ATTEMPTS) {
+                    L.w("Recoverable stream acquisition failure for %s (attempt %d); scheduling retry", title, runAttemptCount)
+                    Result.retry()
+                } else {
+                    didUseNetwork = !isFullyCached && !isStopped
+                    shouldNotifyFinished = true
+                    Result.failure(
+                        workDataOf(KEY_ERROR to if (isStopped) "Cancelled" else "Failed to acquire audio stream")
+                    )
+                }
+            }
+            acquiredAudio = audioOrNull
 
             val resolvedGenre = itunesMeta?.genre
             val resolvedAlbum = effectiveAlbum?.takeIf { it.isNotBlank() && !it.equals("Single", ignoreCase = true) }
                 ?: itunesMeta?.album?.takeIf { it.isNotBlank() }
                 ?: effectiveAlbum?.takeIf { it.isNotBlank() }
                 ?: "Single"
-            val providedArtwork = if (!effectiveArtworkUrl.isNullOrBlank()) {
-                InnerTubeParser.upgradeArtworkResolution(effectiveArtworkUrl)
-            } else {
-                null
-            }
-            val bestArtworkUrl = providedArtwork ?: itunesMeta?.artworkUrl
-
-            // 2. Fetch Cover Artwork Bytes Upfront (prioritize local streaming cache, then verified artwork, then iTunes)
-            var coverBytes: ByteArray? = cacheManager.getCachedCoverBytes(trackId)
-            if (coverBytes == null && isNetworkAvailable && !bestArtworkUrl.isNullOrBlank()) {
-                try {
-                    val coverReq = Request.Builder()
-                        .url(bestArtworkUrl)
-                        .header("User-Agent", "Mozilla/5.0")
-                        .build()
-                    okHttpClient.newCall(coverReq).execute().use { res ->
-                        if (res.isSuccessful) {
-                            coverBytes = res.body?.bytes()
-                        }
-                    }
-                } catch (e: Exception) {
-                    L.w(e, "Failed to download artwork from %s", bestArtworkUrl)
-                }
-            }
-            val fallbackArtworkUrl = itunesMeta?.artworkUrl
-            if (coverBytes == null && isNetworkAvailable && !fallbackArtworkUrl.isNullOrBlank() && fallbackArtworkUrl != bestArtworkUrl) {
-                try {
-                    val fallbackReq = Request.Builder()
-                        .url(fallbackArtworkUrl)
-                        .header("User-Agent", "Mozilla/5.0")
-                        .build()
-                    okHttpClient.newCall(fallbackReq).execute().use { res ->
-                        if (res.isSuccessful) {
-                            coverBytes = res.body?.bytes()
-                        }
-                    }
-                } catch (e: Exception) {
-                    L.w(e, "Failed to download fallback artwork from %s", fallbackArtworkUrl)
-                }
-            }
 
             // 3. Prepare Destination Folder
             val targetStorage = entryPoint.onlineSettings().downloadStorage
@@ -210,114 +417,6 @@ class DownloadWorker(
                 "${String.format("%02d", trackNumber)} - $sanitizedTitle"
             } else {
                 "$sanitizedArtist - $sanitizedTitle"
-            }
-
-            // 4. Acquire Audio: promote directly from streaming cache when complete & ATV-verified, otherwise stream over HTTPS
-            var resolvedTrackId = trackId
-            var resolvedDurationMs = durationMs
-            val acquiredAudio = CacheDownloadPromoter.acquireAudio(
-                trackId = trackId,
-                tempDir = context.cacheDir,
-                baseFileName = baseFileName,
-                isFullyCached = { id -> cacheManager.isTrackFullyCached(id) },
-                shouldPromoteFromCache = { id ->
-                    if (!isNetworkAvailable || entryPoint.downloadManager().isAtvVerified(id)) {
-                        true
-                    } else {
-                        val meta = entryPoint.innerTubeClient().inspectTrackVideoType(id)
-                        if (meta?.isNonAtvVideo == true) {
-                            cacheManager.removeCachedTrack(id)
-                            false
-                        } else {
-                            if (meta != null) {
-                                entryPoint.downloadManager().markAtvVerified(id)
-                            }
-                            true
-                        }
-                    }
-                },
-                copyFromCache = { id, dest -> cacheManager.copyCachedAudioToFile(id, dest) },
-                detectExtension = { file ->
-                    StreamingCacheManager.detectAudioExtension(file, cachedEntity?.audioExtension ?: "opus")
-                },
-                networkDownload = {
-                    val quality = entryPoint.onlineSettings().audioQuality
-                    val streamInfo = entryPoint.innerTubeClient().resolveStreamInfo(trackId, quality, title, artist)
-                        ?: return@acquireAudio null
-                    val streamUrl = streamInfo.url
-                    if (streamUrl.isBlank()) return@acquireAudio null
-                    resolvedTrackId = streamInfo.resolvedVideoId?.takeIf { it.isNotBlank() } ?: trackId
-                    if (streamInfo.durationMs > 0L) {
-                        resolvedDurationMs = streamInfo.durationMs
-                    }
-                    val ext = if (streamUrl.contains("itag=140") || streamUrl.contains("itag=18") || streamUrl.contains("mp4")) {
-                        "m4a"
-                    } else {
-                        "opus"
-                    }
-                    val tempFile = File(context.cacheDir, "$baseFileName.$ext.tmp")
-                    val request = Request.Builder()
-                        .url(streamUrl)
-                        .header("User-Agent", "Mozilla/5.0")
-                        .build()
-
-                    var downloadOk = false
-                    okHttpClient.newCall(request).execute().use { response ->
-                        if (!response.isSuccessful) {
-                            L.w("HTTP error downloading %s: %d", trackId, response.code)
-                            return@use
-                        }
-                        val body = response.body ?: return@use
-                        val contentLength = body.contentLength()
-                        body.byteStream().use { input ->
-                            FileOutputStream(tempFile).use { output ->
-                                val buffer = ByteArray(8192)
-                                var bytesRead: Int
-                                var totalRead = 0L
-                                var lastReportedProgress = -1
-
-                                while (input.read(buffer).also { bytesRead = it } != -1) {
-                                    if (isStopped) {
-                                        tempFile.delete()
-                                        return@use
-                                    }
-
-                                    output.write(buffer, 0, bytesRead)
-                                    totalRead += bytesRead
-
-                                    if (contentLength > 0) {
-                                        val progress = ((totalRead * 95) / contentLength).toInt().coerceIn(0, 95)
-                                        if (progress - lastReportedProgress >= 10 || (progress >= 95 && progress != lastReportedProgress)) {
-                                            lastReportedProgress = progress
-                                            setProgress(workDataOf(KEY_PROGRESS to progress))
-                                            notificationManager.notify(
-                                                notificationId,
-                                                buildNotification(title, artist, progress, false)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        downloadOk = tempFile.exists() && tempFile.length() > 0L
-                    }
-                    if (downloadOk) {
-                        ResolvedDownloadAudio(tempFile = tempFile, audioExtension = ext, promotedFromCache = false)
-                    } else {
-                        tempFile.delete()
-                        null
-                    }
-                }
-            ) ?: run {
-                notificationManager.cancel(notificationId)
-                return@withContext if (!isStopped && runAttemptCount < MAX_RETRY_ATTEMPTS) {
-                    L.w("Recoverable stream acquisition failure for %s (attempt %d); scheduling retry", title, runAttemptCount)
-                    Result.retry()
-                } else {
-                    Result.failure(
-                        workDataOf(KEY_ERROR to if (isStopped) "Cancelled" else "Failed to acquire audio stream")
-                    )
-                }
             }
 
             val tempFile = acquiredAudio.tempFile
@@ -390,38 +489,14 @@ class DownloadWorker(
             }
             tempFile.delete()
 
-            // 6. Save Lyrics (reuse cached .lrc first, fallback to LrcLib when online)
-            try {
-                val cachedLrc = cacheManager.getCachedLyricsRaw(trackId)
-                if (!cachedLrc.isNullOrBlank()) {
-                    File(targetDir, "$baseFileName.lrc").writeText(cachedLrc)
-                } else if (isNetworkAvailable) {
-                    withTimeoutOrNull(2000L) {
-                        val durationSec = if (resolvedDurationMs > 0) (resolvedDurationMs / 1000).toInt() else null
-                        val lyricsResult = entryPoint.lrcLibClient().getLyrics(
-                            trackName = resolvedTitle,
-                            artistName = artist,
-                            albumName = resolvedAlbum,
-                            durationSeconds = durationSec
-                        )
-
-                        if (lyricsResult.hasSyncedLyrics) {
-                            val lrcFile = File(targetDir, "$baseFileName.lrc")
-                            val lrcContent = lyricsResult.syncedLyrics.joinToString("\n") { line ->
-                                val minutes = line.timeMs / 60_000
-                                val seconds = (line.timeMs % 60_000) / 1000
-                                val hundredths = (line.timeMs % 1000) / 10
-                                String.format("[%02d:%02d.%02d] %s", minutes, seconds, hundredths, line.text)
-                            }
-                            lrcFile.writeText(lrcContent)
-                        } else if (lyricsResult.hasPlainLyrics) {
-                            val txtFile = File(targetDir, "$baseFileName.lrc")
-                            txtFile.writeText(lyricsResult.plainLyrics.orEmpty())
-                        }
-                    }
+            // 6. Save Lyrics (already resolved in parallel with audio acquisition)
+            val resolvedLyrics = lyricsContent
+            if (!resolvedLyrics.isNullOrBlank()) {
+                try {
+                    File(targetDir, "$baseFileName.lrc").writeText(resolvedLyrics)
+                } catch (e: Exception) {
+                    L.w(e, "Could not save lyrics for %s", baseFileName)
                 }
-            } catch (e: Exception) {
-                L.w(e, "Could not save lyrics for %s", baseFileName)
             }
 
             // Free rotating cache slot when promoted to permanent download
@@ -442,20 +517,23 @@ class DownloadWorker(
                 }
             }
 
-            // 8. Opportunistically cache artist profile photo when online & not locked
+            // 8. Cache artist profile photo asynchronously off the sequential batch queue critical path
             if (savedSuccessfully) {
                 entryPoint.downloadManager().markAtvVerified(resolvedTrackId)
                 entryPoint.supportMilestoneManager().recordCompletedDownload()
-                try {
-                    withTimeoutOrNull(4000L) {
-                        entryPoint.artistCoverResolver().cacheFromKnownArtist(
-                            artistName = artist,
-                            artistId = effectiveArtistId,
-                            avatarUrl = null,
-                        )
+                val artistCoverResolver = entryPoint.artistCoverResolver()
+                backgroundEnrichmentScope.launch {
+                    try {
+                        withTimeoutOrNull(4000L) {
+                            artistCoverResolver.cacheFromKnownArtist(
+                                artistName = artist,
+                                artistId = effectiveArtistId,
+                                avatarUrl = null,
+                            )
+                        }
+                    } catch (e: Exception) {
+                        L.w(e, "Opportunistic artist cover cache failed for %s", artist)
                     }
-                } catch (e: Exception) {
-                    L.w(e, "Opportunistic artist cover cache failed for %s", artist)
                 }
             }
 
@@ -479,15 +557,21 @@ class DownloadWorker(
                 buildNotification(title, artist, 100, true)
             )
 
+            didUseNetwork = !acquiredAudio.promotedFromCache
+            shouldNotifyFinished = true
+
             Result.success(
                 workDataOf(
                     KEY_LOCAL_PATH to audioFile.absolutePath,
                     KEY_PROGRESS to 100,
-                    KEY_RESOLVED_TRACK_ID to resolvedTrackId
+                    KEY_RESOLVED_TRACK_ID to resolvedTrackId,
+                    KEY_DID_USE_NETWORK to didUseNetwork
                 )
             )
         } catch (e: kotlinx.coroutines.CancellationException) {
             notificationManager.cancel(notificationId)
+            didUseNetwork = false
+            shouldNotifyFinished = true
             throw e
         } catch (e: Exception) {
             L.e(e, "Error downloading track: %s", title)
@@ -495,7 +579,17 @@ class DownloadWorker(
             if (!isStopped && runAttemptCount < MAX_RETRY_ATTEMPTS) {
                 Result.retry()
             } else {
+                didUseNetwork = true
+                shouldNotifyFinished = true
                 Result.failure(workDataOf(KEY_ERROR to (e.message ?: "Unknown error")))
+            }
+        } finally {
+            if (shouldNotifyFinished) {
+                try {
+                    entryPoint.downloadManager().onNetworkDownloadFinished(trackId, didUseNetwork)
+                } catch (e: Exception) {
+                    L.w(e, "Failed notifying DownloadManager of finished track %s", trackId)
+                }
             }
         }
     }
@@ -529,7 +623,7 @@ class DownloadWorker(
                                 ?.replace("100x100bb", "600x600bb")
                             val itunesTrack = item.optInt("trackNumber", 0).takeIf { it > 0 }
                             val itunesDate = item.optString("releaseDate")
-                            val itunesYear = Regex("\\b(19|20)\\d{2}\\b").find(itunesDate)?.value?.toIntOrNull()
+                            val itunesYear = ITUNES_YEAR_REGEX.find(itunesDate)?.value?.toIntOrNull()
                             return ITunesMeta(
                                 genre = genre,
                                 album = album,
@@ -563,7 +657,7 @@ class DownloadWorker(
                                 ?.replace("100x100bb", "600x600bb")
                             val itunesTrack = item.optInt("trackNumber", 0).takeIf { it > 0 }
                             val itunesDate = item.optString("releaseDate")
-                            val itunesYear = Regex("\\b(19|20)\\d{2}\\b").find(itunesDate)?.value?.toIntOrNull()
+                            val itunesYear = ITUNES_YEAR_REGEX.find(itunesDate)?.value?.toIntOrNull()
                             return ITunesMeta(
                                 genre = genre,
                                 album = album,
@@ -635,8 +729,157 @@ class DownloadWorker(
         return builder.build()
     }
 
+    private suspend fun downloadStreamToFile(
+        okHttpClient: OkHttpClient,
+        streamUrl: String,
+        audioExtension: String,
+        tempFile: File,
+        notificationId: Int,
+        title: String,
+        artist: String,
+    ): DownloadAttemptResult {
+        val userAgent = InnerTubeClient.userAgentForStreamUri(streamUrl)
+        var expectedTotalBytes = StreamDownloadHelper.parseClenFromUrl(streamUrl) ?: -1L
+        var totalRead = 0L
+        var lastReportedProgress = -1
+        val buffer = ByteArray(8192)
+
+        tempFile.delete()
+        FileOutputStream(tempFile).use { output ->
+            while (true) {
+                if (isStopped) {
+                    return DownloadAttemptResult.Failed(cancelled = true)
+                }
+                val chunkEnd = if (expectedTotalBytes > 0L) {
+                    minOf(totalRead + StreamDownloadHelper.CHUNK_SIZE_BYTES - 1L, expectedTotalBytes - 1L)
+                } else {
+                    totalRead + StreamDownloadHelper.CHUNK_SIZE_BYTES - 1L
+                }
+                if (expectedTotalBytes > 0L && totalRead >= expectedTotalBytes) {
+                    break
+                }
+
+                val request = Request.Builder()
+                    .url(streamUrl)
+                    .header("User-Agent", userAgent)
+                    .header("Range", "bytes=$totalRead-$chunkEnd")
+                    .build()
+
+                var finishedFull200 = false
+                var chunkBytesRead = 0L
+                val failure = try {
+                    okHttpClient.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) {
+                            L.w("HTTP error downloading %s at byte %d: %d", title, totalRead, response.code)
+                            return@use DownloadAttemptResult.Failed(httpCode = response.code)
+                        }
+                        val body = response.body ?: return@use DownloadAttemptResult.Failed()
+                        val code = response.code
+                        if (code == 206) {
+                            val rangeTotal = StreamDownloadHelper.parseContentRangeTotalLength(
+                                response.header("Content-Range")
+                            )
+                            if (rangeTotal != null && rangeTotal > 0L) {
+                                expectedTotalBytes = rangeTotal
+                            }
+                        } else if (code == 200) {
+                            val bodyLen = body.contentLength()
+                            if (bodyLen > 0L) {
+                                expectedTotalBytes = bodyLen
+                            }
+                            finishedFull200 = true
+                        }
+
+                        body.byteStream().use { input ->
+                            var read: Int
+                            while (input.read(buffer).also { read = it } != -1) {
+                                if (isStopped) {
+                                    return@use DownloadAttemptResult.Failed(cancelled = true)
+                                }
+                                output.write(buffer, 0, read)
+                                totalRead += read
+                                chunkBytesRead += read
+
+                                if (expectedTotalBytes > 0L) {
+                                    val progress = ((totalRead * 95L) / expectedTotalBytes).toInt().coerceIn(0, 95)
+                                    if (progress - lastReportedProgress >= 10 || (progress >= 95 && progress != lastReportedProgress)) {
+                                        lastReportedProgress = progress
+                                        setProgress(workDataOf(KEY_PROGRESS to progress))
+                                        notificationManager.notify(
+                                            notificationId,
+                                            buildNotification(title, artist, progress, false)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        null
+                    }
+                } catch (e: Exception) {
+                    L.w(e, "Stream download chunk error for %s at byte %d", title, totalRead)
+                    DownloadAttemptResult.Failed()
+                }
+
+                if (failure != null) {
+                    return failure
+                }
+                if (finishedFull200) {
+                    break
+                }
+                if (expectedTotalBytes > 0L && totalRead >= expectedTotalBytes) {
+                    break
+                }
+                if (chunkBytesRead <= 0L) {
+                    break
+                }
+            }
+        }
+
+        return if (StreamDownloadHelper.isTransferComplete(totalRead, expectedTotalBytes)) {
+            DownloadAttemptResult.Success(tempFile, audioExtension)
+        } else {
+            L.w("Incomplete stream transfer for %s: read=%d expected=%d", title, totalRead, expectedTotalBytes)
+            DownloadAttemptResult.Failed()
+        }
+    }
+
     private fun sanitizeFileName(name: String): String {
-        return name.replace(Regex("""[\\/:*?"<>|]"""), "_").trim()
+        return name.replace(SANITIZE_FILENAME_REGEX, "_").trim()
+    }
+}
+
+internal object StreamDownloadHelper {
+    const val CHUNK_SIZE_BYTES = 1024L * 1024L
+    private val CONTENT_RANGE_TOTAL_REGEX = Regex("""^bytes\s+\d+-\d+/(\d+)$""", RegexOption.IGNORE_CASE)
+    private val CLEN_PARAM_REGEX = Regex("""[?&]clen=(\d+)""")
+
+    fun parseContentRangeTotalLength(contentRange: String?): Long? {
+        if (contentRange.isNullOrBlank()) return null
+        val match = CONTENT_RANGE_TOTAL_REGEX.matchEntire(contentRange.trim()) ?: return null
+        return match.groupValues.getOrNull(1)?.toLongOrNull()?.takeIf { it > 0L }
+    }
+
+    fun parseClenFromUrl(url: String?): Long? {
+        if (url.isNullOrBlank()) return null
+        val match = CLEN_PARAM_REGEX.find(url) ?: return null
+        return match.groupValues.getOrNull(1)?.toLongOrNull()?.takeIf { it > 0L }
+    }
+
+    fun isTransferComplete(bytesWritten: Long, expectedTotalBytes: Long): Boolean {
+        return bytesWritten > 0L && (expectedTotalBytes <= 0L || bytesWritten >= expectedTotalBytes)
+    }
+
+    fun audioExtensionForStreamUrl(streamUrl: String): String {
+        return if (
+            streamUrl.contains("itag=140") ||
+                streamUrl.contains("itag=139") ||
+                streamUrl.contains("itag=18") ||
+                streamUrl.contains("mp4")
+        ) {
+            "m4a"
+        } else {
+            "opus"
+        }
     }
 }
 
