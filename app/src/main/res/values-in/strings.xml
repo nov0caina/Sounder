@@ -638,4 +638,31 @@ PERINGATAN: Hati-hati saat mengontrol layanan ini, jika Anda menutupnya dan kemu
     <string name="err_playback_unplayable_queue">Tidak dapat memutar trek dalam antrean</string>
     <string name="btn_loading">Memuat…</string>
     <string name="desc_loading_playback">Memuat pemutaran</string>
+    <string name="lbl_filter_favorites">Favorit</string>
+    <string name="lbl_filter_downloaded">Diunduh</string>
+    <string name="lbl_save_to_library">Simpan ke koleksi</string>
+    <string name="lbl_remove_from_library">Hapus dari koleksi</string>
+    <string name="msg_album_saved_to_library">Disimpan ke koleksi</string>
+    <string name="msg_album_removed_from_library">Dihapus dari koleksi</string>
+    <string name="desc_album_status_downloaded">Diunduh</string>
+    <string name="desc_album_status_partial">Diunduh sebagian</string>
+    <string name="desc_album_status_online">Hanya online</string>
+    <string name="lng_empty_albums_filtered">Tidak ada album yang cocok</string>
+    <string name="error_no_offline_tracks_in_album">Tidak ada lagu yang diunduh di album ini</string>
+
+    <string name="lbl_download_playlist">Unduh playlist</string>
+    <string name="lbl_download_playlist_remaining">Unduh sisanya (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Batalkan unduhan</string>
+    <string name="lbl_delete_playlist_downloads">Hapus unduhan playlist</string>
+    <string name="desc_playlist_downloading_progress">Mengunduh playlist (%1$d dari %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">%1$d lagu ditambahkan ke antrean unduhan</string>
+    <string name="msg_playlist_already_downloaded">Playlist sudah diunduh</string>
+    <string name="msg_playlist_downloads_cancelled">Unduhan playlist dibatalkan</string>
+    <string name="msg_playlist_downloads_deleted">Unduhan playlist dihapus</string>
+    <string name="dialog_batch_download_cellular_message">Unduh hanya lewat Wi-Fi aktif. %1$d lagu memerlukan data seluler. Ingin mengunduh sekarang atau menunggu Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">Unduhan playlist sedang berlangsung</string>
+    <string name="dialog_playlist_downloading_message">Beberapa lagu di playlist ini sedang antre atau diunduh. Anda dapat mengunduhnya sekarang lewat data seluler atau membatalkan unduhan tertunda untuk playlist ini.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Hapus %1$d lagu yang diunduh dari playlist ini? Lagu akan tetap ada di playlist untuk streaming online, dan file lokal pribadi Anda tidak akan dihapus.</string>
+    <string name="lbl_download_selected">Unduh yang dipilih</string>
+    <string name="lbl_download_selected_count">Unduh (%1$d)</string>
 </resources>

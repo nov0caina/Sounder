@@ -635,4 +635,31 @@ FIGYELEM: Légy óvatos a szolgáltatás vezérlésével, mert ha bezárod, majd
     <string name="err_playback_unplayable_queue">A sorban lévő számok lejátszása sikertelen</string>
     <string name="btn_loading">Betöltés…</string>
     <string name="desc_loading_playback">Lejátszás betöltése</string>
+    <string name="lbl_filter_favorites">Kedvencek</string>
+    <string name="lbl_filter_downloaded">Letöltött</string>
+    <string name="lbl_save_to_library">Mentés a könyvtárba</string>
+    <string name="lbl_remove_from_library">Eltávolítás a könyvtárból</string>
+    <string name="msg_album_saved_to_library">Mentve a könyvtárba</string>
+    <string name="msg_album_removed_from_library">Eltávolítva a könyvtárból</string>
+    <string name="desc_album_status_downloaded">Letöltve</string>
+    <string name="desc_album_status_partial">Részben letöltve</string>
+    <string name="desc_album_status_online">Csak online</string>
+    <string name="lng_empty_albums_filtered">Nincs megfelelő album</string>
+    <string name="error_no_offline_tracks_in_album">Nincsenek letöltött számok ebben az albumban</string>
+
+    <string name="lbl_download_playlist">Lejátszási lista letöltése</string>
+    <string name="lbl_download_playlist_remaining">Hátralévők letöltése (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Letöltések megszakítása</string>
+    <string name="lbl_delete_playlist_downloads">Lejátszási lista letöltéseinek törlése</string>
+    <string name="desc_playlist_downloading_progress">Lejátszási lista letöltése (%1$d / %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">%1$d dal hozzáadva a letöltési sorhoz</string>
+    <string name="msg_playlist_already_downloaded">A lejátszási lista már le van töltve</string>
+    <string name="msg_playlist_downloads_cancelled">Lejátszási lista letöltései megszakítva</string>
+    <string name="msg_playlist_downloads_deleted">Lejátszási lista letöltései törölve</string>
+    <string name="dialog_batch_download_cellular_message">A letöltés csak Wi-Fi-n engedélyezett. %1$d dalhoz mobilinternet szükséges. Letöltöd most, vagy vársz a Wi-Fi-re?</string>
+    <string name="dialog_playlist_downloading_title">Lejátszási lista letöltése folyamatban</string>
+    <string name="dialog_playlist_downloading_message">A lista egyes dalai sorban állnak vagy letöltés alatt vannak. Letöltheted őket most mobilinternettel, vagy megszakíthatod a lista függőben lévő letöltéseit.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Törölsz %1$d letöltött dalt ebből a lejátszási listából? A dalok online streamelésre a listában maradnak, és a személyes helyi fájljaid nem lesznek törölve.</string>
+    <string name="lbl_download_selected">Kijelöltek letöltése</string>
+    <string name="lbl_download_selected_count">Letöltés (%1$d)</string>
 </resources>

@@ -528,4 +528,31 @@
     <string name="err_playback_unplayable_queue">Non esseva possibile reproducer le tracias in le cauda</string>
     <string name="btn_loading">Cargante…</string>
     <string name="desc_loading_playback">Cargante le reproduction</string>
+    <string name="lbl_filter_favorites">Favorites</string>
+    <string name="lbl_filter_downloaded">Discargate</string>
+    <string name="lbl_save_to_library">Salvar al bibliotheca</string>
+    <string name="lbl_remove_from_library">Remover del bibliotheca</string>
+    <string name="msg_album_saved_to_library">Salvate al bibliotheca</string>
+    <string name="msg_album_removed_from_library">Removite del bibliotheca</string>
+    <string name="desc_album_status_downloaded">Discargate</string>
+    <string name="desc_album_status_partial">Discargate partialmente</string>
+    <string name="desc_album_status_online">Solmente in linea</string>
+    <string name="lng_empty_albums_filtered">Nulle albumes correspondente</string>
+    <string name="error_no_offline_tracks_in_album">Nulle tracias discargate in iste album</string>
+
+    <string name="lbl_download_playlist">Discargar lista de reproduction</string>
+    <string name="lbl_download_playlist_remaining">Discargar restantes (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Cancellar discargamentos</string>
+    <string name="lbl_delete_playlist_downloads">Deler discargamentos del lista</string>
+    <string name="desc_playlist_downloading_progress">Discargante lista (%1$d de %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">%1$d cantos addite al cauda de discargamento</string>
+    <string name="msg_playlist_already_downloaded">Le lista ja es discargate</string>
+    <string name="msg_playlist_downloads_cancelled">Discargamentos del lista cancellate</string>
+    <string name="msg_playlist_downloads_deleted">Discargamentos del lista delite</string>
+    <string name="dialog_batch_download_cellular_message">Le discargamento solo via Wi-Fi es active. %1$d cantos require datos mobile. Vole tu discargar ora o attender Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">Discargamentos de lista in curso</string>
+    <string name="dialog_playlist_downloading_message">Alcun cantos de iste lista es in cauda o in discargamento. Tu pote discargar los ora per datos mobile o cancellar le discargamentos pendente de iste lista.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Deler %1$d cantos discargate de iste lista? Le cantos remanera in le lista pro reproduction in linea e tu files local personal non essera delite.</string>
+    <string name="lbl_download_selected">Discargar selection</string>
+    <string name="lbl_download_selected_count">Discargar (%1$d)</string>
 </resources>

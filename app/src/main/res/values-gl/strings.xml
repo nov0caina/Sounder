@@ -554,4 +554,31 @@
     <string name="err_playback_unplayable_queue">Non se puideron reproducir as pistas da cola</string>
     <string name="btn_loading">Cargando…</string>
     <string name="desc_loading_playback">Cargando a reprodución</string>
+    <string name="lbl_filter_favorites">Favoritos</string>
+    <string name="lbl_filter_downloaded">Descargados</string>
+    <string name="lbl_save_to_library">Gardar na biblioteca</string>
+    <string name="lbl_remove_from_library">Retirar da biblioteca</string>
+    <string name="msg_album_saved_to_library">Gardado na biblioteca</string>
+    <string name="msg_album_removed_from_library">Retirado da biblioteca</string>
+    <string name="desc_album_status_downloaded">Descargado</string>
+    <string name="desc_album_status_partial">Descargado parcialmente</string>
+    <string name="desc_album_status_online">Só en liña</string>
+    <string name="lng_empty_albums_filtered">Non hai álbums coincidentes</string>
+    <string name="error_no_offline_tracks_in_album">Non hai pistas descargadas neste álbum</string>
+
+    <string name="lbl_download_playlist">Descargar lista</string>
+    <string name="lbl_download_playlist_remaining">Descargar restantes (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Cancelar descargas</string>
+    <string name="lbl_delete_playlist_downloads">Eliminar descargas da lista</string>
+    <string name="desc_playlist_downloading_progress">Descargando lista (%1$d de %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">%1$d cancións engadidas á cola de descarga</string>
+    <string name="msg_playlist_already_downloaded">A lista xa está descargada</string>
+    <string name="msg_playlist_downloads_cancelled">Descargas da lista canceladas</string>
+    <string name="msg_playlist_downloads_deleted">Descargas da lista eliminadas</string>
+    <string name="dialog_batch_download_cellular_message">A descarga só por Wi-Fi está activada. %1$d cancións requiren datos móbiles. Queres descargar agora ou agardar polo Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">Descargas da lista en curso</string>
+    <string name="dialog_playlist_downloading_message">Algunhas cancións desta lista están en cola ou descargándose. Podes descargalas agora con datos móbiles ou cancelar as descargas pendentes desta lista.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Eliminar %1$d cancións descargadas desta lista? As cancións seguirán na lista para reproducirse en liña e os teus ficheiros locais persoais non se eliminarán.</string>
+    <string name="lbl_download_selected">Descargar selección</string>
+    <string name="lbl_download_selected_count">Descargar (%1$d)</string>
 </resources>

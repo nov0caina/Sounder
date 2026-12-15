@@ -649,4 +649,31 @@
     <string name="err_playback_unplayable_queue">Не вдалося відтворити треки з черги</string>
     <string name="btn_loading">Завантаження…</string>
     <string name="desc_loading_playback">Завантаження відтворення</string>
+    <string name="lbl_filter_favorites">Улюблені</string>
+    <string name="lbl_filter_downloaded">Завантажені</string>
+    <string name="lbl_save_to_library">Зберегти в медіатеку</string>
+    <string name="lbl_remove_from_library">Видалити з медіатеки</string>
+    <string name="msg_album_saved_to_library">Збережено в медіатеку</string>
+    <string name="msg_album_removed_from_library">Видалено з медіатеки</string>
+    <string name="desc_album_status_downloaded">Завантажено</string>
+    <string name="desc_album_status_partial">Завантажено частково</string>
+    <string name="desc_album_status_online">Лише онлайн</string>
+    <string name="lng_empty_albums_filtered">Немає відповідних альбомів</string>
+    <string name="error_no_offline_tracks_in_album">У цьому альбомі немає завантажених треків</string>
+
+    <string name="lbl_download_playlist">Завантажити плейлист</string>
+    <string name="lbl_download_playlist_remaining">Завантажити решту (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Скасувати завантаження</string>
+    <string name="lbl_delete_playlist_downloads">Видалити завантаження плейлиста</string>
+    <string name="desc_playlist_downloading_progress">Завантаження плейлиста (%1$d з %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">До черги завантаження додано треків: %1$d</string>
+    <string name="msg_playlist_already_downloaded">Плейлист уже завантажено</string>
+    <string name="msg_playlist_downloads_cancelled">Завантаження плейлиста скасовано</string>
+    <string name="msg_playlist_downloads_deleted">Завантаження плейлиста видалено</string>
+    <string name="dialog_batch_download_cellular_message">Увімкнено завантаження лише через Wi-Fi. Для %1$d треків потрібні мобільні дані. Завантажити зараз чи зачекати на Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">Триває завантаження плейлиста</string>
+    <string name="dialog_playlist_downloading_message">Деякі треки з цього плейлиста в черзі або завантажуються. Ви можете завантажити їх зараз через мобільні дані або скасувати очікувані завантаження для цього плейлиста.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Видалити %1$d завантажених треків із цього плейлиста? Треки залишаться в плейлисті для онлайн-прослуховування, а ваші особисті локальні файли не будуть видалені.</string>
+    <string name="lbl_download_selected">Завантажити вибране</string>
+    <string name="lbl_download_selected_count">Завантажити (%1$d)</string>
 </resources>

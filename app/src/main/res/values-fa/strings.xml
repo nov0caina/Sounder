@@ -637,4 +637,31 @@
     <string name="err_playback_unplayable_queue">پخش آهنگ‌های صف امکان‌پذیر نیست</string>
     <string name="btn_loading">در حال بارگیری…</string>
     <string name="desc_loading_playback">در حال بارگیری پخش</string>
+    <string name="lbl_filter_favorites">علاقه‌مندی‌ها</string>
+    <string name="lbl_filter_downloaded">دانلودشده</string>
+    <string name="lbl_save_to_library">ذخیره در کتابخانه</string>
+    <string name="lbl_remove_from_library">حذف از کتابخانه</string>
+    <string name="msg_album_saved_to_library">در کتابخانه ذخیره شد</string>
+    <string name="msg_album_removed_from_library">از کتابخانه حذف شد</string>
+    <string name="desc_album_status_downloaded">دانلودشده</string>
+    <string name="desc_album_status_partial">دانلود نیمه‌کاره</string>
+    <string name="desc_album_status_online">فقط آنلاین</string>
+    <string name="lng_empty_albums_filtered">آلبوم منطبقی وجود ندارد</string>
+    <string name="error_no_offline_tracks_in_album">هیچ قطعه دانلودشده‌ای در این آلبوم نیست</string>
+
+    <string name="lbl_download_playlist">دانلود لیست پخش</string>
+    <string name="lbl_download_playlist_remaining">دانلود باقیمانده (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">لغو دانلودها</string>
+    <string name="lbl_delete_playlist_downloads">حذف دانلودهای لیست پخش</string>
+    <string name="desc_playlist_downloading_progress">در حال دانلود لیست پخش (%1$d از %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">%1$d آهنگ در صف دانلود قرار گرفت</string>
+    <string name="msg_playlist_already_downloaded">لیست پخش از قبل دانلود شده است</string>
+    <string name="msg_playlist_downloads_cancelled">دانلودهای لیست پخش لغو شد</string>
+    <string name="msg_playlist_downloads_deleted">دانلودهای لیست پخش حذف شد</string>
+    <string name="dialog_batch_download_cellular_message">دانلود فقط از طریق Wi-Fi فعال است. %1$d آهنگ نیاز به داده تلفن همراه دارند. اکنون دانلود شود یا منتظر Wi-Fi بمانید؟</string>
+    <string name="dialog_playlist_downloading_title">دانلودهای لیست پخش در حال انجام است</string>
+    <string name="dialog_playlist_downloading_message">برخی آهنگ‌های این لیست پخش در صف یا در حال دانلود هستند. می‌توانید اکنون با داده همراه دانلود کنید یا دانلودهای در انتظار این لیست را لغو کنید.</string>
+    <string name="msg_confirm_delete_playlist_downloads">%1$d آهنگ دانلودشده از این لیست پخش حذف شود؟ آهنگ‌ها برای پخش آنلاین در لیست پخش باقی می‌مانند و فایل‌های محلی شخصی شما حذف نخواهند شد.</string>
+    <string name="lbl_download_selected">دانلود موارد انتخاب‌شده</string>
+    <string name="lbl_download_selected_count">دانلود (%1$d)</string>
 </resources>

@@ -577,4 +577,31 @@
     <string name="err_playback_unplayable_queue">Nu s-au putut reda piesele din coadă</string>
     <string name="btn_loading">Se încarcă…</string>
     <string name="desc_loading_playback">Se încarcă redarea</string>
+    <string name="lbl_filter_favorites">Favorite</string>
+    <string name="lbl_filter_downloaded">Descărcate</string>
+    <string name="lbl_save_to_library">Salvează în bibliotecă</string>
+    <string name="lbl_remove_from_library">Elimină din bibliotecă</string>
+    <string name="msg_album_saved_to_library">Salvat în bibliotecă</string>
+    <string name="msg_album_removed_from_library">Eliminat din bibliotecă</string>
+    <string name="desc_album_status_downloaded">Descărcat</string>
+    <string name="desc_album_status_partial">Descărcat parțial</string>
+    <string name="desc_album_status_online">Doar online</string>
+    <string name="lng_empty_albums_filtered">Niciun album potrivit</string>
+    <string name="error_no_offline_tracks_in_album">Nicio piesă descărcată în acest album</string>
+
+    <string name="lbl_download_playlist">Descarcă playlistul</string>
+    <string name="lbl_download_playlist_remaining">Descarcă rămase (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Anulează descărcările</string>
+    <string name="lbl_delete_playlist_downloads">Șterge descărcările playlistului</string>
+    <string name="desc_playlist_downloading_progress">Se descarcă playlistul (%1$d din %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">%1$d melodii adăugate în coada de descărcare</string>
+    <string name="msg_playlist_already_downloaded">Playlistul este deja descărcat</string>
+    <string name="msg_playlist_downloads_cancelled">Descărcările playlistului au fost anulate</string>
+    <string name="msg_playlist_downloads_deleted">Descărcările playlistului au fost șterse</string>
+    <string name="dialog_batch_download_cellular_message">Descărcarea doar prin Wi-Fi este activată. %1$d melodii necesită date mobile. Doriți să descărcați acum sau să așteptați Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">Descărcări ale playlistului în curs</string>
+    <string name="dialog_playlist_downloading_message">Unele melodii din acest playlist sunt în coadă sau se descarcă. Le puteți descărca acum prin date mobile sau puteți anula descărcările în așteptare pentru acest playlist.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Ștergeți %1$d melodii descărcate din acest playlist? Melodiile vor rămâne în playlist pentru streaming online, iar fișierele dvs. locale personale nu vor fi șterse.</string>
+    <string name="lbl_download_selected">Descarcă selecția</string>
+    <string name="lbl_download_selected_count">Descarcă (%1$d)</string>
 </resources>

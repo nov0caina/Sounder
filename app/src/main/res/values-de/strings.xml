@@ -641,4 +641,31 @@ ACHTUNG: Sei vorsichtig bei der Steuerung dieses Dienstes. Wenn du ihn schließt
     <string name="err_playback_unplayable_queue">Titel in der Warteschlange konnten nicht wiedergegeben werden</string>
     <string name="btn_loading">Wird geladen…</string>
     <string name="desc_loading_playback">Wiedergabe wird geladen</string>
+    <string name="lbl_filter_favorites">Favoriten</string>
+    <string name="lbl_filter_downloaded">Heruntergeladen</string>
+    <string name="lbl_save_to_library">In Bibliothek speichern</string>
+    <string name="lbl_remove_from_library">Aus Bibliothek entfernen</string>
+    <string name="msg_album_saved_to_library">In Bibliothek gespeichert</string>
+    <string name="msg_album_removed_from_library">Aus Bibliothek entfernt</string>
+    <string name="desc_album_status_downloaded">Heruntergeladen</string>
+    <string name="desc_album_status_partial">Teilweise heruntergeladen</string>
+    <string name="desc_album_status_online">Nur online</string>
+    <string name="lng_empty_albums_filtered">Keine passenden Alben</string>
+    <string name="error_no_offline_tracks_in_album">Keine heruntergeladenen Titel in diesem Album</string>
+
+    <string name="lbl_download_playlist">Playlist herunterladen</string>
+    <string name="lbl_download_playlist_remaining">Verbleibende herunterladen (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Downloads abbrechen</string>
+    <string name="lbl_delete_playlist_downloads">Playlist-Downloads löschen</string>
+    <string name="desc_playlist_downloading_progress">Playlist wird heruntergeladen (%1$d von %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">%1$d Titel zur Download-Warteschlange hinzugefügt</string>
+    <string name="msg_playlist_already_downloaded">Playlist bereits heruntergeladen</string>
+    <string name="msg_playlist_downloads_cancelled">Playlist-Downloads abgebrochen</string>
+    <string name="msg_playlist_downloads_deleted">Playlist-Downloads gelöscht</string>
+    <string name="dialog_batch_download_cellular_message">Download nur über WLAN ist aktiv. %1$d Titel benötigen mobile Daten. Jetzt herunterladen oder auf WLAN warten?</string>
+    <string name="dialog_playlist_downloading_title">Playlist-Downloads laufen</string>
+    <string name="dialog_playlist_downloading_message">Einige Titel dieser Playlist sind in der Warteschlange oder werden heruntergeladen. Du kannst sie jetzt über mobile Daten herunterladen oder ausstehende Downloads für diese Playlist abbrechen.</string>
+    <string name="msg_confirm_delete_playlist_downloads">%1$d heruntergeladene Titel aus dieser Playlist löschen? Die Titel bleiben zum Online-Streaming in der Playlist und deine persönlichen lokalen Dateien werden nicht gelöscht.</string>
+    <string name="lbl_download_selected">Auswahl herunterladen</string>
+    <string name="lbl_download_selected_count">Herunterladen (%1$d)</string>
 </resources>

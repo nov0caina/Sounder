@@ -433,4 +433,31 @@
     <string name="err_playback_unplayable_queue">Kunne ikke afspille numrene i køen</string>
     <string name="btn_loading">Indlæser…</string>
     <string name="desc_loading_playback">Indlæser afspilning</string>
+    <string name="lbl_filter_favorites">Favoritter</string>
+    <string name="lbl_filter_downloaded">Downloadede</string>
+    <string name="lbl_save_to_library">Gem i biblioteket</string>
+    <string name="lbl_remove_from_library">Fjern fra biblioteket</string>
+    <string name="msg_album_saved_to_library">Gemt i biblioteket</string>
+    <string name="msg_album_removed_from_library">Fjernet fra biblioteket</string>
+    <string name="desc_album_status_downloaded">Downloadet</string>
+    <string name="desc_album_status_partial">Delvist downloadet</string>
+    <string name="desc_album_status_online">Kun online</string>
+    <string name="lng_empty_albums_filtered">Ingen matchende album</string>
+    <string name="error_no_offline_tracks_in_album">Ingen downloadede numre på dette album</string>
+
+    <string name="lbl_download_playlist">Download playliste</string>
+    <string name="lbl_download_playlist_remaining">Download resterende (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Annuller downloads</string>
+    <string name="lbl_delete_playlist_downloads">Slet playliste-downloads</string>
+    <string name="desc_playlist_downloading_progress">Downloader playliste (%1$d af %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">%1$d sange sat i kø til download</string>
+    <string name="msg_playlist_already_downloaded">Playlisten er allerede downloadet</string>
+    <string name="msg_playlist_downloads_cancelled">Playliste-downloads annulleret</string>
+    <string name="msg_playlist_downloads_deleted">Playliste-downloads slettet</string>
+    <string name="dialog_batch_download_cellular_message">Download kun over Wi-Fi er aktiveret. %1$d sange kræver mobildata. Vil du downloade nu eller vente på Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">Playliste-downloads i gang</string>
+    <string name="dialog_playlist_downloading_message">Nogle sange i denne playliste er i kø eller downloades. Du kan downloade dem nu over mobildata eller annullere ventende downloads for denne playliste.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Slet %1$d downloadede sange fra denne playliste? Sangene forbliver i playlisten til online streaming, og dine personlige lokale filer bliver ikke slettet.</string>
+    <string name="lbl_download_selected">Download valgte</string>
+    <string name="lbl_download_selected_count">Download (%1$d)</string>
 </resources>

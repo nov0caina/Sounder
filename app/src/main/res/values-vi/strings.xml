@@ -339,4 +339,31 @@
     <string name="err_playback_unplayable_queue">Không thể phát các bài hát trong hàng đợi</string>
     <string name="btn_loading">Đang tải…</string>
     <string name="desc_loading_playback">Đang tải phát lại</string>
+    <string name="lbl_filter_favorites">Yêu thích</string>
+    <string name="lbl_filter_downloaded">Đã tải xuống</string>
+    <string name="lbl_save_to_library">Lưu vào thư viện</string>
+    <string name="lbl_remove_from_library">Xóa khỏi thư viện</string>
+    <string name="msg_album_saved_to_library">Đã lưu vào thư viện</string>
+    <string name="msg_album_removed_from_library">Đã xóa khỏi thư viện</string>
+    <string name="desc_album_status_downloaded">Đã tải xuống</string>
+    <string name="desc_album_status_partial">Đã tải xuống một phần</string>
+    <string name="desc_album_status_online">Chỉ trực tuyến</string>
+    <string name="lng_empty_albums_filtered">Không có album phù hợp</string>
+    <string name="error_no_offline_tracks_in_album">Không có bài hát nào đã tải xuống trong album này</string>
+
+    <string name="lbl_download_playlist">Tải xuống danh sách phát</string>
+    <string name="lbl_download_playlist_remaining">Tải phần còn lại (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Hủy tải xuống</string>
+    <string name="lbl_delete_playlist_downloads">Xóa các bản tải xuống của danh sách phát</string>
+    <string name="desc_playlist_downloading_progress">Đang tải danh sách phát (%1$d / %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">Đã thêm %1$d bài hát vào hàng đợi tải xuống</string>
+    <string name="msg_playlist_already_downloaded">Danh sách phát đã được tải xuống</string>
+    <string name="msg_playlist_downloads_cancelled">Đã hủy tải xuống danh sách phát</string>
+    <string name="msg_playlist_downloads_deleted">Đã xóa các bản tải xuống của danh sách phát</string>
+    <string name="dialog_batch_download_cellular_message">Chế độ chỉ tải qua Wi-Fi đang bật. %1$d bài hát cần dữ liệu di động. Bạn muốn tải ngay hay chờ Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">Đang tải danh sách phát</string>
+    <string name="dialog_playlist_downloading_message">Một số bài hát trong danh sách phát này đang chờ hoặc đang tải xuống. Bạn có thể tải ngay qua dữ liệu di động hoặc hủy các lượt tải đang chờ cho danh sách phát này.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Xóa %1$d bài hát đã tải khỏi danh sách phát này? Các bài hát vẫn nằm trong danh sách phát để phát trực tuyến và tệp cục bộ cá nhân của bạn sẽ không bị xóa.</string>
+    <string name="lbl_download_selected">Tải xuống mục đã chọn</string>
+    <string name="lbl_download_selected_count">Tải xuống (%1$d)</string>
 </resources>

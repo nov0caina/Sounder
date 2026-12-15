@@ -362,4 +362,31 @@
     <string name="err_playback_unplayable_queue">Није могуће репродуковати нумере у реду чекања</string>
     <string name="btn_loading">Учитавање…</string>
     <string name="desc_loading_playback">Учитавање репродукције</string>
+    <string name="lbl_filter_favorites">Омиљени</string>
+    <string name="lbl_filter_downloaded">Преузето</string>
+    <string name="lbl_save_to_library">Сачувај у библиотеку</string>
+    <string name="lbl_remove_from_library">Уклони из библиотеке</string>
+    <string name="msg_album_saved_to_library">Сачувано у библиотеку</string>
+    <string name="msg_album_removed_from_library">Уклоњено из библиотеке</string>
+    <string name="desc_album_status_downloaded">Преузето</string>
+    <string name="desc_album_status_partial">Делимично преузето</string>
+    <string name="desc_album_status_online">Само на мрежи</string>
+    <string name="lng_empty_albums_filtered">Нема одговарајућих албума</string>
+    <string name="error_no_offline_tracks_in_album">Нема преузетих нумера у овом албуму</string>
+
+    <string name="lbl_download_playlist">Преузми плејлисту</string>
+    <string name="lbl_download_playlist_remaining">Преузми преостале (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Откажи преузимања</string>
+    <string name="lbl_delete_playlist_downloads">Обриши преузимања плејлисте</string>
+    <string name="desc_playlist_downloading_progress">Преузимање плејлисте (%1$d од %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">Додато је %1$d песама у ред за преузимање</string>
+    <string name="msg_playlist_already_downloaded">Плејлиста је већ преузета</string>
+    <string name="msg_playlist_downloads_cancelled">Преузимања плејлисте су отказана</string>
+    <string name="msg_playlist_downloads_deleted">Преузимања плејлисте су обрисана</string>
+    <string name="dialog_batch_download_cellular_message">Преузимање само преко Wi-Fi мреже је укључено. %1$d песама захтева мобилне податке. Желите ли да преузмете одмах или да сачекате Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">Преузимања плејлисте су у току</string>
+    <string name="dialog_playlist_downloading_message">Неке песме са ове плејлисте чекају у реду или се преузимају. Можете их преузети одмах преко мобилних података или отказати преузимања на чекању за ову плејлисту.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Обрисати %1$d преузетих песама са ове плејлисте? Песме ће остати на плејлисти за онлајн стримовање, а ваше личне локалне датотеке неће бити обрисане.</string>
+    <string name="lbl_download_selected">Преузми изабрано</string>
+    <string name="lbl_download_selected_count">Преузми (%1$d)</string>
 </resources>

@@ -646,4 +646,31 @@ AVISO: Tenha cuidado ao controlar este serviço. Se você fechá-lo e então ten
     <string name="err_playback_unplayable_queue">Não foi possível reproduzir as faixas da fila</string>
     <string name="btn_loading">Carregando…</string>
     <string name="desc_loading_playback">Carregando reprodução</string>
+    <string name="lbl_filter_favorites">Favoritos</string>
+    <string name="lbl_filter_downloaded">Baixados</string>
+    <string name="lbl_save_to_library">Salvar na biblioteca</string>
+    <string name="lbl_remove_from_library">Remover da biblioteca</string>
+    <string name="msg_album_saved_to_library">Salvo na biblioteca</string>
+    <string name="msg_album_removed_from_library">Removido da biblioteca</string>
+    <string name="desc_album_status_downloaded">Baixado</string>
+    <string name="desc_album_status_partial">Baixado parcialmente</string>
+    <string name="desc_album_status_online">Somente online</string>
+    <string name="lng_empty_albums_filtered">Nenhum álbum correspondente</string>
+    <string name="error_no_offline_tracks_in_album">Nenhuma faixa baixada neste álbum</string>
+
+    <string name="lbl_download_playlist">Baixar playlist</string>
+    <string name="lbl_download_playlist_remaining">Baixar restantes (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Cancelar downloads</string>
+    <string name="lbl_delete_playlist_downloads">Excluir downloads da playlist</string>
+    <string name="desc_playlist_downloading_progress">Baixando playlist (%1$d de %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">%1$d músicas adicionadas à fila de download</string>
+    <string name="msg_playlist_already_downloaded">A playlist já foi baixada</string>
+    <string name="msg_playlist_downloads_cancelled">Downloads da playlist cancelados</string>
+    <string name="msg_playlist_downloads_deleted">Downloads da playlist excluídos</string>
+    <string name="dialog_batch_download_cellular_message">O download apenas por Wi-Fi está ativado. %1$d músicas requerem dados móveis. Deseja baixar agora ou aguardar pelo Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">Downloads da playlist em andamento</string>
+    <string name="dialog_playlist_downloading_message">Algumas músicas desta playlist estão na fila ou sendo baixadas. Você pode baixá-las agora usando dados móveis ou cancelar os downloads pendentes desta playlist.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Excluir %1$d músicas baixadas desta playlist? As músicas continuarão na playlist para streaming online e seus arquivos locais pessoais não serão excluídos.</string>
+    <string name="lbl_download_selected">Baixar selecionadas</string>
+    <string name="lbl_download_selected_count">Baixar (%1$d)</string>
 </resources>

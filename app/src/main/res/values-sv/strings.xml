@@ -627,4 +627,31 @@ OBS: Var försiktig vid användning av denna tjänst, om du stänger ner den och
     <string name="err_playback_unplayable_queue">Kunde inte spela upp spår i kön</string>
     <string name="btn_loading">Läser in…</string>
     <string name="desc_loading_playback">Läser in uppspelning</string>
+    <string name="lbl_filter_favorites">Favoriter</string>
+    <string name="lbl_filter_downloaded">Nedladdade</string>
+    <string name="lbl_save_to_library">Spara i biblioteket</string>
+    <string name="lbl_remove_from_library">Ta bort från biblioteket</string>
+    <string name="msg_album_saved_to_library">Sparat i biblioteket</string>
+    <string name="msg_album_removed_from_library">Borttaget från biblioteket</string>
+    <string name="desc_album_status_downloaded">Nedladdad</string>
+    <string name="desc_album_status_partial">Delvis nedladdad</string>
+    <string name="desc_album_status_online">Endast online</string>
+    <string name="lng_empty_albums_filtered">Inga matchande album</string>
+    <string name="error_no_offline_tracks_in_album">Inga nedladdade spår i det här albumet</string>
+
+    <string name="lbl_download_playlist">Ladda ner spellista</string>
+    <string name="lbl_download_playlist_remaining">Ladda ner återstående (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Avbryt nedladdningar</string>
+    <string name="lbl_delete_playlist_downloads">Ta bort spellistans nedladdningar</string>
+    <string name="desc_playlist_downloading_progress">Laddar ner spellista (%1$d av %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">%1$d låtar köade för nedladdning</string>
+    <string name="msg_playlist_already_downloaded">Spellistan är redan nedladdad</string>
+    <string name="msg_playlist_downloads_cancelled">Spellistans nedladdningar avbrutna</string>
+    <string name="msg_playlist_downloads_deleted">Spellistans nedladdningar borttagna</string>
+    <string name="dialog_batch_download_cellular_message">Nedladdning endast via Wi-Fi är aktiverad. %1$d låtar kräver mobildata. Vill du ladda ner nu eller vänta på Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">Nedladdningar för spellista pågår</string>
+    <string name="dialog_playlist_downloading_message">Vissa låtar i den här spellistan står i kö eller laddas ner. Du kan ladda ner dem nu via mobildata eller avbryta väntande nedladdningar för den här spellistan.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Ta bort %1$d nedladdade låtar från den här spellistan? Låtarna finns kvar i spellistan för onlinestreaming, och dina personliga lokala filer tas inte bort.</string>
+    <string name="lbl_download_selected">Ladda ner markerade</string>
+    <string name="lbl_download_selected_count">Ladda ner (%1$d)</string>
 </resources>

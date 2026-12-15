@@ -646,4 +646,31 @@ AVÍS: Aneu amb compte en controlar aquest servei; si el tanqueu i després prov
     <string name="err_playback_unplayable_queue">No s\'han pogut reproduir les pistes de la cua</string>
     <string name="btn_loading">S\'està carregant…</string>
     <string name="desc_loading_playback">S\'està carregant la reproducció</string>
+    <string name="lbl_filter_favorites">Preferits</string>
+    <string name="lbl_filter_downloaded">Baixats</string>
+    <string name="lbl_save_to_library">Desa a la biblioteca</string>
+    <string name="lbl_remove_from_library">Elimina de la biblioteca</string>
+    <string name="msg_album_saved_to_library">Desat a la biblioteca</string>
+    <string name="msg_album_removed_from_library">Eliminat de la biblioteca</string>
+    <string name="desc_album_status_downloaded">Baixat</string>
+    <string name="desc_album_status_partial">Baixat parcialment</string>
+    <string name="desc_album_status_online">Només en línia</string>
+    <string name="lng_empty_albums_filtered">Cap àlbum coincident</string>
+    <string name="error_no_offline_tracks_in_album">No hi ha cap pista baixada en aquest àlbum</string>
+
+    <string name="lbl_download_playlist">Baixa la llista</string>
+    <string name="lbl_download_playlist_remaining">Baixa les restants (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Cancel·la les baixades</string>
+    <string name="lbl_delete_playlist_downloads">Suprimeix les baixades de la llista</string>
+    <string name="desc_playlist_downloading_progress">S\'està baixant la llista (%1$d de %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">S\'han posat a la cua %1$d cançons per baixar</string>
+    <string name="msg_playlist_already_downloaded">La llista ja està baixada</string>
+    <string name="msg_playlist_downloads_cancelled">S\'han cancel·lat les baixades de la llista</string>
+    <string name="msg_playlist_downloads_deleted">S\'han suprimit les baixades de la llista</string>
+    <string name="dialog_batch_download_cellular_message">La baixada només amb Wi-Fi és activada. %1$d cançons requereixen dades mòbils. Vols baixar-les ara o esperar el Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">Baixades de la llista en curs</string>
+    <string name="dialog_playlist_downloading_message">Algunes cançons d\'aquesta llista són a la cua o s\'estan baixant. Pots baixar-les ara amb dades mòbils o cancel·lar les baixades pendents d\'aquesta llista.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Vols suprimir %1$d cançons baixades d\'aquesta llista? Les cançons es mantindran a la llista per reproduir-les en línia i els teus fitxers locals personals no se suprimiran.</string>
+    <string name="lbl_download_selected">Baixa la selecció</string>
+    <string name="lbl_download_selected_count">Baixa (%1$d)</string>
 </resources>

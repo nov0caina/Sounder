@@ -632,4 +632,31 @@ KUJDES: Kini kujdes kur kontrolloni këtë shërbim; nëse e mbyllni dhe pastaj 
     <string name="err_playback_unplayable_queue">Nuk mund të luhen këngët në radhë</string>
     <string name="btn_loading">Po ngarkohet…</string>
     <string name="desc_loading_playback">Po ngarkohet luajtja</string>
+    <string name="lbl_filter_favorites">Të preferuarat</string>
+    <string name="lbl_filter_downloaded">Të shkarkuara</string>
+    <string name="lbl_save_to_library">Ruaj në bibliotekë</string>
+    <string name="lbl_remove_from_library">Hiq nga biblioteka</string>
+    <string name="msg_album_saved_to_library">U ruajt në bibliotekë</string>
+    <string name="msg_album_removed_from_library">U hoq nga biblioteka</string>
+    <string name="desc_album_status_downloaded">I shkarkuar</string>
+    <string name="desc_album_status_partial">I shkarkuar pjesërisht</string>
+    <string name="desc_album_status_online">Vetëm në linjë</string>
+    <string name="lng_empty_albums_filtered">Asnjë album që përputhet</string>
+    <string name="error_no_offline_tracks_in_album">Nuk ka këngë të shkarkuara në këtë album</string>
+
+    <string name="lbl_download_playlist">Shkarko listën</string>
+    <string name="lbl_download_playlist_remaining">Shkarko të mbeturat (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Anulo shkarkimet</string>
+    <string name="lbl_delete_playlist_downloads">Fshi shkarkimet e listës</string>
+    <string name="desc_playlist_downloading_progress">Duke shkarkuar listën (%1$d nga %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">U shtuan %1$d këngë në radhën e shkarkimit</string>
+    <string name="msg_playlist_already_downloaded">Lista është shkarkuar tashmë</string>
+    <string name="msg_playlist_downloads_cancelled">Shkarkimet e listës u anuluan</string>
+    <string name="msg_playlist_downloads_deleted">Shkarkimet e listës u fshinë</string>
+    <string name="dialog_batch_download_cellular_message">Shkarkimi vetëm me Wi-Fi është aktiv. %1$d këngë kërkojnë të dhëna celulare. Dëshironi të shkarkoni tani apo të prisni Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">Shkarkimet e listës në progres</string>
+    <string name="dialog_playlist_downloading_message">Disa këngë në këtë listë janë në radhë ose duke u shkarkuar. Mund t\'i shkarkoni tani me të dhëna celulare ose të anuloni shkarkimet në pritje për këtë listë.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Të fshihen %1$d këngë të shkarkuara nga kjo listë? Këngët do të mbeten në listë për transmetim online dhe skedarët tuaj lokalë personalë nuk do të fshihen.</string>
+    <string name="lbl_download_selected">Shkarko të zgjedhurat</string>
+    <string name="lbl_download_selected_count">Shkarko (%1$d)</string>
 </resources>

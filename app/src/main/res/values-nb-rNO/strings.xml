@@ -617,4 +617,31 @@ ADVARSEL: Vær varsom med å kontrollere denne tjenesten, hvis du lukker den og 
     <string name="err_playback_unplayable_queue">Kan ikke spille av spor i køen</string>
     <string name="btn_loading">Laster…</string>
     <string name="desc_loading_playback">Laster avspilling</string>
+    <string name="lbl_filter_favorites">Favoritter</string>
+    <string name="lbl_filter_downloaded">Nedlastet</string>
+    <string name="lbl_save_to_library">Lagre i biblioteket</string>
+    <string name="lbl_remove_from_library">Fjern fra biblioteket</string>
+    <string name="msg_album_saved_to_library">Lagret i biblioteket</string>
+    <string name="msg_album_removed_from_library">Fjernet fra biblioteket</string>
+    <string name="desc_album_status_downloaded">Nedlastet</string>
+    <string name="desc_album_status_partial">Delvis nedlastet</string>
+    <string name="desc_album_status_online">Kun på nett</string>
+    <string name="lng_empty_albums_filtered">Ingen samsvarende album</string>
+    <string name="error_no_offline_tracks_in_album">Ingen nedlastede spor i dette albumet</string>
+
+    <string name="lbl_download_playlist">Last ned spilleliste</string>
+    <string name="lbl_download_playlist_remaining">Last ned gjenværende (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Avbryt nedlastinger</string>
+    <string name="lbl_delete_playlist_downloads">Slett spillelistenedlastinger</string>
+    <string name="desc_playlist_downloading_progress">Laster ned spilleliste (%1$d av %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">%1$d sanger lagt i nedlastingskø</string>
+    <string name="msg_playlist_already_downloaded">Spillelisten er allerede lastet ned</string>
+    <string name="msg_playlist_downloads_cancelled">Spillelistenedlastinger avbrutt</string>
+    <string name="msg_playlist_downloads_deleted">Spillelistenedlastinger slettet</string>
+    <string name="dialog_batch_download_cellular_message">Nedlasting kun over Wi-Fi er aktivert. %1$d sanger krever mobildata. Vil du laste ned nå eller vente på Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">Spillelistenedlastinger pågår</string>
+    <string name="dialog_playlist_downloading_message">Noen sanger i denne spillelisten står i kø eller lastes ned. Du kan laste dem ned nå med mobildata eller avbryte ventende nedlastinger for denne spillelisten.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Slette %1$d nedlastede sanger fra denne spillelisten? Sangene forblir i spillelisten for strømming på nett, og dine personlige lokale filer blir ikke slettet.</string>
+    <string name="lbl_download_selected">Last ned valgte</string>
+    <string name="lbl_download_selected_count">Last ned (%1$d)</string>
 </resources>

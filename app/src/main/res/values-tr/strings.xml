@@ -647,4 +647,31 @@ UYARI: Bu servisi kullanırken dikkatli olun. Kapatırsanız ve sonra tekrar kul
     <string name="err_playback_unplayable_queue">Sıradaki parçalar oynatılamadı</string>
     <string name="btn_loading">Yükleniyor…</string>
     <string name="desc_loading_playback">Oynatma yükleniyor</string>
+    <string name="lbl_filter_favorites">Favoriler</string>
+    <string name="lbl_filter_downloaded">İndirilenler</string>
+    <string name="lbl_save_to_library">Kitaplığa kaydet</string>
+    <string name="lbl_remove_from_library">Kitaplıktan kaldır</string>
+    <string name="msg_album_saved_to_library">Kitaplığa kaydedildi</string>
+    <string name="msg_album_removed_from_library">Kitaplıktan kaldırıldı</string>
+    <string name="desc_album_status_downloaded">İndirildi</string>
+    <string name="desc_album_status_partial">Kısmen indirildi</string>
+    <string name="desc_album_status_online">Yalnızca çevrimiçi</string>
+    <string name="lng_empty_albums_filtered">Eşleşen albüm yok</string>
+    <string name="error_no_offline_tracks_in_album">Bu albümde indirilmiş parça yok</string>
+
+    <string name="lbl_download_playlist">Çalma listesini indir</string>
+    <string name="lbl_download_playlist_remaining">Kalanları indir (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">İndirmeleri iptal et</string>
+    <string name="lbl_delete_playlist_downloads">Çalma listesi indirmelerini sil</string>
+    <string name="desc_playlist_downloading_progress">Çalma listesi indiriliyor (%1$d / %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">%1$d şarkı indirme kuyruğuna eklendi</string>
+    <string name="msg_playlist_already_downloaded">Çalma listesi zaten indirildi</string>
+    <string name="msg_playlist_downloads_cancelled">Çalma listesi indirmeleri iptal edildi</string>
+    <string name="msg_playlist_downloads_deleted">Çalma listesi indirmeleri silindi</string>
+    <string name="dialog_batch_download_cellular_message">Yalnızca Wi-Fi üzerinden indirme etkin. %1$d şarkı mobil veri gerektiriyor. Şimdi indirilsin mi yoksa Wi-Fi beklensin mi?</string>
+    <string name="dialog_playlist_downloading_title">Çalma listesi indirmeleri sürüyor</string>
+    <string name="dialog_playlist_downloading_message">Bu çalma listesindeki bazı şarkılar kuyrukta veya indiriliyor. Şimdi mobil veriyle indirebilir veya bu çalma listesi için bekleyen indirmeleri iptal edebilirsiniz.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Bu çalma listesinden indirilen %1$d şarkı silinsin mi? Şarkılar çevrimiçi yayın için çalma listesinde kalacak ve kişisel yerel dosyalarınız silinmeyecektir.</string>
+    <string name="lbl_download_selected">Seçilenleri indir</string>
+    <string name="lbl_download_selected_count">İndir (%1$d)</string>
 </resources>

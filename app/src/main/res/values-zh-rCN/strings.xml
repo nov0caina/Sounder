@@ -636,4 +636,31 @@
     <string name="err_playback_unplayable_queue">无法播放队列中的曲目</string>
     <string name="btn_loading">正在加载…</string>
     <string name="desc_loading_playback">正在加载播放</string>
+    <string name="lbl_filter_favorites">最爱</string>
+    <string name="lbl_filter_downloaded">已下载</string>
+    <string name="lbl_save_to_library">保存到音乐库</string>
+    <string name="lbl_remove_from_library">从音乐库中移除</string>
+    <string name="msg_album_saved_to_library">已保存到音乐库</string>
+    <string name="msg_album_removed_from_library">已从音乐库中移除</string>
+    <string name="desc_album_status_downloaded">已下载</string>
+    <string name="desc_album_status_partial">已部分下载</string>
+    <string name="desc_album_status_online">仅限在线</string>
+    <string name="lng_empty_albums_filtered">没有匹配的专辑</string>
+    <string name="error_no_offline_tracks_in_album">此专辑中没有已下载的曲目</string>
+
+    <string name="lbl_download_playlist">下载播放列表</string>
+    <string name="lbl_download_playlist_remaining">下载剩余 (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">取消下载</string>
+    <string name="lbl_delete_playlist_downloads">删除播放列表下载</string>
+    <string name="desc_playlist_downloading_progress">正在下载播放列表 (%1$d / %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">已将 %1$d 首歌曲加入下载队列</string>
+    <string name="msg_playlist_already_downloaded">播放列表已下载</string>
+    <string name="msg_playlist_downloads_cancelled">已取消播放列表下载</string>
+    <string name="msg_playlist_downloads_deleted">已删除播放列表下载</string>
+    <string name="dialog_batch_download_cellular_message">已开启仅通过 Wi-Fi 下载。有 %1$d 首歌曲需要使用移动数据。立即下载还是等待 Wi-Fi？</string>
+    <string name="dialog_playlist_downloading_title">播放列表正在下载</string>
+    <string name="dialog_playlist_downloading_message">此播放列表中的部分歌曲正在队列中或正在下载。您可以立即使用移动数据下载，或取消此播放列表的待处理下载。</string>
+    <string name="msg_confirm_delete_playlist_downloads">要从此播放列表中删除 %1$d 首已下载歌曲吗？歌曲仍会保留在播放列表中供在线播放，您的个人本地文件不会被删除。</string>
+    <string name="lbl_download_selected">下载所选</string>
+    <string name="lbl_download_selected_count">下载 (%1$d)</string>
 </resources>

@@ -348,4 +348,31 @@
     <string name="err_playback_unplayable_queue">تعذّر تشغيل المقاطع في قائمة الانتظار</string>
     <string name="btn_loading">جارٍ التحميل…</string>
     <string name="desc_loading_playback">جارٍ تحميل التشغيل</string>
+    <string name="lbl_filter_favorites">المفضلة</string>
+    <string name="lbl_filter_downloaded">تم تنزيلها</string>
+    <string name="lbl_save_to_library">حفظ في المكتبة</string>
+    <string name="lbl_remove_from_library">إزالة من المكتبة</string>
+    <string name="msg_album_saved_to_library">تم الحفظ في المكتبة</string>
+    <string name="msg_album_removed_from_library">تمت الإزالة من المكتبة</string>
+    <string name="desc_album_status_downloaded">تم تنزيله</string>
+    <string name="desc_album_status_partial">تم تنزيله جزئيًا</string>
+    <string name="desc_album_status_online">عبر الإنترنت فقط</string>
+    <string name="lng_empty_albums_filtered">لا توجد ألبومات مطابقة</string>
+    <string name="error_no_offline_tracks_in_album">لا توجد مقاطع صوتية منزّلة في هذا الألبوم</string>
+
+    <string name="lbl_download_playlist">تنزيل قائمة التشغيل</string>
+    <string name="lbl_download_playlist_remaining">تنزيل المتبقي (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">إلغاء التنزيلات</string>
+    <string name="lbl_delete_playlist_downloads">حذف تنزيلات قائمة التشغيل</string>
+    <string name="desc_playlist_downloading_progress">جارٍ تنزيل قائمة التشغيل (%1$d من %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">تمت إضافة %1$d أغنية إلى قائمة انتظار التنزيل</string>
+    <string name="msg_playlist_already_downloaded">تم تنزيل قائمة التشغيل بالفعل</string>
+    <string name="msg_playlist_downloads_cancelled">تم إلغاء تنزيلات قائمة التشغيل</string>
+    <string name="msg_playlist_downloads_deleted">تم حذف تنزيلات قائمة التشغيل</string>
+    <string name="dialog_batch_download_cellular_message">التنزيل عبر Wi-Fi فقط مفعّل. تتطلب %1$d أغنية بيانات الهاتف. هل تريد التنزيل الآن أم انتظار Wi-Fi؟</string>
+    <string name="dialog_playlist_downloading_title">تنزيلات قائمة التشغيل قيد التقدم</string>
+    <string name="dialog_playlist_downloading_message">بعض الأغاني في هذه القائمة في الانتظار أو قيد التنزيل. يمكنك تنزيلها الآن عبر بيانات الهاتف أو إلغاء التنزيلات المعلقة لهذه القائمة.</string>
+    <string name="msg_confirm_delete_playlist_downloads">حذف %1$d أغنية منزّلة من قائمة التشغيل هذه؟ ستبقى الأغاني في القائمة للبث عبر الإنترنت، ولن يتم حذف ملفاتك المحلية الشخصية.</string>
+    <string name="lbl_download_selected">تنزيل المحدد</string>
+    <string name="lbl_download_selected_count">تنزيل (%1$d)</string>
 </resources>

@@ -641,4 +641,31 @@ HOIATUS: Ole selle teenuse kasutamisel hoolikas - kui sa ta sulged ja siis proov
     <string name="err_playback_unplayable_queue">Järjekorras olevate lugude esitamine ebaõnnestus</string>
     <string name="btn_loading">Laadimine…</string>
     <string name="desc_loading_playback">Taasesituse laadimine</string>
+    <string name="lbl_filter_favorites">Lemmikud</string>
+    <string name="lbl_filter_downloaded">Allalaaditud</string>
+    <string name="lbl_save_to_library">Salvesta kogusse</string>
+    <string name="lbl_remove_from_library">Eemalda kogust</string>
+    <string name="msg_album_saved_to_library">Salvestatud kogusse</string>
+    <string name="msg_album_removed_from_library">Eemaldatud kogust</string>
+    <string name="desc_album_status_downloaded">Allalaaditud</string>
+    <string name="desc_album_status_partial">Osaliselt allalaaditud</string>
+    <string name="desc_album_status_online">Ainult võrgus</string>
+    <string name="lng_empty_albums_filtered">Sobivaid albumeid pole</string>
+    <string name="error_no_offline_tracks_in_album">Selles albumis pole allalaaditud lugusid</string>
+
+    <string name="lbl_download_playlist">Laadi esitusloend alla</string>
+    <string name="lbl_download_playlist_remaining">Laadi ülejäänud alla (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Tühista allalaadimised</string>
+    <string name="lbl_delete_playlist_downloads">Kustuta esitusloendi allalaadimised</string>
+    <string name="desc_playlist_downloading_progress">Esitusloendi allalaadimine (%1$d / %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">Allalaadimise järjekorda lisati %1$d lugu</string>
+    <string name="msg_playlist_already_downloaded">Esitusloend on juba alla laaditud</string>
+    <string name="msg_playlist_downloads_cancelled">Esitusloendi allalaadimised tühistati</string>
+    <string name="msg_playlist_downloads_deleted">Esitusloendi allalaadimised kustutati</string>
+    <string name="dialog_batch_download_cellular_message">Ainult Wi-Fi kaudu allalaadimine on lubatud. %1$d lugu vajab mobiilset andmesidet. Kas laadida kohe alla või oodata Wi-Fi-d?</string>
+    <string name="dialog_playlist_downloading_title">Esitusloendi allalaadimised pooleli</string>
+    <string name="dialog_playlist_downloading_message">Mõned selle esitusloendi lood on järjekorras või laaditakse alla. Saad need kohe mobiilse andmesidega alla laadida või ootel allalaadimised tühistada.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Kas kustutada sellest esitusloendist %1$d allalaaditud lugu? Lood jäävad esitusloendisse võrgus voogedastamiseks alles ja sinu isiklikke kohalikke faile ei kustutata.</string>
+    <string name="lbl_download_selected">Laadi valitud alla</string>
+    <string name="lbl_download_selected_count">Laadi alla (%1$d)</string>
 </resources>

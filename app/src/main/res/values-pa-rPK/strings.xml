@@ -354,4 +354,31 @@
     <string name="err_playback_unplayable_queue">قطار وچ موجود ٹریک چلائے نئیں جا سکے</string>
     <string name="btn_loading">لوڈ ہو رہیا اے…</string>
     <string name="desc_loading_playback">پلے بیک لوڈ ہو رہیا اے</string>
+    <string name="lbl_filter_favorites">پسندیدہ</string>
+    <string name="lbl_filter_downloaded">ڈاؤن لوڈ کیتے گئے</string>
+    <string name="lbl_save_to_library">لائبریری وچ محفوظ کرو</string>
+    <string name="lbl_remove_from_library">لائبریری توں ہٹاؤ</string>
+    <string name="msg_album_saved_to_library">لائبریری وچ محفوظ ہو گیا</string>
+    <string name="msg_album_removed_from_library">لائبریری توں ہٹا دتا گیا</string>
+    <string name="desc_album_status_downloaded">ڈاؤن لوڈ ہویا</string>
+    <string name="desc_album_status_partial">کجھ حصہ ڈاؤن لوڈ ہویا</string>
+    <string name="desc_album_status_online">صرف آن لائن</string>
+    <string name="lng_empty_albums_filtered">کوئی ملدا البم نہیں</string>
+    <string name="error_no_offline_tracks_in_album">اس البم وچ کوئی ڈاؤن لوڈ کیتا گیا ٹریک نہیں اے</string>
+
+    <string name="lbl_download_playlist">پلے لسٹ ڈاؤن لوڈ کرو</string>
+    <string name="lbl_download_playlist_remaining">باقی ڈاؤن لوڈ کرو (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">ڈاؤن لوڈ منسوخ کرو</string>
+    <string name="lbl_delete_playlist_downloads">پلے لسٹ دے ڈاؤن لوڈ مٹاؤ</string>
+    <string name="desc_playlist_downloading_progress">پلے لسٹ ڈاؤن لوڈ ہو رہی اے (%1$d / %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">%1$d گانے ڈاؤن لوڈ قطار وچ شامل کیتے گئے</string>
+    <string name="msg_playlist_already_downloaded">پلے لسٹ پہلاں توں ڈاؤن لوڈ اے</string>
+    <string name="msg_playlist_downloads_cancelled">پلے لسٹ دے ڈاؤن لوڈ منسوخ کر دتے گئے</string>
+    <string name="msg_playlist_downloads_deleted">پلے لسٹ دے ڈاؤن لوڈ مٹا دتے گئے</string>
+    <string name="dialog_batch_download_cellular_message">صرف Wi-Fi تے ڈاؤن لوڈ چالو اے۔ %1$d گانیاں لئی موبائل ڈیٹا لوڑیندا اے۔ ہݨ ڈاؤن لوڈ کرنا اے یا Wi-Fi دا انتظار کرنا اے؟</string>
+    <string name="dialog_playlist_downloading_title">پلے لسٹ دے ڈاؤن لوڈ جاری نیں</string>
+    <string name="dialog_playlist_downloading_message">اس پلے لسٹ دے کجھ گانے قطار وچ نیں یا ڈاؤن لوڈ ہو رہے نیں۔ تسی ہݨ موبائل ڈیٹا نال ڈاؤن لوڈ کر سکدے او یا اس پلے لسٹ دے باقی ڈاؤن لوڈ منسوخ کر سکدے او۔</string>
+    <string name="msg_confirm_delete_playlist_downloads">اس پلے لسٹ توں %1$d ڈاؤن لوڈ کیتے گانے مٹاؤ؟ گانے آن لائن سٹریمنگ لئی پلے لسٹ وچ رہن گے، تے تہاڈیاں ذاتی مقامی فائلاں نہیں مٹائیاں جان گیاں۔</string>
+    <string name="lbl_download_selected">چُݨے ہوئے ڈاؤن لوڈ کرو</string>
+    <string name="lbl_download_selected_count">ڈاؤن لوڈ (%1$d)</string>
 </resources>

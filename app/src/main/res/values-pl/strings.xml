@@ -651,4 +651,31 @@ UWAGA: Zachowaj ostrożność przy korzystaniu z tej opcji. Jeśli ją zamkniesz
     <string name="err_playback_unplayable_queue">Nie można odtworzyć utworów w kolejce</string>
     <string name="btn_loading">Ładowanie…</string>
     <string name="desc_loading_playback">Ładowanie odtwarzania</string>
+    <string name="lbl_filter_favorites">Ulubione</string>
+    <string name="lbl_filter_downloaded">Pobrane</string>
+    <string name="lbl_save_to_library">Zapisz w bibliotece</string>
+    <string name="lbl_remove_from_library">Usuń z biblioteki</string>
+    <string name="msg_album_saved_to_library">Zapisano w bibliotece</string>
+    <string name="msg_album_removed_from_library">Usunięto z biblioteki</string>
+    <string name="desc_album_status_downloaded">Pobrany</string>
+    <string name="desc_album_status_partial">Częściowo pobrany</string>
+    <string name="desc_album_status_online">Tylko online</string>
+    <string name="lng_empty_albums_filtered">Brak pasujących albumów</string>
+    <string name="error_no_offline_tracks_in_album">Brak pobranych utworów w tym albumie</string>
+
+    <string name="lbl_download_playlist">Pobierz playlistę</string>
+    <string name="lbl_download_playlist_remaining">Pobierz pozostałe (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Anuluj pobieranie</string>
+    <string name="lbl_delete_playlist_downloads">Usuń pobrane z playlisty</string>
+    <string name="desc_playlist_downloading_progress">Pobieranie playlisty (%1$d z %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">Dodano %1$d utworów do kolejki pobierania</string>
+    <string name="msg_playlist_already_downloaded">Playlista jest już pobrana</string>
+    <string name="msg_playlist_downloads_cancelled">Anulowano pobieranie playlisty</string>
+    <string name="msg_playlist_downloads_deleted">Usunięto pobrane utwory playlisty</string>
+    <string name="dialog_batch_download_cellular_message">Włączono pobieranie tylko przez Wi-Fi. %1$d utworów wymaga danych mobilnych. Pobrać teraz czy poczekać na Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">Trwa pobieranie playlisty</string>
+    <string name="dialog_playlist_downloading_message">Niektóre utwory z tej playlisty czekają w kolejce lub są pobierane. Możesz pobrać je teraz przez dane mobilne albo anulować oczekujące pobierania dla tej playlisty.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Usunąć %1$d pobranych utworów z tej playlisty? Utwory pozostaną na playliście do odtwarzania online, a Twoje prywatne pliki lokalne nie zostaną usunięte.</string>
+    <string name="lbl_download_selected">Pobierz wybrane</string>
+    <string name="lbl_download_selected_count">Pobierz (%1$d)</string>
 </resources>

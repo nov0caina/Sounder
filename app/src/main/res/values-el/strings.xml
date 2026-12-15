@@ -452,4 +452,31 @@
     <string name="err_playback_unplayable_queue">Αδυναμία αναπαραγωγής κομματιών στην ουρά</string>
     <string name="btn_loading">Φόρτωση…</string>
     <string name="desc_loading_playback">Φόρτωση αναπαραγωγής</string>
+    <string name="lbl_filter_favorites">Αγαπημένα</string>
+    <string name="lbl_filter_downloaded">Ληφθέντα</string>
+    <string name="lbl_save_to_library">Αποθήκευση στη βιβλιοθήκη</string>
+    <string name="lbl_remove_from_library">Αφαίρεση από τη βιβλιοθήκη</string>
+    <string name="msg_album_saved_to_library">Αποθηκεύτηκε στη βιβλιοθήκη</string>
+    <string name="msg_album_removed_from_library">Αφαιρέθηκε από τη βιβλιοθήκη</string>
+    <string name="desc_album_status_downloaded">Λήφθηκε</string>
+    <string name="desc_album_status_partial">Λήφθηκε μερικώς</string>
+    <string name="desc_album_status_online">Μόνο σε σύνδεση</string>
+    <string name="lng_empty_albums_filtered">Δεν υπάρχουν αντίστοιχα άλμπουμ</string>
+    <string name="error_no_offline_tracks_in_album">Δεν υπάρχουν ληφθέντα κομμάτια σε αυτό το άλμπουμ</string>
+
+    <string name="lbl_download_playlist">Λήψη λίστας αναπαραγωγής</string>
+    <string name="lbl_download_playlist_remaining">Λήψη υπολοίπων (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Ακύρωση λήψεων</string>
+    <string name="lbl_delete_playlist_downloads">Διαγραφή λήψεων λίστας</string>
+    <string name="desc_playlist_downloading_progress">Λήψη λίστας (%1$d από %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">Προστέθηκαν %1$d τραγούδια στην ουρά λήψης</string>
+    <string name="msg_playlist_already_downloaded">Η λίστα έχει ήδη ληφθεί</string>
+    <string name="msg_playlist_downloads_cancelled">Οι λήψεις της λίστας ακυρώθηκαν</string>
+    <string name="msg_playlist_downloads_deleted">Οι λήψεις της λίστας διαγράφηκαν</string>
+    <string name="dialog_batch_download_cellular_message">Η λήψη μόνο μέσω Wi-Fi είναι ενεργή. %1$d τραγούδια απαιτούν δεδομένα κινητής. Θέλετε λήψη τώρα ή αναμονή για Wi-Fi;</string>
+    <string name="dialog_playlist_downloading_title">Λήψεις λίστας σε εξέλιξη</string>
+    <string name="dialog_playlist_downloading_message">Ορισμένα τραγούδια αυτής της λίστας βρίσκονται σε ουρά ή λήψη. Μπορείτε να τα κατεβάσετε τώρα με δεδομένα κινητής ή να ακυρώσετε τις εκκρεμείς λήψεις.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Διαγραφή %1$d ληφθέντων τραγουδιών από αυτή τη λίστα; Τα τραγούδια θα παραμείνουν στη λίστα για online αναπαραγωγή και τα προσωπικά τοπικά αρχεία δεν θα διαγραφούν.</string>
+    <string name="lbl_download_selected">Λήψη επιλεγμένων</string>
+    <string name="lbl_download_selected_count">Λήψη (%1$d)</string>
 </resources>

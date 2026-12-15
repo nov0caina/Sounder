@@ -424,4 +424,31 @@
     <string name="err_playback_unplayable_queue">Hindi ma-play ang mga track sa queue</string>
     <string name="btn_loading">Naglo-load…</string>
     <string name="desc_loading_playback">Nilo-load ang pag-playback</string>
+    <string name="lbl_filter_favorites">Mga Paborito</string>
+    <string name="lbl_filter_downloaded">Na-download</string>
+    <string name="lbl_save_to_library">I-save sa library</string>
+    <string name="lbl_remove_from_library">Alisin sa library</string>
+    <string name="msg_album_saved_to_library">Na-save sa library</string>
+    <string name="msg_album_removed_from_library">Naalis sa library</string>
+    <string name="desc_album_status_downloaded">Na-download</string>
+    <string name="desc_album_status_partial">Bahagyang na-download</string>
+    <string name="desc_album_status_online">Online lang</string>
+    <string name="lng_empty_albums_filtered">Walang tumutugmang album</string>
+    <string name="error_no_offline_tracks_in_album">Walang na-download na kanta sa album na ito</string>
+
+    <string name="lbl_download_playlist">I-download ang playlist</string>
+    <string name="lbl_download_playlist_remaining">I-download ang natitira (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Kanselahin ang mga download</string>
+    <string name="lbl_delete_playlist_downloads">Tanggalin ang mga download ng playlist</string>
+    <string name="desc_playlist_downloading_progress">Dina-download ang playlist (%1$d sa %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">Naidagdag ang %1$d kanta sa queue ng download</string>
+    <string name="msg_playlist_already_downloaded">Na-download na ang playlist</string>
+    <string name="msg_playlist_downloads_cancelled">Nakansela ang mga download ng playlist</string>
+    <string name="msg_playlist_downloads_deleted">Natanggal ang mga download ng playlist</string>
+    <string name="dialog_batch_download_cellular_message">Naka-on ang pag-download sa Wi-Fi lang. Kailangan ng %1$d kanta ng mobile data. I-download ngayon o maghintay ng Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">Kasalukuyang dina-download ang playlist</string>
+    <string name="dialog_playlist_downloading_message">May ilang kanta sa playlist na ito na nasa queue o dina-download. Maaari mong i-download ang mga ito ngayon gamit ang mobile data o kanselahin ang mga nakabinbing download para sa playlist na ito.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Tanggalin ang %1$d na-download na kanta mula sa playlist na ito? Mananatili ang mga kanta sa playlist para sa online streaming, at hindi matatanggal ang iyong mga personal na lokal na file.</string>
+    <string name="lbl_download_selected">I-download ang napili</string>
+    <string name="lbl_download_selected_count">I-download (%1$d)</string>
 </resources>

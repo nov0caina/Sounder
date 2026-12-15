@@ -648,4 +648,31 @@ RHYBUDD: Byddwch yn ofalus wrth reoli\'r gwasanaeth hwn. Os ydych yn ei gau ac y
     <string name="err_playback_unplayable_queue">Methu chwarae traciau yn y ciw</string>
     <string name="btn_loading">Wrthi\'n llwytho…</string>
     <string name="desc_loading_playback">Wrthi\'n llwytho chwarae</string>
+    <string name="lbl_filter_favorites">Ffefrynnau</string>
+    <string name="lbl_filter_downloaded">Wedi\'u lawrlwytho</string>
+    <string name="lbl_save_to_library">Cadw i\'r llyfrgell</string>
+    <string name="lbl_remove_from_library">Tynnu o\'r llyfrgell</string>
+    <string name="msg_album_saved_to_library">Cadwyd i\'r llyfrgell</string>
+    <string name="msg_album_removed_from_library">Tynnwyd o\'r llyfrgell</string>
+    <string name="desc_album_status_downloaded">Wedi\'i lawrlwytho</string>
+    <string name="desc_album_status_partial">Wedi\'i lawrlwytho\'n rhannol</string>
+    <string name="desc_album_status_online">Ar-lein yn unig</string>
+    <string name="lng_empty_albums_filtered">Dim albymau sy\'n cyfateb</string>
+    <string name="error_no_offline_tracks_in_album">Dim traciau wedi\'u lawrlwytho yn yr albwm hwn</string>
+
+    <string name="lbl_download_playlist">Lawrlwytho rhestr chwarae</string>
+    <string name="lbl_download_playlist_remaining">Lawrlwytho gweddill (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Canslo lawrlwythiadau</string>
+    <string name="lbl_delete_playlist_downloads">Dileu lawrlwythiadau rhestr chwarae</string>
+    <string name="desc_playlist_downloading_progress">Wrthi\'n lawrlwytho rhestr chwarae (%1$d o %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">Wedi rhoi %1$d cân yn y ciw lawrlwytho</string>
+    <string name="msg_playlist_already_downloaded">Rhestr chwarae eisoes wedi\'i lawrlwytho</string>
+    <string name="msg_playlist_downloads_cancelled">Lawrlwythiadau rhestr chwarae wedi\'u canslo</string>
+    <string name="msg_playlist_downloads_deleted">Lawrlwythiadau rhestr chwarae wedi\'u dileu</string>
+    <string name="dialog_batch_download_cellular_message">Mae lawrlwytho dros Wi-Fi yn unig wedi\'i alluogi. Mae angen data symudol ar %1$d cân. Lawrlwytho nawr neu aros am Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">Lawrlwythiadau rhestr chwarae ar y gweill</string>
+    <string name="dialog_playlist_downloading_message">Mae rhai caneuon yn y rhestr hon yn y ciw neu\'n cael eu lawrlwytho. Gallwch eu lawrlwytho nawr dros ddata symudol neu ganslo lawrlwythiadau ar y gweill ar gyfer y rhestr hon.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Dileu %1$d cân wedi\'u lawrlwytho o\'r rhestr chwarae hon? Bydd y caneuon yn aros yn y rhestr ar gyfer ffrydio ar-lein, ac ni chaiff eich ffeiliau lleol personol eu dileu.</string>
+    <string name="lbl_download_selected">Lawrlwytho\'r dewisiad</string>
+    <string name="lbl_download_selected_count">Lawrlwytho (%1$d)</string>
 </resources>

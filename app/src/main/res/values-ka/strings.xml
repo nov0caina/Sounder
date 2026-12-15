@@ -453,4 +453,31 @@
     <string name="err_playback_unplayable_queue">რიგში მყოფი ტრეკების დაკვრა ვერ მოხერხდა</string>
     <string name="btn_loading">იტვირთება…</string>
     <string name="desc_loading_playback">დაკვრის ჩატვირთვა</string>
+    <string name="lbl_filter_favorites">რჩეულები</string>
+    <string name="lbl_filter_downloaded">ჩამოტვირთული</string>
+    <string name="lbl_save_to_library">ბიბლიოთეკაში შენახვა</string>
+    <string name="lbl_remove_from_library">ბიბლიოთეკიდან წაშლა</string>
+    <string name="msg_album_saved_to_library">შენახულია ბიბლიოთეკაში</string>
+    <string name="msg_album_removed_from_library">წაშლილია ბიბლიოთეკიდან</string>
+    <string name="desc_album_status_downloaded">ჩამოტვირთულია</string>
+    <string name="desc_album_status_partial">ნაწილობრივ ჩამოტვირთულია</string>
+    <string name="desc_album_status_online">მხოლოდ ონლაინ</string>
+    <string name="lng_empty_albums_filtered">შესაბამისი ალბომები არ არის</string>
+    <string name="error_no_offline_tracks_in_album">ამ ალბომში ჩამოტვირთული სიმღერები არ არის</string>
+
+    <string name="lbl_download_playlist">ფლეილისტის ჩამოტვირთვა</string>
+    <string name="lbl_download_playlist_remaining">დარჩენილების ჩამოტვირთვა (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">ჩამოტვირთვების გაუქმება</string>
+    <string name="lbl_delete_playlist_downloads">ფლეილისტის ჩამოტვირთვების წაშლა</string>
+    <string name="desc_playlist_downloading_progress">ფლეილისტის ჩამოტვირთვა (%1$d / %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">ჩამოტვირთვის რიგში დაემატა %1$d სიმღერა</string>
+    <string name="msg_playlist_already_downloaded">ფლეილისტი უკვე ჩამოტვირთულია</string>
+    <string name="msg_playlist_downloads_cancelled">ფლეილისტის ჩამოტვირთვები გაუქმდა</string>
+    <string name="msg_playlist_downloads_deleted">ფლეილისტის ჩამოტვირთვები წაიშალა</string>
+    <string name="dialog_batch_download_cellular_message">ჩართულია მხოლოდ Wi-Fi-ით ჩამოტვირთვა. %1$d სიმღერას მობილური ინტერნეტი სჭირდება. ჩამოიტვირთოს ახლა თუ დაელოდოთ Wi-Fi-ს?</string>
+    <string name="dialog_playlist_downloading_title">ფლეილისტის ჩამოტვირთვა მიმდინარეობს</string>
+    <string name="dialog_playlist_downloading_message">ამ ფლეილისტის ზოგი სიმღერა რიგშია ან იტვირთება. შეგიძლიათ ახლავე ჩამოტვირთოთ მობილური ინტერნეტით ან გააუქმოთ მოლოდინის რეჟიმში მყოფი ჩამოტვირთვები.</string>
+    <string name="msg_confirm_delete_playlist_downloads">წაიშალოს %1$d ჩამოტვირთული სიმღერა ამ ფლეილისტიდან? სიმღერები დარჩება ფლეილისტში ონლაინ მოსასმენად და თქვენი პირადი ლოკალური ფაილები არ წაიშლება.</string>
+    <string name="lbl_download_selected">არჩეულის ჩამოტვირთვა</string>
+    <string name="lbl_download_selected_count">ჩამოტვირთვა (%1$d)</string>
 </resources>

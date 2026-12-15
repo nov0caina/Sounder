@@ -635,4 +635,31 @@
     <string name="err_playback_unplayable_queue">Не ўдалося прайграць трэкі ў чарзе</string>
     <string name="btn_loading">Загрузка…</string>
     <string name="desc_loading_playback">Загрузка прайгравання</string>
+    <string name="lbl_filter_favorites">Выбранае</string>
+    <string name="lbl_filter_downloaded">Спампавана</string>
+    <string name="lbl_save_to_library">Захаваць у медыятэку</string>
+    <string name="lbl_remove_from_library">Выдаліць з медыятэкі</string>
+    <string name="msg_album_saved_to_library">Захавана ў медыятэку</string>
+    <string name="msg_album_removed_from_library">Выдалена з медыятэкі</string>
+    <string name="desc_album_status_downloaded">Спампавана</string>
+    <string name="desc_album_status_partial">Спампавана часткова</string>
+    <string name="desc_album_status_online">Толькі анлайн</string>
+    <string name="lng_empty_albums_filtered">Няма адпаведных альбомаў</string>
+    <string name="error_no_offline_tracks_in_album">У гэтым альбоме няма спампаваных трэкаў</string>
+
+    <string name="lbl_download_playlist">Спампаваць плэйліст</string>
+    <string name="lbl_download_playlist_remaining">Спампаваць астатнія (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Скасаваць спампоўкі</string>
+    <string name="lbl_delete_playlist_downloads">Выдаліць спампоўкі плэйліста</string>
+    <string name="desc_playlist_downloading_progress">Спампоўка плэйліста (%1$d з %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">У чаргу спампоўкі дададзена песень: %1$d</string>
+    <string name="msg_playlist_already_downloaded">Плэйліст ужо спампаваны</string>
+    <string name="msg_playlist_downloads_cancelled">Спампоўкі плэйліста скасаваны</string>
+    <string name="msg_playlist_downloads_deleted">Спампоўкі плэйліста выдалены</string>
+    <string name="dialog_batch_download_cellular_message">Уключана спампоўка толькі па Wi-Fi. Для %1$d песень патрэбны мабільныя даныя. Спампаваць зараз ці чакаць Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">Ідзе спампоўка плэйліста</string>
+    <string name="dialog_playlist_downloading_message">Некаторыя песні з гэтага плэйліста ў чарзе або спампоўваюцца. Вы можаце спампаваць іх зараз праз мабільныя даныя або скасаваць чакаючыя спампоўкі для гэтага плэйліста.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Выдаліць %1$d спампаваных песень з гэтага плэйліста? Песні застануцца ў плэйлісце для анлайн-праслухоўвання, а вашы асабістыя лакальныя файлы не будуць выдалены.</string>
+    <string name="lbl_download_selected">Спампаваць выбранае</string>
+    <string name="lbl_download_selected_count">Спампаваць (%1$d)</string>
 </resources>

@@ -641,4 +641,31 @@ VARING: Ver varsam med å styra denne tenesta; om du lèt henne atter og så pr�
     <string name="err_playback_unplayable_queue">Kan ikkje spela av spor i køen</string>
     <string name="btn_loading">Lastar…</string>
     <string name="desc_loading_playback">Lastar avspeling</string>
+    <string name="lbl_filter_favorites">Favorittar</string>
+    <string name="lbl_filter_downloaded">Nedlasta</string>
+    <string name="lbl_save_to_library">Lagre i biblioteket</string>
+    <string name="lbl_remove_from_library">Fjern frå biblioteket</string>
+    <string name="msg_album_saved_to_library">Lagra i biblioteket</string>
+    <string name="msg_album_removed_from_library">Fjerna frå biblioteket</string>
+    <string name="desc_album_status_downloaded">Nedlasta</string>
+    <string name="desc_album_status_partial">Delvis nedlasta</string>
+    <string name="desc_album_status_online">Berre på nett</string>
+    <string name="lng_empty_albums_filtered">Ingen samsvarande album</string>
+    <string name="error_no_offline_tracks_in_album">Ingen nedlasta spor i dette albumet</string>
+
+    <string name="lbl_download_playlist">Last ned speleliste</string>
+    <string name="lbl_download_playlist_remaining">Last ned attverande (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Avbryt nedlastingar</string>
+    <string name="lbl_delete_playlist_downloads">Slett spelelistenedlastingar</string>
+    <string name="desc_playlist_downloading_progress">Lastar ned speleliste (%1$d av %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">%1$d songar lagde i nedlastingskø</string>
+    <string name="msg_playlist_already_downloaded">Spelelista er allereie lasta ned</string>
+    <string name="msg_playlist_downloads_cancelled">Spelelistenedlastingar avbrotne</string>
+    <string name="msg_playlist_downloads_deleted">Spelelistenedlastingar sletta</string>
+    <string name="dialog_batch_download_cellular_message">Nedlasting berre over Wi-Fi er på. %1$d songar krev mobildata. Vil du lasta ned no eller venta på Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">Spelelistenedlastingar pågår</string>
+    <string name="dialog_playlist_downloading_message">Nokre songar i denne spelelista står i kø eller vert lasta ned. Du kan lasta dei ned no med mobildata eller avbryta ventande nedlastingar for denne spelelista.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Sletta %1$d nedlasta songar frå denne spelelista? Songane vert verande i spelelista for strøyming på nett, og dine personlege lokale filer vert ikkje sletta.</string>
+    <string name="lbl_download_selected">Last ned valde</string>
+    <string name="lbl_download_selected_count">Last ned (%1$d)</string>
 </resources>

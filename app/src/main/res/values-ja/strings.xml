@@ -625,4 +625,31 @@
     <string name="err_playback_unplayable_queue">キュー内のトラックを再生できません</string>
     <string name="btn_loading">読み込み中…</string>
     <string name="desc_loading_playback">再生を読み込み中</string>
+    <string name="lbl_filter_favorites">お気に入り</string>
+    <string name="lbl_filter_downloaded">ダウンロード済み</string>
+    <string name="lbl_save_to_library">ライブラリに保存</string>
+    <string name="lbl_remove_from_library">ライブラリから削除</string>
+    <string name="msg_album_saved_to_library">ライブラリに保存しました</string>
+    <string name="msg_album_removed_from_library">ライブラリから削除しました</string>
+    <string name="desc_album_status_downloaded">ダウンロード済み</string>
+    <string name="desc_album_status_partial">一部ダウンロード済み</string>
+    <string name="desc_album_status_online">オンラインのみ</string>
+    <string name="lng_empty_albums_filtered">一致するアルバムがありません</string>
+    <string name="error_no_offline_tracks_in_album">このアルバムにはダウンロード済みの曲がありません</string>
+
+    <string name="lbl_download_playlist">プレイリストをダウンロード</string>
+    <string name="lbl_download_playlist_remaining">残りをダウンロード (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">ダウンロードをキャンセル</string>
+    <string name="lbl_delete_playlist_downloads">プレイリストのダウンロードを削除</string>
+    <string name="desc_playlist_downloading_progress">プレイリストをダウンロード中 (%1$d / %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">%1$d 曲をダウンロードキューに追加しました</string>
+    <string name="msg_playlist_already_downloaded">プレイリストはすでにダウンロード済みです</string>
+    <string name="msg_playlist_downloads_cancelled">プレイリストのダウンロードをキャンセルしました</string>
+    <string name="msg_playlist_downloads_deleted">プレイリストのダウンロードを削除しました</string>
+    <string name="dialog_batch_download_cellular_message">Wi-Fiのみダウンロードが有効です。%1$d 曲のダウンロードにはモバイルデータ通信が必要です。今すぐダウンロードしますか、それともWi-Fiを待ちますか？</string>
+    <string name="dialog_playlist_downloading_title">プレイリストをダウンロード中</string>
+    <string name="dialog_playlist_downloading_message">このプレイリストの一部の曲は待機中またはダウンロード中です。モバイルデータで今すぐダウンロードするか、このプレイリストの保留中のダウンロードをキャンセルできます。</string>
+    <string name="msg_confirm_delete_playlist_downloads">このプレイリストからダウンロード済みの %1$d 曲を削除しますか？曲はオンライン再生用にプレイリストに残り、個人のローカルファイルは削除されません。</string>
+    <string name="lbl_download_selected">選択項目をダウンロード</string>
+    <string name="lbl_download_selected_count">ダウンロード (%1$d)</string>
 </resources>

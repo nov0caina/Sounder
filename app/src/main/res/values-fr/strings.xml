@@ -646,4 +646,31 @@ ATTENTION : Faites attention en contrôlant ce service, si vous le fermez puis e
     <string name="err_playback_unplayable_queue">Impossible de lire les titres de la file d\'attente</string>
     <string name="btn_loading">Chargement…</string>
     <string name="desc_loading_playback">Chargement de la lecture</string>
+    <string name="lbl_filter_favorites">Favoris</string>
+    <string name="lbl_filter_downloaded">Téléchargés</string>
+    <string name="lbl_save_to_library">Enregistrer dans la bibliothèque</string>
+    <string name="lbl_remove_from_library">Retirer de la bibliothèque</string>
+    <string name="msg_album_saved_to_library">Enregistré dans la bibliothèque</string>
+    <string name="msg_album_removed_from_library">Retiré de la bibliothèque</string>
+    <string name="desc_album_status_downloaded">Téléchargé</string>
+    <string name="desc_album_status_partial">Partiellement téléchargé</string>
+    <string name="desc_album_status_online">En ligne uniquement</string>
+    <string name="lng_empty_albums_filtered">Aucun album correspondant</string>
+    <string name="error_no_offline_tracks_in_album">Aucun titre téléchargé dans cet album</string>
+
+    <string name="lbl_download_playlist">Télécharger la playlist</string>
+    <string name="lbl_download_playlist_remaining">Télécharger les restantes (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Annuler les téléchargements</string>
+    <string name="lbl_delete_playlist_downloads">Supprimer les téléchargements de la playlist</string>
+    <string name="desc_playlist_downloading_progress">Téléchargement de la playlist (%1$d sur %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">%1$d titres ajoutés à la file de téléchargement</string>
+    <string name="msg_playlist_already_downloaded">La playlist est déjà téléchargée</string>
+    <string name="msg_playlist_downloads_cancelled">Téléchargements de la playlist annulés</string>
+    <string name="msg_playlist_downloads_deleted">Téléchargements de la playlist supprimés</string>
+    <string name="dialog_batch_download_cellular_message">Le téléchargement en Wi-Fi uniquement est activé. %1$d titres nécessitent les données mobiles. Voulez-vous télécharger maintenant ou attendre le Wi-Fi ?</string>
+    <string name="dialog_playlist_downloading_title">Téléchargements de la playlist en cours</string>
+    <string name="dialog_playlist_downloading_message">Certains titres de cette playlist sont en attente ou en cours de téléchargement. Vous pouvez les télécharger maintenant via les données mobiles ou annuler les téléchargements en attente pour cette playlist.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Supprimer %1$d titres téléchargés de cette playlist ? Les titres resteront dans la playlist en streaming et vos fichiers locaux personnels ne seront pas supprimés.</string>
+    <string name="lbl_download_selected">Télécharger la sélection</string>
+    <string name="lbl_download_selected_count">Télécharger (%1$d)</string>
 </resources>

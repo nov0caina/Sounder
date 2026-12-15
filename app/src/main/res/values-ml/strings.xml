@@ -426,4 +426,31 @@
     <string name="err_playback_unplayable_queue">ക്യൂവിലെ ട്രാക്കുകൾ പ്ലേ ചെയ്യാനായില്ല</string>
     <string name="btn_loading">ലോഡ് ചെയ്യുന്നു…</string>
     <string name="desc_loading_playback">പ്ലേബാക്ക് ലോഡ് ചെയ്യുന്നു</string>
+    <string name="lbl_filter_favorites">പ്രിയപ്പെട്ടവ</string>
+    <string name="lbl_filter_downloaded">ഡൗൺലോഡ് ചെയ്തവ</string>
+    <string name="lbl_save_to_library">ലൈബ്രറിയിൽ സംരക്ഷിക്കുക</string>
+    <string name="lbl_remove_from_library">ലൈബ്രറിയിൽ നിന്ന് നീക്കം ചെയ്യുക</string>
+    <string name="msg_album_saved_to_library">ലൈബ്രറിയിൽ സംരക്ഷിച്ചു</string>
+    <string name="msg_album_removed_from_library">ലൈബ്രറിയിൽ നിന്ന് നീക്കം ചെയ്തു</string>
+    <string name="desc_album_status_downloaded">ഡൗൺലോഡ് ചെയ്തത്</string>
+    <string name="desc_album_status_partial">ഭാഗികമായി ഡൗൺലോഡ് ചെയ്തത്</string>
+    <string name="desc_album_status_online">ഓൺലൈനിൽ മാത്രം</string>
+    <string name="lng_empty_albums_filtered">പൊരുത്തപ്പെടുന്ന ആൽബങ്ങളൊന്നുമില്ല</string>
+    <string name="error_no_offline_tracks_in_album">ഈ ആൽബത്തിൽ ഡൗൺലോഡ് ചെയ്ത ട്രാക്കുകളൊന്നുമില്ല</string>
+
+    <string name="lbl_download_playlist">പ്ലേലിസ്റ്റ് ഡൗൺലോഡ് ചെയ്യുക</string>
+    <string name="lbl_download_playlist_remaining">ബാക്കിയുള്ളവ ഡൗൺലോഡ് ചെയ്യുക (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">ഡൗൺലോഡുകൾ റദ്ദാക്കുക</string>
+    <string name="lbl_delete_playlist_downloads">പ്ലേലിസ്റ്റ് ഡൗൺലോഡുകൾ ഇല്ലാതാക്കുക</string>
+    <string name="desc_playlist_downloading_progress">പ്ലേലിസ്റ്റ് ഡൗൺലോഡ് ചെയ്യുന്നു (%1$d / %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">%1$d ഗാനങ്ങൾ ഡൗൺലോഡ് ക്യൂവിലേക്ക് ചേർത്തു</string>
+    <string name="msg_playlist_already_downloaded">പ്ലേലിസ്റ്റ് ഇതിനകം ഡൗൺലോഡ് ചെയ്തു</string>
+    <string name="msg_playlist_downloads_cancelled">പ്ലേലിസ്റ്റ് ഡൗൺലോഡുകൾ റദ്ദാക്കി</string>
+    <string name="msg_playlist_downloads_deleted">പ്ലേലിസ്റ്റ് ഡൗൺലോഡുകൾ ഇല്ലാതാക്കി</string>
+    <string name="dialog_batch_download_cellular_message">Wi-Fi-യിൽ മാത്രം ഡൗൺലോഡ് പ്രവർത്തനക്ഷമമാണ്. %1$d ഗാനങ്ങൾക്ക് മൊബൈൽ ഡാറ്റ ആവശ്യമാണ്. ഇപ്പോൾ ഡൗൺലോഡ് ചെയ്യണോ അതോ Wi-Fi-യ്ക്കായി കാത്തിരിക്കണോ?</string>
+    <string name="dialog_playlist_downloading_title">പ്ലേലിസ്റ്റ് ഡൗൺലോഡുകൾ പുരോഗമിക്കുന്നു</string>
+    <string name="dialog_playlist_downloading_message">ഈ പ്ലേലിസ്റ്റിലെ ചില ഗാനങ്ങൾ ക്യൂവിലോ ഡൗൺലോഡ് ചെയ്യുകയോ ആണ്. നിങ്ങൾക്ക് മൊബൈൽ ഡാറ്റ വഴി ഇപ്പോൾ ഡൗൺലോഡ് ചെയ്യാനോ ഈ പ്ലേലിസ്റ്റിന്റെ ശേഷിക്കുന്ന ഡൗൺലോഡുകൾ റദ്ദാക്കാനോ കഴിയും.</string>
+    <string name="msg_confirm_delete_playlist_downloads">ഈ പ്ലേലിസ്റ്റിൽ നിന്ന് ഡൗൺലോഡ് ചെയ്ത %1$d ഗാനങ്ങൾ ഇല്ലാതാക്കണോ? ഓൺലൈൻ സ്ട്രീമിംഗിനായി ഗാനങ്ങൾ പ്ലേലിസ്റ്റിൽ തുടരും, നിങ്ങളുടെ വ്യക്തിഗത ലോക്കൽ ഫയലുകൾ ഇല്ലാതാക്കപ്പെടില്ല.</string>
+    <string name="lbl_download_selected">തിരഞ്ഞെടുത്തവ ഡൗൺലോഡ് ചെയ്യുക</string>
+    <string name="lbl_download_selected_count">ഡൗൺലോഡ് (%1$d)</string>
 </resources>

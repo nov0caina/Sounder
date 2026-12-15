@@ -644,4 +644,31 @@ Attenzione: fai attenzione a controllare questa impostazione; se lo chiudi e poi
     <string name="err_playback_unplayable_queue">Impossibile riprodurre i brani in coda</string>
     <string name="btn_loading">Caricamento…</string>
     <string name="desc_loading_playback">Caricamento della riproduzione</string>
+    <string name="lbl_filter_favorites">Preferiti</string>
+    <string name="lbl_filter_downloaded">Scaricati</string>
+    <string name="lbl_save_to_library">Salva nella libreria</string>
+    <string name="lbl_remove_from_library">Rimuovi dalla libreria</string>
+    <string name="msg_album_saved_to_library">Salvato nella libreria</string>
+    <string name="msg_album_removed_from_library">Rimosso dalla libreria</string>
+    <string name="desc_album_status_downloaded">Scaricato</string>
+    <string name="desc_album_status_partial">Scaricato parzialmente</string>
+    <string name="desc_album_status_online">Solo online</string>
+    <string name="lng_empty_albums_filtered">Nessun album corrispondente</string>
+    <string name="error_no_offline_tracks_in_album">Nessun brano scaricato in questo album</string>
+
+    <string name="lbl_download_playlist">Scarica playlist</string>
+    <string name="lbl_download_playlist_remaining">Scarica rimanenti (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Annulla download</string>
+    <string name="lbl_delete_playlist_downloads">Elimina download della playlist</string>
+    <string name="desc_playlist_downloading_progress">Download playlist in corso (%1$d di %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">%1$d brani aggiunti alla coda di download</string>
+    <string name="msg_playlist_already_downloaded">Playlist già scaricata</string>
+    <string name="msg_playlist_downloads_cancelled">Download della playlist annullati</string>
+    <string name="msg_playlist_downloads_deleted">Download della playlist eliminati</string>
+    <string name="dialog_batch_download_cellular_message">Il download solo tramite Wi-Fi è attivo. %1$d brani richiedono la rete mobile. Vuoi scaricare ora o attendere il Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">Download della playlist in corso</string>
+    <string name="dialog_playlist_downloading_message">Alcuni brani di questa playlist sono in coda o in download. Puoi scaricarli ora su rete mobile o annullare i download in sospeso per questa playlist.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Eliminare %1$d brani scaricati da questa playlist? I brani resteranno nella playlist per lo streaming online e i tuoi file locali personali non verranno eliminati.</string>
+    <string name="lbl_download_selected">Scarica selezionati</string>
+    <string name="lbl_download_selected_count">Scarica (%1$d)</string>
 </resources>

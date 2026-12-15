@@ -641,4 +641,31 @@ Varoitus: Ole varovainen tämän palvelun hallinnassa. Jos suljet sen ja yrität
     <string name="err_playback_unplayable_queue">Jonon kappaleiden toisto epäonnistui</string>
     <string name="btn_loading">Ladataan…</string>
     <string name="desc_loading_playback">Ladataan toistoa</string>
+    <string name="lbl_filter_favorites">Suosikit</string>
+    <string name="lbl_filter_downloaded">Ladatut</string>
+    <string name="lbl_save_to_library">Tallenna kirjastoon</string>
+    <string name="lbl_remove_from_library">Poista kirjastosta</string>
+    <string name="msg_album_saved_to_library">Tallennettu kirjastoon</string>
+    <string name="msg_album_removed_from_library">Poistettu kirjastosta</string>
+    <string name="desc_album_status_downloaded">Ladattu</string>
+    <string name="desc_album_status_partial">Ladattu osittain</string>
+    <string name="desc_album_status_online">Vain verkossa</string>
+    <string name="lng_empty_albums_filtered">Ei vastaavia albumeita</string>
+    <string name="error_no_offline_tracks_in_album">Tässä albumissa ei ole ladattuja kappaleita</string>
+
+    <string name="lbl_download_playlist">Lataa soittolista</string>
+    <string name="lbl_download_playlist_remaining">Lataa loput (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Peruuta lataukset</string>
+    <string name="lbl_delete_playlist_downloads">Poista soittolistan lataukset</string>
+    <string name="desc_playlist_downloading_progress">Ladataan soittolistaa (%1$d / %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">%1$d kappaletta lisätty latausjonoon</string>
+    <string name="msg_playlist_already_downloaded">Soittolista on jo ladattu</string>
+    <string name="msg_playlist_downloads_cancelled">Soittolistan lataukset peruutettu</string>
+    <string name="msg_playlist_downloads_deleted">Soittolistan lataukset poistettu</string>
+    <string name="dialog_batch_download_cellular_message">Lataus vain Wi-Fi-yhteydellä on käytössä. %1$d kappaletta vaatii mobiilidataa. Ladataanko nyt vai odotetaanko Wi-Fiä?</string>
+    <string name="dialog_playlist_downloading_title">Soittolistan lataukset käynnissä</string>
+    <string name="dialog_playlist_downloading_message">Osa tämän soittolistan kappaleista on jonossa tai latautumassa. Voit ladata ne nyt mobiilidatalla tai peruuttaa tämän soittolistan odottavat lataukset.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Poistetaanko %1$d ladattua kappaletta tästä soittolistasta? Kappaleet jäävät soittolistaan verkkotoistoa varten, eikä henkilökohtaisia paikallisia tiedostojasi poisteta.</string>
+    <string name="lbl_download_selected">Lataa valitut</string>
+    <string name="lbl_download_selected_count">Lataa (%1$d)</string>
 </resources>

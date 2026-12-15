@@ -641,4 +641,31 @@
     <string name="err_playback_unplayable_queue">Неуспешно възпроизвеждане на песните в опашката</string>
     <string name="btn_loading">Зареждане…</string>
     <string name="desc_loading_playback">Зареждане на възпроизвеждането</string>
+    <string name="lbl_filter_favorites">Любими</string>
+    <string name="lbl_filter_downloaded">Изтеглени</string>
+    <string name="lbl_save_to_library">Запазване във фонотеката</string>
+    <string name="lbl_remove_from_library">Премахване от фонотеката</string>
+    <string name="msg_album_saved_to_library">Запазено във фонотеката</string>
+    <string name="msg_album_removed_from_library">Премахнато от фонотеката</string>
+    <string name="desc_album_status_downloaded">Изтеглен</string>
+    <string name="desc_album_status_partial">Частично изтеглен</string>
+    <string name="desc_album_status_online">Само онлайн</string>
+    <string name="lng_empty_albums_filtered">Няма съвпадащи албуми</string>
+    <string name="error_no_offline_tracks_in_album">В този албум няма изтеглени песни</string>
+
+    <string name="lbl_download_playlist">Изтегли плейлиста</string>
+    <string name="lbl_download_playlist_remaining">Изтегли оставащите (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Отказ на изтеглянията</string>
+    <string name="lbl_delete_playlist_downloads">Изтрий изтеглянията на плейлиста</string>
+    <string name="desc_playlist_downloading_progress">Изтегляне на плейлист (%1$d от %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">Добавени са %1$d песни към опашката за изтегляне</string>
+    <string name="msg_playlist_already_downloaded">Плейлистът вече е изтеглен</string>
+    <string name="msg_playlist_downloads_cancelled">Изтеглянията на плейлиста са отменени</string>
+    <string name="msg_playlist_downloads_deleted">Изтеглянията на плейлиста са изтрити</string>
+    <string name="dialog_batch_download_cellular_message">Изтеглянето само през Wi-Fi е включено. %1$d песни изискват мобилни данни. Искате ли да изтеглите сега или да изчакате Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">Изтеглянията на плейлиста се изпълняват</string>
+    <string name="dialog_playlist_downloading_message">Някои песни в този плейлист са на опашка или се изтеглят. Можете да ги изтеглите сега през мобилни данни или да отмените чакащите изтегляния за този плейлист.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Да се изтрият ли %1$d изтеглени песни от този плейлист? Песните ще останат в плейлиста за онлайн стрийминг, а личните ви локални файлове няма да бъдат изтрити.</string>
+    <string name="lbl_download_selected">Изтегли избраните</string>
+    <string name="lbl_download_selected_count">Изтегли (%1$d)</string>
 </resources>

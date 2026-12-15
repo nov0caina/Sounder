@@ -646,4 +646,31 @@ UPOZORENJE: Oprez pri upravljanju ovom uslugom. Ako je zatvoriš i zatim je poku
     <string name="err_playback_unplayable_queue">Nije moguće reproducirati pjesme u redu čekanja</string>
     <string name="btn_loading">Učitavanje…</string>
     <string name="desc_loading_playback">Učitavanje reprodukcije</string>
+    <string name="lbl_filter_favorites">Favoriti</string>
+    <string name="lbl_filter_downloaded">Preuzeto</string>
+    <string name="lbl_save_to_library">Spremi u zbirku</string>
+    <string name="lbl_remove_from_library">Ukloni iz zbirke</string>
+    <string name="msg_album_saved_to_library">Spremljeno u zbirku</string>
+    <string name="msg_album_removed_from_library">Uklonjeno iz zbirke</string>
+    <string name="desc_album_status_downloaded">Preuzeto</string>
+    <string name="desc_album_status_partial">Djelomično preuzeto</string>
+    <string name="desc_album_status_online">Samo na mreži</string>
+    <string name="lng_empty_albums_filtered">Nema podudarajućih albuma</string>
+    <string name="error_no_offline_tracks_in_album">U ovom albumu nema preuzetih pjesama</string>
+
+    <string name="lbl_download_playlist">Preuzmi popis</string>
+    <string name="lbl_download_playlist_remaining">Preuzmi preostalo (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Otkaži preuzimanja</string>
+    <string name="lbl_delete_playlist_downloads">Izbriši preuzimanja popisa</string>
+    <string name="desc_playlist_downloading_progress">Preuzimanje popisa (%1$d od %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">%1$d pjesama dodano u red preuzimanja</string>
+    <string name="msg_playlist_already_downloaded">Popis je već preuzet</string>
+    <string name="msg_playlist_downloads_cancelled">Preuzimanja popisa otkazana</string>
+    <string name="msg_playlist_downloads_deleted">Preuzimanja popisa izbrisana</string>
+    <string name="dialog_batch_download_cellular_message">Preuzimanje samo putem Wi-Fi mreže je uključeno. %1$d pjesama zahtijeva mobilne podatke. Želite li preuzeti sada ili pričekati Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">Preuzimanja popisa u tijeku</string>
+    <string name="dialog_playlist_downloading_message">Neke pjesme na ovom popisu su u redu čekanja ili se preuzimaju. Možete ih preuzeti sada putem mobilnih podataka ili otkazati preuzimanja na čekanju za ovaj popis.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Izbrisati %1$d preuzetih pjesama s ovog popisa? Pjesme će ostati na popisu za online reprodukciju, a vaše osobne lokalne datoteke neće biti izbrisane.</string>
+    <string name="lbl_download_selected">Preuzmi odabrano</string>
+    <string name="lbl_download_selected_count">Preuzmi (%1$d)</string>
 </resources>

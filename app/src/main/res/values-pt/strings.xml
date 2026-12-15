@@ -646,4 +646,31 @@ AVISO: Tenha cuidado ao controlar este serviço, se você fechá-lo e tentar us�
     <string name="err_playback_unplayable_queue">Não foi possível reproduzir as faixas da fila</string>
     <string name="btn_loading">A carregar…</string>
     <string name="desc_loading_playback">A carregar reprodução</string>
+    <string name="lbl_filter_favorites">Favoritos</string>
+    <string name="lbl_filter_downloaded">Transferidos</string>
+    <string name="lbl_save_to_library">Guardar na biblioteca</string>
+    <string name="lbl_remove_from_library">Remover da biblioteca</string>
+    <string name="msg_album_saved_to_library">Guardado na biblioteca</string>
+    <string name="msg_album_removed_from_library">Removido da biblioteca</string>
+    <string name="desc_album_status_downloaded">Transferido</string>
+    <string name="desc_album_status_partial">Transferido parcialmente</string>
+    <string name="desc_album_status_online">Apenas online</string>
+    <string name="lng_empty_albums_filtered">Nenhum álbum correspondente</string>
+    <string name="error_no_offline_tracks_in_album">Nenhuma faixa transferida neste álbum</string>
+
+    <string name="lbl_download_playlist">Transferir lista de reprodução</string>
+    <string name="lbl_download_playlist_remaining">Transferir restantes (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Cancelar transferências</string>
+    <string name="lbl_delete_playlist_downloads">Eliminar transferências da lista</string>
+    <string name="desc_playlist_downloading_progress">A transferir lista (%1$d de %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">%1$d faixas adicionadas à fila de transferências</string>
+    <string name="msg_playlist_already_downloaded">A lista de reprodução já foi transferida</string>
+    <string name="msg_playlist_downloads_cancelled">Transferências da lista canceladas</string>
+    <string name="msg_playlist_downloads_deleted">Transferências da lista eliminadas</string>
+    <string name="dialog_batch_download_cellular_message">A transferência apenas por Wi-Fi está ativada. %1$d faixas requerem dados móveis. Pretende transferir agora ou aguardar por Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">Transferências da lista em curso</string>
+    <string name="dialog_playlist_downloading_message">Algumas faixas desta lista estão na fila ou em transferência. Pode transferi-las agora por dados móveis ou cancelar as transferências pendentes desta lista.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Eliminar %1$d faixas transferidas desta lista? As faixas permanecerão na lista para reprodução online e os seus ficheiros locais pessoais não serão eliminados.</string>
+    <string name="lbl_download_selected">Transferir selecionadas</string>
+    <string name="lbl_download_selected_count">Transferir (%1$d)</string>
 </resources>

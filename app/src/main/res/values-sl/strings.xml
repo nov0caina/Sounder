@@ -617,4 +617,31 @@
     <string name="err_playback_unplayable_queue">Skladb v čakalni vrsti ni mogoče predvajati</string>
     <string name="btn_loading">Nalaganje…</string>
     <string name="desc_loading_playback">Nalaganje predvajanja</string>
+    <string name="lbl_filter_favorites">Priljubljene</string>
+    <string name="lbl_filter_downloaded">Preneseno</string>
+    <string name="lbl_save_to_library">Shrani v knjižnico</string>
+    <string name="lbl_remove_from_library">Odstrani iz knjižnice</string>
+    <string name="msg_album_saved_to_library">Shranjeno v knjižnico</string>
+    <string name="msg_album_removed_from_library">Odstranjeno iz knjižnice</string>
+    <string name="desc_album_status_downloaded">Preneseno</string>
+    <string name="desc_album_status_partial">Delno preneseno</string>
+    <string name="desc_album_status_online">Samo na spletu</string>
+    <string name="lng_empty_albums_filtered">Ni ujemajočih se albumov</string>
+    <string name="error_no_offline_tracks_in_album">V tem albumu ni prenesenih skladb</string>
+
+    <string name="lbl_download_playlist">Prenesi seznam predvajanja</string>
+    <string name="lbl_download_playlist_remaining">Prenesi preostale (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Prekliči prenose</string>
+    <string name="lbl_delete_playlist_downloads">Izbriši prenose seznama</string>
+    <string name="desc_playlist_downloading_progress">Prenašanje seznama (%1$d od %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">V čakalno vrsto za prenos dodanih %1$d skladb</string>
+    <string name="msg_playlist_already_downloaded">Seznam predvajanja je že prenesen</string>
+    <string name="msg_playlist_downloads_cancelled">Prenosi seznama preklicani</string>
+    <string name="msg_playlist_downloads_deleted">Prenosi seznama izbrisani</string>
+    <string name="dialog_batch_download_cellular_message">Prenos samo prek omrežja Wi-Fi je omogočen. %1$d skladb zahteva mobilne podatke. Želite prenesti zdaj ali počakati na Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">Prenosi seznama v teku</string>
+    <string name="dialog_playlist_downloading_message">Nekatere skladbe na tem seznamu so v čakalni vrsti ali se prenašajo. Lahko jih prenesete zdaj prek mobilnih podatkov ali prekličete čakajoče prenose za ta seznam.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Izbrisati %1$d prenesenih skladb s tega seznama? Skladbe bodo ostale na seznamu za spletno predvajanje, vaše osebne lokalne datoteke pa ne bodo izbrisane.</string>
+    <string name="lbl_download_selected">Prenesi izbrano</string>
+    <string name="lbl_download_selected_count">Prenesi (%1$d)</string>
 </resources>

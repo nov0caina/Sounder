@@ -636,4 +636,31 @@
     <string name="err_playback_unplayable_queue">ບໍ່ສາມາດຫຼິ້ນເພງໃນຄິວໄດ້</string>
     <string name="btn_loading">ກຳລັງໂຫຼດ…</string>
     <string name="desc_loading_playback">ກຳລັງໂຫຼດການຫຼິ້ນ</string>
+    <string name="lbl_filter_favorites">ລາຍການໂປຣດ</string>
+    <string name="lbl_filter_downloaded">ດາວໂຫຼດແລ້ວ</string>
+    <string name="lbl_save_to_library">ບັນທຶກໃສ່ຄັງ</string>
+    <string name="lbl_remove_from_library">ລຶບອອກຈາກຄັງ</string>
+    <string name="msg_album_saved_to_library">ບັນທຶກໃສ່ຄັງແລ້ວ</string>
+    <string name="msg_album_removed_from_library">ລຶບອອກຈາກຄັງແລ້ວ</string>
+    <string name="desc_album_status_downloaded">ດາວໂຫຼດແລ້ວ</string>
+    <string name="desc_album_status_partial">ດາວໂຫຼດບາງສ່ວນແລ້ວ</string>
+    <string name="desc_album_status_online">ອອນລາຍເທົ່ານັ້ນ</string>
+    <string name="lng_empty_albums_filtered">ບໍ່ມີອະລະບັ້ມທີ່ກົງກັນ</string>
+    <string name="error_no_offline_tracks_in_album">ບໍ່ມີເພງທີ່ດາວໂຫຼດໄວ້ໃນອະລະບັ້ມນີ້</string>
+
+    <string name="lbl_download_playlist">ດາວໂຫຼດເພລລິສຕ໌</string>
+    <string name="lbl_download_playlist_remaining">ດາວໂຫຼດສ່ວນທີ່ເຫຼືອ (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">ຍົກເລີກການດາວໂຫຼດ</string>
+    <string name="lbl_delete_playlist_downloads">ລຶບການດາວໂຫຼດຂອງເພລລິສຕ໌</string>
+    <string name="desc_playlist_downloading_progress">ກຳລັງດາວໂຫຼດເພລລິສຕ໌ (%1$d ຈາກ %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">ເພີ່ມ %1$d ເພງໃສ່ຄິວດາວໂຫຼດແລ້ວ</string>
+    <string name="msg_playlist_already_downloaded">ດາວໂຫຼດເພລລິສຕ໌ແລ້ວ</string>
+    <string name="msg_playlist_downloads_cancelled">ຍົກເລີກການດາວໂຫຼດເພລລິສຕ໌ແລ້ວ</string>
+    <string name="msg_playlist_downloads_deleted">ລຶບການດາວໂຫຼດເພລລິສຕ໌ແລ້ວ</string>
+    <string name="dialog_batch_download_cellular_message">ເປີດໃຊ້ການດາວໂຫຼດຜ່ານ Wi-Fi ເທົ່ານັ້ນຢູ່. %1$d ເພງຕ້ອງໃຊ້ອິນເຕີເນັດມືຖື. ຕ້ອງການດາວໂຫຼດດຽວນີ້ ຫຼື ລໍຖ້າ Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">ກຳລັງດາວໂຫຼດເພລລິສຕ໌</string>
+    <string name="dialog_playlist_downloading_message">ບາງເພງໃນເພລລິສຕ໌ນີ້ຢູ່ໃນຄິວ ຫຼື ກຳລັງດາວໂຫຼດ. ທ່ານສາມາດດາວໂຫຼດດຽວນີ້ຜ່ານເນັດມືຖື ຫຼື ຍົກເລີກການດາວໂຫຼດທີ່ລໍຖ້າຂອງເພລລິສຕ໌ນີ້ໄດ້.</string>
+    <string name="msg_confirm_delete_playlist_downloads">ລຶບ %1$d ເພງທີ່ດາວໂຫຼດແລ້ວອອກຈາກເພລລິສຕ໌ນີ້ບໍ? ເພງຈະຍັງຄົງຢູ່ໃນເພລລິສຕ໌ສຳລັບການຟັງອອນລາຍ ແລະ ໄຟລ໌ສ່ວນຕົວໃນເຄື່ອງຂອງທ່ານຈະບໍ່ຖືກລຶບ.</string>
+    <string name="lbl_download_selected">ດາວໂຫຼດທີ່ເລືອກ</string>
+    <string name="lbl_download_selected_count">ດາວໂຫຼດ (%1$d)</string>
 </resources>

@@ -341,4 +341,31 @@
     <string name="err_playback_unplayable_queue">Neizdevās atskaņot rindā esošos ierakstus</string>
     <string name="btn_loading">Ielādē…</string>
     <string name="desc_loading_playback">Ielādē atskaņošanu</string>
+    <string name="lbl_filter_favorites">Favorīti</string>
+    <string name="lbl_filter_downloaded">Lejupielādētie</string>
+    <string name="lbl_save_to_library">Saglabāt bibliotēkā</string>
+    <string name="lbl_remove_from_library">Noņemt no bibliotēkas</string>
+    <string name="msg_album_saved_to_library">Saglabāts bibliotēkā</string>
+    <string name="msg_album_removed_from_library">Noņemts no bibliotēkas</string>
+    <string name="desc_album_status_downloaded">Lejupielādēts</string>
+    <string name="desc_album_status_partial">Daļēji lejupielādēts</string>
+    <string name="desc_album_status_online">Tikai tiešsaistē</string>
+    <string name="lng_empty_albums_filtered">Nav atbilstošu albumu</string>
+    <string name="error_no_offline_tracks_in_album">Šajā albumā nav lejupielādētu dziesmu</string>
+
+    <string name="lbl_download_playlist">Lejupielādēt atskaņošanas sarakstu</string>
+    <string name="lbl_download_playlist_remaining">Lejupielādēt atlikušās (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Atcelt lejupielādes</string>
+    <string name="lbl_delete_playlist_downloads">Dzēst saraksta lejupielādes</string>
+    <string name="desc_playlist_downloading_progress">Lejupielādē sarakstu (%1$d no %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">Lejupielādes rindā pievienotas %1$d dziesmas</string>
+    <string name="msg_playlist_already_downloaded">Atskaņošanas saraksts jau ir lejupielādēts</string>
+    <string name="msg_playlist_downloads_cancelled">Saraksta lejupielādes atceltas</string>
+    <string name="msg_playlist_downloads_deleted">Saraksta lejupielādes dzēstas</string>
+    <string name="dialog_batch_download_cellular_message">Iespējota lejupielāde tikai caur Wi-Fi. %1$d dziesmām nepieciešami mobilie dati. Vai lejupielādēt tūlīt vai gaidīt Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">Notiek saraksta lejupielādes</string>
+    <string name="dialog_playlist_downloading_message">Dažas šī saraksta dziesmas gaida rindā vai tiek lejupielādētas. Varat tās lejupielādēt tūlīt ar mobilajiem datiem vai atcelt šī saraksta gaidošās lejupielādes.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Dzēst %1$d lejupielādētas dziesmas no šī saraksta? Dziesmas paliks sarakstā tiešsaistes straumēšanai, un jūsu personīgie vietējie faili netiks dzēsti.</string>
+    <string name="lbl_download_selected">Lejupielādēt atlasītās</string>
+    <string name="lbl_download_selected_count">Lejupielādēt (%1$d)</string>
 </resources>

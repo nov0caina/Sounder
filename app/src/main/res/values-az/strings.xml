@@ -641,4 +641,31 @@ XƏBƏRDARLIQ: Bu xidmətdən istifadə edərkən diqqətli olun, onu bağlasan�
     <string name="err_playback_unplayable_queue">Növbədəki trekləri oxutmaq mümkün olmadı</string>
     <string name="btn_loading">Yüklənir…</string>
     <string name="desc_loading_playback">Oxutma yüklənir</string>
+    <string name="lbl_filter_favorites">Sevimlilər</string>
+    <string name="lbl_filter_downloaded">Endirilənlər</string>
+    <string name="lbl_save_to_library">Kitabxanaya saxla</string>
+    <string name="lbl_remove_from_library">Kitabxanadan sil</string>
+    <string name="msg_album_saved_to_library">Kitabxanaya saxlanıldı</string>
+    <string name="msg_album_removed_from_library">Kitabxanadan silindi</string>
+    <string name="desc_album_status_downloaded">Endirilib</string>
+    <string name="desc_album_status_partial">Qismən endirilib</string>
+    <string name="desc_album_status_online">Yalnız onlayn</string>
+    <string name="lng_empty_albums_filtered">Uyğun albom yoxdur</string>
+    <string name="error_no_offline_tracks_in_album">Bu albomda endirilmiş trek yoxdur</string>
+
+    <string name="lbl_download_playlist">Pleylisti yüklə</string>
+    <string name="lbl_download_playlist_remaining">Qalanları yüklə (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Yükləmələri ləğv et</string>
+    <string name="lbl_delete_playlist_downloads">Pleylist yükləmələrini sil</string>
+    <string name="desc_playlist_downloading_progress">Pleylist yüklənir (%1$d / %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">%1$d mahnı yükləmə növbəsinə əlavə edildi</string>
+    <string name="msg_playlist_already_downloaded">Pleylist artıq yüklənib</string>
+    <string name="msg_playlist_downloads_cancelled">Pleylist yükləmələri ləğv edildi</string>
+    <string name="msg_playlist_downloads_deleted">Pleylist yükləmələri silindi</string>
+    <string name="dialog_batch_download_cellular_message">Yalnız Wi-Fi ilə yükləmə aktivdir. %1$d mahnı üçün mobil data tələb olunur. İndi yükləmək, yoxsa Wi-Fi gözləmək istəyirsiniz?</string>
+    <string name="dialog_playlist_downloading_title">Pleylist yükləmələri davam edir</string>
+    <string name="dialog_playlist_downloading_message">Bu pleylistdəki bəzi mahnılar növbədədir və ya yüklənir. Onları indi mobil data ilə yükləyə və ya gözləyən yükləmələri ləğv edə bilərsiniz.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Bu pleylistdən %1$d yüklənmiş mahnı silinsin? Mahnılar onlayn yayım üçün pleylistdə qalacaq və şəxsi yerli fayllarınız silinməyəcək.</string>
+    <string name="lbl_download_selected">Seçilənləri yüklə</string>
+    <string name="lbl_download_selected_count">Yüklə (%1$d)</string>
 </resources>

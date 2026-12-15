@@ -637,4 +637,31 @@ Wees voorzichtig met het controleren van deze dienst, als je het sluit en het we
     <string name="err_playback_unplayable_queue">Kan nummers in de wachtrij niet afspelen</string>
     <string name="btn_loading">Laden…</string>
     <string name="desc_loading_playback">Afspelen laden</string>
+    <string name="lbl_filter_favorites">Favorieten</string>
+    <string name="lbl_filter_downloaded">Gedownload</string>
+    <string name="lbl_save_to_library">Opslaan in bibliotheek</string>
+    <string name="lbl_remove_from_library">Verwijderen uit bibliotheek</string>
+    <string name="msg_album_saved_to_library">Opgeslagen in bibliotheek</string>
+    <string name="msg_album_removed_from_library">Verwijderd uit bibliotheek</string>
+    <string name="desc_album_status_downloaded">Gedownload</string>
+    <string name="desc_album_status_partial">Gedeeltelijk gedownload</string>
+    <string name="desc_album_status_online">Alleen online</string>
+    <string name="lng_empty_albums_filtered">Geen overeenkomende albums</string>
+    <string name="error_no_offline_tracks_in_album">Geen gedownloade nummers in dit album</string>
+
+    <string name="lbl_download_playlist">Afspeellijst downloaden</string>
+    <string name="lbl_download_playlist_remaining">Overige downloaden (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Downloads annuleren</string>
+    <string name="lbl_delete_playlist_downloads">Downloads van afspeellijst verwijderen</string>
+    <string name="desc_playlist_downloading_progress">Afspeellijst downloaden (%1$d van %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">%1$d nummers in de downloadwachtrij geplaatst</string>
+    <string name="msg_playlist_already_downloaded">Afspeellijst is al gedownload</string>
+    <string name="msg_playlist_downloads_cancelled">Downloads van afspeellijst geannuleerd</string>
+    <string name="msg_playlist_downloads_deleted">Downloads van afspeellijst verwijderd</string>
+    <string name="dialog_batch_download_cellular_message">Alleen downloaden via wifi is ingeschakeld. %1$d nummers vereisen mobiele data. Nu downloaden of wachten op wifi?</string>
+    <string name="dialog_playlist_downloading_title">Downloads van afspeellijst bezig</string>
+    <string name="dialog_playlist_downloading_message">Sommige nummers in deze afspeellijst staan in de wachtrij of worden gedownload. Je kunt ze nu via mobiele data downloaden of openstaande downloads voor deze afspeellijst annuleren.</string>
+    <string name="msg_confirm_delete_playlist_downloads">%1$d gedownloade nummers uit deze afspeellijst verwijderen? De nummers blijven in de afspeellijst voor online streaming en je persoonlijke lokale bestanden worden niet verwijderd.</string>
+    <string name="lbl_download_selected">Selectie downloaden</string>
+    <string name="lbl_download_selected_count">Downloaden (%1$d)</string>
 </resources>

@@ -345,4 +345,31 @@
     <string name="err_playback_unplayable_queue">ଧାଡ଼ିରେ ଥିବା ଟ୍ରାକ୍ ଗୁଡ଼ିକୁ ଚଲାଇ ହେଲା ନାହିଁ</string>
     <string name="btn_loading">ଲୋଡ୍ ହେଉଛି…</string>
     <string name="desc_loading_playback">ପ୍ଲେବ୍ୟାକ୍ ଲୋଡ୍ ହେଉଛି</string>
+    <string name="lbl_filter_favorites">ପସନ୍ଦ</string>
+    <string name="lbl_filter_downloaded">ଡାଉନଲୋଡ୍ ହୋଇଥିବା</string>
+    <string name="lbl_save_to_library">ଲାଇବ୍ରେରୀରେ ସେଭ୍ କରନ୍ତୁ</string>
+    <string name="lbl_remove_from_library">ଲାଇବ୍ରେରୀରୁ ହଟାନ୍ତୁ</string>
+    <string name="msg_album_saved_to_library">ଲାଇବ୍ରେରୀରେ ସେଭ୍ ହେଲା</string>
+    <string name="msg_album_removed_from_library">ଲାଇବ୍ରେରୀରୁ ହଟାଗଲା</string>
+    <string name="desc_album_status_downloaded">ଡାଉନଲୋଡ୍ ହୋଇଛି</string>
+    <string name="desc_album_status_partial">ଆଂଶିକ ଡାଉନଲୋଡ୍ ହୋଇଛି</string>
+    <string name="desc_album_status_online">କେବଳ ଅନଲାଇନ୍</string>
+    <string name="lng_empty_albums_filtered">କୌଣସି ମେଳ ଖାଉଥିବା ଆଲବମ୍ ନାହିଁ</string>
+    <string name="error_no_offline_tracks_in_album">ଏହି ଆଲବମରେ କୌଣସି ଡାଉନଲୋଡ୍ ହୋଇଥିବା ଟ୍ରାକ୍ ନାହିଁ</string>
+
+    <string name="lbl_download_playlist">ପ୍ଲେଲିଷ୍ଟ ଡାଉନଲୋଡ୍ କରନ୍ତୁ</string>
+    <string name="lbl_download_playlist_remaining">ବାକିଥିବା ଡାଉନଲୋଡ୍ କରନ୍ତୁ (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">ଡାଉନଲୋଡ୍ ବାତିଲ୍ କରନ୍ତୁ</string>
+    <string name="lbl_delete_playlist_downloads">ପ୍ଲେଲିଷ୍ଟ ଡାଉନଲୋଡ୍ ବିଲୋପ କରନ୍ତୁ</string>
+    <string name="desc_playlist_downloading_progress">ପ୍ଲେଲିଷ୍ଟ ଡାଉନଲୋଡ୍ ହେଉଛି (%1$d / %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">ଡାଉନଲୋଡ୍ ଧାଡ଼ିରେ %1$d ଗୀତ ଯୋଡ଼ାଗଲା</string>
+    <string name="msg_playlist_already_downloaded">ପ୍ଲେଲିଷ୍ଟ ପୂର୍ବରୁ ଡାଉନଲୋଡ୍ ହୋଇଛି</string>
+    <string name="msg_playlist_downloads_cancelled">ପ୍ଲେଲିଷ୍ଟ ଡାଉନଲୋଡ୍ ବାତିଲ୍ ହେଲା</string>
+    <string name="msg_playlist_downloads_deleted">ପ୍ଲେଲିଷ୍ଟ ଡାଉନଲୋଡ୍ ବିଲୋପ ହେଲା</string>
+    <string name="dialog_batch_download_cellular_message">କେବଳ Wi-Fi ରେ ଡାଉନଲୋଡ୍ ସକ୍ରିୟ ଅଛି। %1$d ଗୀତ ପାଇଁ ମୋବାଇଲ୍ ଡାଟା ଆବଶ୍ୟକ। ଏବେ ଡାଉନଲୋଡ୍ କରିବେ ନା Wi-Fi ଅପେକ୍ଷା କରିବେ?</string>
+    <string name="dialog_playlist_downloading_title">ପ୍ଲେଲିଷ୍ଟ ଡାଉନଲୋଡ୍ ଚାଲିଛି</string>
+    <string name="dialog_playlist_downloading_message">ଏହି ପ୍ଲେଲିଷ୍ଟର କିଛି ଗୀତ ଧାଡ଼ିରେ ଅଛି କିମ୍ବା ଡାଉନଲୋଡ୍ ହେଉଛି। ଆପଣ ସେଗୁଡ଼ିକୁ ଏବେ ମୋବାଇଲ୍ ଡାଟାରେ ଡାଉନଲୋଡ୍ କରିପାରିବେ କିମ୍ବା ବାକି ଡାଉନଲୋଡ୍ ବାତିଲ୍ କରିପାରିବେ।</string>
+    <string name="msg_confirm_delete_playlist_downloads">ଏହି ପ୍ଲେଲିଷ୍ଟରୁ %1$d ଡାଉନଲୋଡ୍ ହୋଇଥିବା ଗୀତ ବିଲୋପ କରିବେ କି? ଗୀତଗୁଡ଼ିକ ଅନଲାଇନ୍ ଷ୍ଟ୍ରିମିଂ ପାଇଁ ପ୍ଲେଲିଷ୍ଟରେ ରହିବ ଏବଂ ଆପଣଙ୍କର ବ୍ୟକ୍ତିଗତ ସ୍ଥାନୀୟ ଫାଇଲ୍ ବିଲୋପ ହେବ ନାହିଁ।</string>
+    <string name="lbl_download_selected">ଚୟନିତ ଡାଉନଲୋଡ୍ କରନ୍ତୁ</string>
+    <string name="lbl_download_selected_count">ଡାଉନଲୋଡ୍ (%1$d)</string>
 </resources>

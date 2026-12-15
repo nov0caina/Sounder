@@ -630,4 +630,31 @@
     <string name="err_playback_unplayable_queue">대기열의 트랙을 재생할 수 없습니다</string>
     <string name="btn_loading">불러오는 중…</string>
     <string name="desc_loading_playback">재생 불러오는 중</string>
+    <string name="lbl_filter_favorites">즐겨찾기</string>
+    <string name="lbl_filter_downloaded">다운로드됨</string>
+    <string name="lbl_save_to_library">라이브러리에 저장</string>
+    <string name="lbl_remove_from_library">라이브러리에서 삭제</string>
+    <string name="msg_album_saved_to_library">라이브러리에 저장됨</string>
+    <string name="msg_album_removed_from_library">라이브러리에서 삭제됨</string>
+    <string name="desc_album_status_downloaded">다운로드됨</string>
+    <string name="desc_album_status_partial">일부 다운로드됨</string>
+    <string name="desc_album_status_online">온라인 전용</string>
+    <string name="lng_empty_albums_filtered">일치하는 앨범 없음</string>
+    <string name="error_no_offline_tracks_in_album">이 앨범에 다운로드한 트랙이 없습니다</string>
+
+    <string name="lbl_download_playlist">재생목록 다운로드</string>
+    <string name="lbl_download_playlist_remaining">남은 곡 다운로드 (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">다운로드 취소</string>
+    <string name="lbl_delete_playlist_downloads">재생목록 다운로드 삭제</string>
+    <string name="desc_playlist_downloading_progress">재생목록 다운로드 중 (%1$d/%2$d)</string>
+    <string name="msg_batch_enqueued_for_download">%1$d곡이 다운로드 대기열에 추가되었습니다</string>
+    <string name="msg_playlist_already_downloaded">재생목록이 이미 다운로드되었습니다</string>
+    <string name="msg_playlist_downloads_cancelled">재생목록 다운로드가 취소되었습니다</string>
+    <string name="msg_playlist_downloads_deleted">재생목록 다운로드가 삭제되었습니다</string>
+    <string name="dialog_batch_download_cellular_message">Wi-Fi에서만 다운로드가 켜져 있습니다. %1$d곡을 받으려면 모바일 데이터가 필요합니다. 지금 다운로드할까요, 아니면 Wi-Fi를 기다릴까요?</string>
+    <string name="dialog_playlist_downloading_title">재생목록 다운로드 진행 중</string>
+    <string name="dialog_playlist_downloading_message">이 재생목록의 일부 곡이 대기 중이거나 다운로드 중입니다. 지금 모바일 데이터로 다운로드하거나 이 재생목록의 대기 중인 다운로드를 취소할 수 있습니다.</string>
+    <string name="msg_confirm_delete_playlist_downloads">이 재생목록에서 다운로드된 %1$d곡을 삭제할까요? 곡은 온라인 스트리밍을 위해 재생목록에 남으며 개인 로컬 파일은 삭제되지 않습니다.</string>
+    <string name="lbl_download_selected">선택 항목 다운로드</string>
+    <string name="lbl_download_selected_count">다운로드 (%1$d)</string>
 </resources>

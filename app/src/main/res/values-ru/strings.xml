@@ -651,4 +651,31 @@
     <string name="err_playback_unplayable_queue">Не удалось воспроизвести треки в очереди</string>
     <string name="btn_loading">Загрузка…</string>
     <string name="desc_loading_playback">Загрузка воспроизведения</string>
+    <string name="lbl_filter_favorites">Избранное</string>
+    <string name="lbl_filter_downloaded">Скачанные</string>
+    <string name="lbl_save_to_library">Сохранить в медиатеку</string>
+    <string name="lbl_remove_from_library">Удалить из медиатеки</string>
+    <string name="msg_album_saved_to_library">Сохранено в медиатеку</string>
+    <string name="msg_album_removed_from_library">Удалено из медиатеки</string>
+    <string name="desc_album_status_downloaded">Скачано</string>
+    <string name="desc_album_status_partial">Скачано частично</string>
+    <string name="desc_album_status_online">Только онлайн</string>
+    <string name="lng_empty_albums_filtered">Нет подходящих альбомов</string>
+    <string name="error_no_offline_tracks_in_album">В этом альбоме нет скачанных треков</string>
+
+    <string name="lbl_download_playlist">Скачать плейлист</string>
+    <string name="lbl_download_playlist_remaining">Скачать оставшиеся (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Отменить загрузки</string>
+    <string name="lbl_delete_playlist_downloads">Удалить загрузки плейлиста</string>
+    <string name="desc_playlist_downloading_progress">Загрузка плейлиста (%1$d из %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">В очередь загрузки добавлено треков: %1$d</string>
+    <string name="msg_playlist_already_downloaded">Плейлист уже скачан</string>
+    <string name="msg_playlist_downloads_cancelled">Загрузки плейлиста отменены</string>
+    <string name="msg_playlist_downloads_deleted">Загрузки плейлиста удалены</string>
+    <string name="dialog_batch_download_cellular_message">Включена загрузка только по Wi-Fi. Для %1$d треков требуются мобильные данные. Скачать сейчас или дождаться Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">Идёт загрузка плейлиста</string>
+    <string name="dialog_playlist_downloading_message">Некоторые треки из этого плейлиста находятся в очереди или загружаются. Вы можете скачать их сейчас через мобильные данные или отменить ожидающие загрузки для этого плейлиста.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Удалить %1$d скачанных треков из этого плейлиста? Треки останутся в плейлисте для онлайн-воспроизведения, а ваши личные локальные файлы не будут удалены.</string>
+    <string name="lbl_download_selected">Скачать выбранное</string>
+    <string name="lbl_download_selected_count">Скачать (%1$d)</string>
 </resources>

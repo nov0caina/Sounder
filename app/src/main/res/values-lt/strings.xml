@@ -651,4 +651,31 @@
     <string name="err_playback_unplayable_queue">Nepavyko paleisti takelių eilėje</string>
     <string name="btn_loading">Įkeliama…</string>
     <string name="desc_loading_playback">Įkeliamas atkūrimas</string>
+    <string name="lbl_filter_favorites">Mėgstamiausi</string>
+    <string name="lbl_filter_downloaded">Atsisiųsti</string>
+    <string name="lbl_save_to_library">Įrašyti į biblioteką</string>
+    <string name="lbl_remove_from_library">Pašalinti iš bibliotekos</string>
+    <string name="msg_album_saved_to_library">Įrašyta į biblioteką</string>
+    <string name="msg_album_removed_from_library">Pašalinta iš bibliotekos</string>
+    <string name="desc_album_status_downloaded">Atsisiųsta</string>
+    <string name="desc_album_status_partial">Iš dalies atsisiųsta</string>
+    <string name="desc_album_status_online">Tik internete</string>
+    <string name="lng_empty_albums_filtered">Nėra atitinkančių albumų</string>
+    <string name="error_no_offline_tracks_in_album">Šiame albume nėra atsisiųstų takelių</string>
+
+    <string name="lbl_download_playlist">Atsisiųsti grojaraštį</string>
+    <string name="lbl_download_playlist_remaining">Atsisiųsti likusius (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Atšaukti atsisiuntimus</string>
+    <string name="lbl_delete_playlist_downloads">Ištrinti grojaraščio atsisiuntimus</string>
+    <string name="desc_playlist_downloading_progress">Atsisiunčiamas grojaraštis (%1$d iš %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">Į atsisiuntimų eilę įtraukta dainų: %1$d</string>
+    <string name="msg_playlist_already_downloaded">Grojaraštis jau atsisiųstas</string>
+    <string name="msg_playlist_downloads_cancelled">Grojaraščio atsisiuntimai atšaukti</string>
+    <string name="msg_playlist_downloads_deleted">Grojaraščio atsisiuntimai ištrinti</string>
+    <string name="dialog_batch_download_cellular_message">Įjungtas atsisiuntimas tik per „Wi-Fi“. %1$d dainoms reikia mobiliųjų duomenų. Atsisiųsti dabar ar laukti „Wi-Fi“?</string>
+    <string name="dialog_playlist_downloading_title">Vyksta grojaraščio atsisiuntimai</string>
+    <string name="dialog_playlist_downloading_message">Kai kurios šio grojaraščio dainos laukia eilėje arba yra atsisiunčiamos. Galite jas atsisiųsti dabar mobiliaisiais duomenimis arba atšaukti laukiančius šio grojaraščio atsisiuntimus.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Ištrinti %1$d atsisiųstų dainų iš šio grojaraščio? Dainos liks grojaraštyje transliavimui internetu, o jūsų asmeniniai vietiniai failai nebus ištrinti.</string>
+    <string name="lbl_download_selected">Atsisiųsti pažymėtas</string>
+    <string name="lbl_download_selected_count">Atsisiųsti (%1$d)</string>
 </resources>

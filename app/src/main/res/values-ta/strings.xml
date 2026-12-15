@@ -639,4 +639,31 @@
     <string name="err_playback_unplayable_queue">வரிசையில் உள்ள பாடல்களை இயக்க முடியவில்லை</string>
     <string name="btn_loading">ஏற்றுகிறது…</string>
     <string name="desc_loading_playback">இயக்கத்தை ஏற்றுகிறது</string>
+    <string name="lbl_filter_favorites">விருப்பங்கள்</string>
+    <string name="lbl_filter_downloaded">பதிவிறக்கப்பட்டவை</string>
+    <string name="lbl_save_to_library">நூலகத்தில் சேமி</string>
+    <string name="lbl_remove_from_library">நூலகத்திலிருந்து அகற்று</string>
+    <string name="msg_album_saved_to_library">நூலகத்தில் சேமிக்கப்பட்டது</string>
+    <string name="msg_album_removed_from_library">நூலகத்திலிருந்து அகற்றப்பட்டது</string>
+    <string name="desc_album_status_downloaded">பதிவிறக்கப்பட்டது</string>
+    <string name="desc_album_status_partial">பகுதியாகப் பதிவிறக்கப்பட்டது</string>
+    <string name="desc_album_status_online">ஆன்லைனில் மட்டும்</string>
+    <string name="lng_empty_albums_filtered">பொருந்தும் ஆல்பங்கள் இல்லை</string>
+    <string name="error_no_offline_tracks_in_album">இந்த ஆல்பத்தில் பதிவிறக்கப்பட்ட பாடல்கள் இல்லை</string>
+
+    <string name="lbl_download_playlist">பிளேலிஸ்ட்டைப் பதிவிறக்கு</string>
+    <string name="lbl_download_playlist_remaining">மீதமுள்ளவற்றைப் பதிவிறக்கு (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">பதிவிறக்கங்களை ரத்துசெய்</string>
+    <string name="lbl_delete_playlist_downloads">பிளேலிஸ்ட் பதிவிறக்கங்களை நீக்கு</string>
+    <string name="desc_playlist_downloading_progress">பிளேலிஸ்ட் பதிவிறக்கப்படுகிறது (%1$d / %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">%1$d பாடல்கள் பதிவிறக்க வரிசையில் சேர்க்கப்பட்டன</string>
+    <string name="msg_playlist_already_downloaded">பிளேலிஸ்ட் ஏற்கனவே பதிவிறக்கப்பட்டது</string>
+    <string name="msg_playlist_downloads_cancelled">பிளேலிஸ்ட் பதிவிறக்கங்கள் ரத்துசெய்யப்பட்டன</string>
+    <string name="msg_playlist_downloads_deleted">பிளேலிஸ்ட் பதிவிறக்கங்கள் நீக்கப்பட்டன</string>
+    <string name="dialog_batch_download_cellular_message">Wi-Fi வழியாக மட்டுமே பதிவிறக்குதல் இயக்கப்பட்டுள்ளது. %1$d பாடல்களுக்கு மொபைல் தரவு தேவை. இப்போது பதிவிறக்கவா அல்லது Wi-Fi-க்காக காத்திருக்கவா?</string>
+    <string name="dialog_playlist_downloading_title">பிளேலிஸ்ட் பதிவிறக்கங்கள் நடந்துகொண்டிருக்கின்றன</string>
+    <string name="dialog_playlist_downloading_message">இந்தப் பிளேலிஸ்ட்டில் உள்ள சில பாடல்கள் வரிசையில் உள்ளன அல்லது பதிவிறக்கப்படுகின்றன. மொபைல் தரவு வழியாக இப்போது பதிவிறக்கலாம் அல்லது நிலுவையிலுள்ள பதிவிறக்கங்களை ரத்துசெய்யலாம்.</string>
+    <string name="msg_confirm_delete_playlist_downloads">இந்தப் பிளேலிஸ்ட்டிலிருந்து பதிவிறக்கப்பட்ட %1$d பாடல்களை நீக்கவா? ஆன்லைன் ஸ்ட்ரீமிங்கிற்காக பாடல்கள் பிளேலிஸ்ட்டில் இருக்கும், உங்கள் தனிப்பட்ட உள்ளூர் கோப்புகள் நீக்கப்படாது.</string>
+    <string name="lbl_download_selected">தேர்ந்தெடுத்தவற்றைப் பதிவிறக்கு</string>
+    <string name="lbl_download_selected_count">பதிவிறக்கு (%1$d)</string>
 </resources>

@@ -651,4 +651,31 @@ VAROVÁNÍ: při ovládání této služby buďte opatrní, pokud ji zavřete a 
     <string name="err_playback_unplayable_queue">Nepodařilo se přehrát skladby ve frontě</string>
     <string name="btn_loading">Načítání…</string>
     <string name="desc_loading_playback">Načítání přehrávání</string>
+    <string name="lbl_filter_favorites">Oblíbené</string>
+    <string name="lbl_filter_downloaded">Stažené</string>
+    <string name="lbl_save_to_library">Uložit do knihovny</string>
+    <string name="lbl_remove_from_library">Odebrat z knihovny</string>
+    <string name="msg_album_saved_to_library">Uloženo do knihovny</string>
+    <string name="msg_album_removed_from_library">Odebráno z knihovny</string>
+    <string name="desc_album_status_downloaded">Staženo</string>
+    <string name="desc_album_status_partial">Částečně staženo</string>
+    <string name="desc_album_status_online">Pouze online</string>
+    <string name="lng_empty_albums_filtered">Žádná odpovídající alba</string>
+    <string name="error_no_offline_tracks_in_album">V tomto albu nejsou žádné stažené skladby</string>
+
+    <string name="lbl_download_playlist">Stáhnout playlist</string>
+    <string name="lbl_download_playlist_remaining">Stáhnout zbývající (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Zrušit stahování</string>
+    <string name="lbl_delete_playlist_downloads">Smazat stažené z playlistu</string>
+    <string name="desc_playlist_downloading_progress">Stahování playlistu (%1$d z %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">Do fronty ke stažení zařazeno %1$d skladeb</string>
+    <string name="msg_playlist_already_downloaded">Playlist je již stažen</string>
+    <string name="msg_playlist_downloads_cancelled">Stahování playlistu zrušeno</string>
+    <string name="msg_playlist_downloads_deleted">Stažené skladby playlistu smazány</string>
+    <string name="dialog_batch_download_cellular_message">Stahování pouze přes Wi-Fi je zapnuto. %1$d skladeb vyžaduje mobilní data. Chcete stahovat nyní, nebo počkat na Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">Probíhá stahování playlistu</string>
+    <string name="dialog_playlist_downloading_message">Některé skladby v tomto playlistu jsou ve frontě nebo se stahují. Můžete je stáhnout hned přes mobilní data nebo zrušit čekající stahování tohoto playlistu.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Smazat %1$d stažených skladeb z tohoto playlistu? Skladby zůstanou v playlistu pro online přehrávání a vaše osobní místní soubory nebudou smazány.</string>
+    <string name="lbl_download_selected">Stáhnout vybrané</string>
+    <string name="lbl_download_selected_count">Stáhnout (%1$d)</string>
 </resources>

@@ -636,4 +636,31 @@ AMARAN: Berhati-hati mengawal perkhidmatan ini, jika anda menutupnya dan cuba me
     <string name="err_playback_unplayable_queue">Tidak dapat memainkan trek dalam baris gilir</string>
     <string name="btn_loading">Memuatkan…</string>
     <string name="desc_loading_playback">Memuatkan main balik</string>
+    <string name="lbl_filter_favorites">Kegemaran</string>
+    <string name="lbl_filter_downloaded">Dimuat turun</string>
+    <string name="lbl_save_to_library">Simpan ke koleksi</string>
+    <string name="lbl_remove_from_library">Alih keluar daripada koleksi</string>
+    <string name="msg_album_saved_to_library">Disimpan ke koleksi</string>
+    <string name="msg_album_removed_from_library">Dialih keluar daripada koleksi</string>
+    <string name="desc_album_status_downloaded">Dimuat turun</string>
+    <string name="desc_album_status_partial">Dimuat turun sebahagian</string>
+    <string name="desc_album_status_online">Dalam talian sahaja</string>
+    <string name="lng_empty_albums_filtered">Tiada album yang sepadan</string>
+    <string name="error_no_offline_tracks_in_album">Tiada lagu yang dimuat turun dalam album ini</string>
+
+    <string name="lbl_download_playlist">Muat turun senarai main</string>
+    <string name="lbl_download_playlist_remaining">Muat turun selebihnya (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Batalkan muat turun</string>
+    <string name="lbl_delete_playlist_downloads">Padam muat turun senarai main</string>
+    <string name="desc_playlist_downloading_progress">Memuat turun senarai main (%1$d daripada %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">%1$d lagu dimasukkan ke giliran muat turun</string>
+    <string name="msg_playlist_already_downloaded">Senarai main sudah dimuat turun</string>
+    <string name="msg_playlist_downloads_cancelled">Muat turun senarai main dibatalkan</string>
+    <string name="msg_playlist_downloads_deleted">Muat turun senarai main dipadamkan</string>
+    <string name="dialog_batch_download_cellular_message">Muat turun melalui Wi-Fi sahaja didayakan. %1$d lagu memerlukan data mudah alih. Muat turun sekarang atau tunggu Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">Muat turun senarai main sedang berjalan</string>
+    <string name="dialog_playlist_downloading_message">Sesetengah lagu dalam senarai main ini sedang menunggu giliran atau dimuat turun. Anda boleh memuat turunnya sekarang menggunakan data mudah alih atau membatalkan muat turun tertunda untuk senarai main ini.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Padam %1$d lagu yang dimuat turun daripada senarai main ini? Lagu akan kekal dalam senarai main untuk penstriman dalam talian dan fail tempatan peribadi anda tidak akan dipadamkan.</string>
+    <string name="lbl_download_selected">Muat turun pilihan</string>
+    <string name="lbl_download_selected_count">Muat turun (%1$d)</string>
 </resources>

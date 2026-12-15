@@ -461,4 +461,31 @@
     <string name="err_playback_unplayable_queue">ไม่สามารถเล่นแทร็กในคิวได้</string>
     <string name="btn_loading">กำลังโหลด…</string>
     <string name="desc_loading_playback">กำลังโหลดการเล่น</string>
+    <string name="lbl_filter_favorites">รายการโปรด</string>
+    <string name="lbl_filter_downloaded">ดาวน์โหลดแล้ว</string>
+    <string name="lbl_save_to_library">บันทึกไปยังคลัง</string>
+    <string name="lbl_remove_from_library">ลบออกจากคลัง</string>
+    <string name="msg_album_saved_to_library">บันทึกไปยังคลังแล้ว</string>
+    <string name="msg_album_removed_from_library">ลบออกจากคลังแล้ว</string>
+    <string name="desc_album_status_downloaded">ดาวน์โหลดแล้ว</string>
+    <string name="desc_album_status_partial">ดาวน์โหลดบางส่วนแล้ว</string>
+    <string name="desc_album_status_online">ออนไลน์เท่านั้น</string>
+    <string name="lng_empty_albums_filtered">ไม่มีอัลบั้มที่ตรงกัน</string>
+    <string name="error_no_offline_tracks_in_album">ไม่มีเพลงที่ดาวน์โหลดไว้ในอัลบั้มนี้</string>
+
+    <string name="lbl_download_playlist">ดาวน์โหลดเพลย์ลิสต์</string>
+    <string name="lbl_download_playlist_remaining">ดาวน์โหลดที่เหลือ (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">ยกเลิกการดาวน์โหลด</string>
+    <string name="lbl_delete_playlist_downloads">ลบไฟล์ดาวน์โหลดของเพลย์ลิสต์</string>
+    <string name="desc_playlist_downloading_progress">กำลังดาวน์โหลดเพลย์ลิสต์ (%1$d จาก %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">เพิ่ม %1$d เพลงลงในคิวดาวน์โหลดแล้ว</string>
+    <string name="msg_playlist_already_downloaded">ดาวน์โหลดเพลย์ลิสต์แล้ว</string>
+    <string name="msg_playlist_downloads_cancelled">ยกเลิกการดาวน์โหลดเพลย์ลิสต์แล้ว</string>
+    <string name="msg_playlist_downloads_deleted">ลบไฟล์ดาวน์โหลดของเพลย์ลิสต์แล้ว</string>
+    <string name="dialog_batch_download_cellular_message">เปิดใช้งานการดาวน์โหลดผ่าน Wi-Fi เท่านั้นอยู่ มี %1$d เพลงที่ต้องใช้ข้อมูลมือถือ ต้องการดาวน์โหลดตอนนี้หรือรอ Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">กำลังดาวน์โหลดเพลย์ลิสต์</string>
+    <string name="dialog_playlist_downloading_message">บางเพลงในเพลย์ลิสต์นี้อยู่ในคิวหรือกำลังดาวน์โหลด คุณสามารถดาวน์โหลดตอนนี้ผ่านข้อมูลมือถือหรือยกเลิกการดาวน์โหลดที่รอดำเนินการสำหรับเพลย์ลิสต์นี้ได้</string>
+    <string name="msg_confirm_delete_playlist_downloads">ลบเพลงที่ดาวน์โหลดไว้ %1$d เพลงออกจากเพลย์ลิสต์นี้หรือไม่? เพลงจะยังคงอยู่ในเพลย์ลิสต์สำหรับการสตรีมออนไลน์ และไฟล์ส่วนตัวในเครื่องของคุณจะไม่ถูกลบ</string>
+    <string name="lbl_download_selected">ดาวน์โหลดที่เลือก</string>
+    <string name="lbl_download_selected_count">ดาวน์โหลด (%1$d)</string>
 </resources>

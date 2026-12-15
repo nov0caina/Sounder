@@ -620,4 +620,31 @@
     <string name="err_playback_unplayable_queue">कतार के ट्रैक चलाए नहीं जा सके</string>
     <string name="btn_loading">लोड हो रहा है…</string>
     <string name="desc_loading_playback">प्लेबैक लोड हो रहा है</string>
+    <string name="lbl_filter_favorites">पसंदीदा</string>
+    <string name="lbl_filter_downloaded">डाउनलोड किए गए</string>
+    <string name="lbl_save_to_library">लाइब्रेरी में सहेजें</string>
+    <string name="lbl_remove_from_library">लाइब्रेरी से हटाएं</string>
+    <string name="msg_album_saved_to_library">लाइब्रेरी में सहेजा गया</string>
+    <string name="msg_album_removed_from_library">लाइब्रेरी से हटाया गया</string>
+    <string name="desc_album_status_downloaded">डाउनलोड किया गया</string>
+    <string name="desc_album_status_partial">आंशिक रूप से डाउनलोड किया गया</string>
+    <string name="desc_album_status_online">केवल ऑनलाइन</string>
+    <string name="lng_empty_albums_filtered">कोई मेल खाने वाला एल्बम नहीं</string>
+    <string name="error_no_offline_tracks_in_album">इस एल्बम में कोई डाउनलोड किया गया ट्रैक नहीं है</string>
+
+    <string name="lbl_download_playlist">प्लेलिस्ट डाउनलोड करें</string>
+    <string name="lbl_download_playlist_remaining">शेष डाउनलोड करें (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">डाउनलोड रद्द करें</string>
+    <string name="lbl_delete_playlist_downloads">प्लेलिस्ट डाउनलोड हटाएँ</string>
+    <string name="desc_playlist_downloading_progress">प्लेलिस्ट डाउनलोड हो रही है (%1$d / %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">%1$d गाने डाउनलोड कतार में जोड़े गए</string>
+    <string name="msg_playlist_already_downloaded">प्लेलिस्ट पहले से डाउनलोड है</string>
+    <string name="msg_playlist_downloads_cancelled">प्लेलिस्ट डाउनलोड रद्द किए गए</string>
+    <string name="msg_playlist_downloads_deleted">प्लेलिस्ट डाउनलोड हटाए गए</string>
+    <string name="dialog_batch_download_cellular_message">केवल Wi-Fi पर डाउनलोड चालू है। %1$d गानों के लिए मोबाइल डेटा आवश्यक है। अभी डाउनलोड करें या Wi-Fi की प्रतीक्षा करें?</string>
+    <string name="dialog_playlist_downloading_title">प्लेलिस्ट डाउनलोड जारी हैं</string>
+    <string name="dialog_playlist_downloading_message">इस प्लेलिस्ट के कुछ गाने कतार में हैं या डाउनलोड हो रहे हैं। आप इन्हें अभी मोबाइल डेटा से डाउनलोड कर सकते हैं या इस प्लेलिस्ट के लंबित डाउनलोड रद्द कर सकते हैं।</string>
+    <string name="msg_confirm_delete_playlist_downloads">इस प्लेलिस्ट से %1$d डाउनलोड किए गए गाने हटाएँ? गाने ऑनलाइन स्ट्रीमिंग के लिए प्लेलिस्ट में बने रहेंगे, और आपकी व्यक्तिगत स्थानीय फ़ाइलें नहीं हटाई जाएँगी।</string>
+    <string name="lbl_download_selected">चयनित डाउनलोड करें</string>
+    <string name="lbl_download_selected_count">डाउनलोड (%1$d)</string>
 </resources>

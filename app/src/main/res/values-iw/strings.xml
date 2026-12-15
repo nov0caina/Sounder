@@ -632,4 +632,31 @@
     <string name="err_playback_unplayable_queue">לא ניתן לנגן רצועות בתור</string>
     <string name="btn_loading">טוען…</string>
     <string name="desc_loading_playback">טוען ניגון</string>
+    <string name="lbl_filter_favorites">מועדפים</string>
+    <string name="lbl_filter_downloaded">הורדו</string>
+    <string name="lbl_save_to_library">שמור בספרייה</string>
+    <string name="lbl_remove_from_library">הסר מהספרייה</string>
+    <string name="msg_album_saved_to_library">נשמר בספרייה</string>
+    <string name="msg_album_removed_from_library">הוסר מהספרייה</string>
+    <string name="desc_album_status_downloaded">הורד</string>
+    <string name="desc_album_status_partial">הורד חלקית</string>
+    <string name="desc_album_status_online">מקוון בלבד</string>
+    <string name="lng_empty_albums_filtered">אין אלבומים תואמים</string>
+    <string name="error_no_offline_tracks_in_album">אין רצועות שהורדו באלבום זה</string>
+
+    <string name="lbl_download_playlist">הורד פלייליסט</string>
+    <string name="lbl_download_playlist_remaining">הורד את הנותרים (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">בטל הורדות</string>
+    <string name="lbl_delete_playlist_downloads">מחק הורדות פלייליסט</string>
+    <string name="desc_playlist_downloading_progress">מוריד פלייליסט (%1$d מתוך %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">%1$d שירים נוספו לתור ההורדות</string>
+    <string name="msg_playlist_already_downloaded">הפלייליסט כבר הורד</string>
+    <string name="msg_playlist_downloads_cancelled">הורדות הפלייליסט בוטלו</string>
+    <string name="msg_playlist_downloads_deleted">הורדות הפלייליסט נמחקו</string>
+    <string name="dialog_batch_download_cellular_message">הורדה ב-Wi-Fi בלבד מופעלת. %1$d שירים דורשים נתונים סלולריים. האם להוריד עכשיו או להמתין ל-Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">הורדות פלייליסט בתהליך</string>
+    <string name="dialog_playlist_downloading_message">חלק מהשירים בפלייליסט זה ממתינים או בהורדה. ניתן להורידם עכשיו בנתונים סלולריים או לבטל הורדות ממתינות עבור פלייליסט זה.</string>
+    <string name="msg_confirm_delete_playlist_downloads">למחוק %1$d שירים שהורדו מפלייליסט זה? השירים יישארו בפלייליסט להזרמה מקוונת, והקבצים המקומיים האישיים שלך לא יימחקו.</string>
+    <string name="lbl_download_selected">הורד נבחרים</string>
+    <string name="lbl_download_selected_count">הורד (%1$d)</string>
 </resources>

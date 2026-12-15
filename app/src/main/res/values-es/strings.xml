@@ -648,4 +648,31 @@ ADVERTENCIA: Ten cuidado al controlar este servicio, si lo cierras y luego inten
     <string name="err_playback_unplayable_queue">No se pudieron reproducir las pistas de la cola</string>
     <string name="btn_loading">Cargando…</string>
     <string name="desc_loading_playback">Cargando reproducción</string>
+    <string name="lbl_filter_favorites">Favoritos</string>
+    <string name="lbl_filter_downloaded">Descargados</string>
+    <string name="lbl_save_to_library">Guardar en la biblioteca</string>
+    <string name="lbl_remove_from_library">Quitar de la biblioteca</string>
+    <string name="msg_album_saved_to_library">Guardado en la biblioteca</string>
+    <string name="msg_album_removed_from_library">Quitado de la biblioteca</string>
+    <string name="desc_album_status_downloaded">Descargado</string>
+    <string name="desc_album_status_partial">Descargado parcialmente</string>
+    <string name="desc_album_status_online">Solo en línea</string>
+    <string name="lng_empty_albums_filtered">No hay álbumes que coincidan</string>
+    <string name="error_no_offline_tracks_in_album">No hay pistas descargadas en este álbum</string>
+
+    <string name="lbl_download_playlist">Descargar playlist</string>
+    <string name="lbl_download_playlist_remaining">Descargar restantes (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Cancelar descargas</string>
+    <string name="lbl_delete_playlist_downloads">Eliminar descargas de la playlist</string>
+    <string name="desc_playlist_downloading_progress">Descargando playlist (%1$d de %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">Se agregaron %1$d canciones a la cola de descargas</string>
+    <string name="msg_playlist_already_downloaded">La playlist ya está descargada</string>
+    <string name="msg_playlist_downloads_cancelled">Descargas de la playlist canceladas</string>
+    <string name="msg_playlist_downloads_deleted">Descargas de la playlist eliminadas</string>
+    <string name="dialog_batch_download_cellular_message">La descarga solo por Wi-Fi está activada. %1$d canciones requieren datos móviles. ¿Quieres descargarlas ahora o esperar al Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">Descargas de playlist en curso</string>
+    <string name="dialog_playlist_downloading_message">Algunas canciones de esta playlist están en cola o descargándose. Puedes descargarlas ahora con datos móviles o cancelar las descargas pendientes de esta playlist.</string>
+    <string name="msg_confirm_delete_playlist_downloads">¿Eliminar %1$d canciones descargadas de esta playlist? Las canciones seguirán en la playlist para reproducirse en línea y tus archivos locales personales no se eliminarán.</string>
+    <string name="lbl_download_selected">Descargar selección</string>
+    <string name="lbl_download_selected_count">Descargar (%1$d)</string>
 </resources>

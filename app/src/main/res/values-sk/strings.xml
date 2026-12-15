@@ -446,4 +446,31 @@
     <string name="err_playback_unplayable_queue">Nepodarilo sa prehrať skladby v rade</string>
     <string name="btn_loading">Načítava sa…</string>
     <string name="desc_loading_playback">Načítava sa prehrávanie</string>
+    <string name="lbl_filter_favorites">Obľúbené</string>
+    <string name="lbl_filter_downloaded">Stiahnuté</string>
+    <string name="lbl_save_to_library">Uložiť do knižnice</string>
+    <string name="lbl_remove_from_library">Odobrať z knižnice</string>
+    <string name="msg_album_saved_to_library">Uložené do knižnice</string>
+    <string name="msg_album_removed_from_library">Odobraté z knižnice</string>
+    <string name="desc_album_status_downloaded">Stiahnuté</string>
+    <string name="desc_album_status_partial">Čiastočne stiahnuté</string>
+    <string name="desc_album_status_online">Iba online</string>
+    <string name="lng_empty_albums_filtered">Žiadne zodpovedajúce albumy</string>
+    <string name="error_no_offline_tracks_in_album">V tomto albume nie sú žiadne stiahnuté skladby</string>
+
+    <string name="lbl_download_playlist">Stiahnuť playlist</string>
+    <string name="lbl_download_playlist_remaining">Stiahnuť zostávajúce (%1$d)</string>
+    <string name="lbl_cancel_playlist_downloads">Zrušiť sťahovania</string>
+    <string name="lbl_delete_playlist_downloads">Odstrániť stiahnuté z playlistu</string>
+    <string name="desc_playlist_downloading_progress">Sťahovanie playlistu (%1$d z %2$d)</string>
+    <string name="msg_batch_enqueued_for_download">Do frontu na stiahnutie pridaných %1$d skladieb</string>
+    <string name="msg_playlist_already_downloaded">Playlist je už stiahnutý</string>
+    <string name="msg_playlist_downloads_cancelled">Sťahovanie playlistu zrušené</string>
+    <string name="msg_playlist_downloads_deleted">Stiahnuté skladby playlistu odstránené</string>
+    <string name="dialog_batch_download_cellular_message">Sťahovanie iba cez Wi-Fi je zapnuté. %1$d skladieb vyžaduje mobilné dáta. Chcete sťahovať teraz alebo počkať na Wi-Fi?</string>
+    <string name="dialog_playlist_downloading_title">Prebieha sťahovanie playlistu</string>
+    <string name="dialog_playlist_downloading_message">Niektoré skladby v tomto playliste čakajú vo fronte alebo sa sťahujú. Môžete ich stiahnuť teraz cez mobilné dáta alebo zrušiť čakajúce sťahovania tohto playlistu.</string>
+    <string name="msg_confirm_delete_playlist_downloads">Odstrániť %1$d stiahnutých skladieb z tohto playlistu? Skladby zostanú v playliste na online prehrávanie a vaše osobné miestne súbory nebudú odstránené.</string>
+    <string name="lbl_download_selected">Stiahnuť vybrané</string>
+    <string name="lbl_download_selected_count">Stiahnuť (%1$d)</string>
 </resources>
