@@ -20,9 +20,9 @@ import org.nov0caina.sounder.R
  * screen into foreground app content.
  */
 object SplashTransitionHelper {
-    const val EXIT_DURATION_MS = 380L
+    const val EXIT_DURATION_MS = 240L
     const val INITIAL_SCALE = 1.0f
-    const val TARGET_SCALE = 12.0f
+    const val TARGET_SCALE = 3.0f
     const val SPLASH_BACKGROUND_HEX = "#12131C"
 
     data class SplashFrameState(
@@ -86,6 +86,8 @@ object SplashTransitionHelper {
                 ),
             )
             overlay.post {
+                overlay.isClickable = false
+                overlay.isFocusable = false
                 runExitAnimator(
                     container = overlay,
                     iconView = iconView,

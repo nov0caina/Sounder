@@ -37,4 +37,10 @@ class SplashTransitionHelperTest {
         assertEquals(SplashTransitionHelper.TARGET_SCALE, over.scale, 0.001f)
         assertEquals(0.0f, over.iconAlpha, 0.001f)
     }
+
+    @Test
+    fun `exit duration and target scale stay compact for low overdraw`() {
+        assertTrue(SplashTransitionHelper.EXIT_DURATION_MS <= 260L)
+        assertTrue(SplashTransitionHelper.TARGET_SCALE <= 3.5f)
+    }
 }

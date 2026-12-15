@@ -40,3 +40,13 @@
 -dontwarn org.openjsse.javax.net.ssl.SSLParameters
 -dontwarn org.openjsse.javax.net.ssl.SSLSocket
 -dontwarn org.openjsse.net.ssl.OpenJSSE
+
+# Strip debug and verbose Timber log calls (and argument formatting) in release builds.
+-assumenosideeffects class timber.log.Timber {
+    public static void d(...);
+    public static void v(...);
+}
+-assumenosideeffects class timber.log.Timber$Forest {
+    public void d(...);
+    public void v(...);
+}

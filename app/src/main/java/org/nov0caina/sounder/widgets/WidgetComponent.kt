@@ -23,7 +23,6 @@ import android.graphics.Bitmap
 import android.os.Build
 import coil3.request.ImageRequest
 import coil3.request.transformations
-import coil3.size.Size
 import javax.inject.Inject
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.image.BitmapProvider
@@ -36,6 +35,7 @@ import org.nov0caina.sounder.playback.state.QueueChange
 import org.nov0caina.sounder.playback.state.RepeatMode
 import org.nov0caina.sounder.ui.UISettings
 import org.nov0caina.sounder.util.getDimenPixels
+import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.MusicParent
 import org.oxycblt.musikr.Song
 import timber.log.Timber as L
@@ -67,6 +67,10 @@ private constructor(
     }
 
     private val widgetProvider = WidgetProvider()
+    private var lastSongUid: Music.UID? = null
+    private var lastConfigKey: Int = 0
+    private var cachedCoverBitmap: Bitmap? = null
+    private var lastIsPlaying: Boolean? = null
 
     fun attach() {
         playbackManager.addListener(this)
@@ -76,8 +80,15 @@ private constructor(
 
     /** Update [WidgetProvider] with the current playback state. */
     fun update() {
+        if (WidgetUpdatePolicy.shouldSkipUpdate(WidgetProvider.hasActiveWidgets(context))) {
+            clearCachedBitmap()
+            return
+        }
+
         val song = playbackManager.currentSong
         if (song == null) {
+            clearCachedBitmap()
+            lastIsPlaying = null
             L.d("No song, resetting widget")
             widgetProvider.update(context, uiSettings, null)
             return
@@ -85,8 +96,30 @@ private constructor(
 
         // Note: Store these values here so they remain consistent once the bitmap is loaded.
         val isPlaying = playbackManager.progression.isPlaying
+        lastIsPlaying = isPlaying
         val repeatMode = playbackManager.repeatMode
         val isShuffled = playbackManager.isShuffled
+        val configKey =
+            WidgetUpdatePolicy.computeConfigKey(
+                forceSquareCovers = imageSettings.forceSquareCovers,
+                roundMode = uiSettings.roundMode,
+                sdkInt = Build.VERSION.SDK_INT,
+            )
+
+        val currentBitmap = cachedCoverBitmap
+        if (
+            WidgetUpdatePolicy.canReuseCachedBitmap(
+                songUid = song.uid,
+                cachedSongUid = lastSongUid,
+                configKey = configKey,
+                cachedConfigKey = lastConfigKey,
+                hasLiveBitmap = currentBitmap != null && !currentBitmap.isRecycled,
+            )
+        ) {
+            val state = PlaybackState(song, currentBitmap, isPlaying, repeatMode, isShuffled)
+            widgetProvider.update(context, uiSettings, state)
+            return
+        }
 
         L.d("Updating widget with new playback state")
         bitmapProvider.load(
@@ -120,10 +153,15 @@ private constructor(
                         }
                     }
 
-                    return builder.size(Size.ORIGINAL).transformations(transformations)
+                    return builder
+                        .size(MAX_WIDGET_COVER_PX, MAX_WIDGET_COVER_PX)
+                        .transformations(transformations)
                 }
 
                 override fun onCompleted(bitmap: Bitmap?) {
+                    lastSongUid = song.uid
+                    lastConfigKey = configKey
+                    cachedCoverBitmap = bitmap
                     val state = PlaybackState(song, bitmap, isPlaying, repeatMode, isShuffled)
                     L.d("Bitmap loaded, uploading state $state")
                     widgetProvider.update(context, uiSettings, state)
@@ -132,13 +170,23 @@ private constructor(
         )
     }
 
+    private fun clearCachedBitmap() {
+        lastSongUid = null
+        lastConfigKey = 0
+        cachedCoverBitmap = null
+    }
+
     /** Release this instance, preventing any further events from updating the widget instances. */
     fun release() {
+        clearCachedBitmap()
+        lastIsPlaying = null
         bitmapProvider.release()
         imageSettings.unregisterListener(this)
         playbackManager.removeListener(this)
         uiSettings.unregisterListener(this)
-        widgetProvider.reset(context, uiSettings)
+        if (WidgetProvider.hasActiveWidgets(context)) {
+            widgetProvider.reset(context, uiSettings)
+        }
     }
 
     // --- CALLBACKS ---
@@ -161,7 +209,11 @@ private constructor(
         isShuffled: Boolean,
     ) = update()
 
-    override fun onProgressionChanged(progression: Progression) = update()
+    override fun onProgressionChanged(progression: Progression) {
+        if (WidgetUpdatePolicy.shouldRespondToProgression(lastIsPlaying, progression.isPlaying)) {
+            update()
+        }
+    }
 
     override fun onRepeatModeChanged(repeatMode: RepeatMode) = update()
 
@@ -187,4 +239,33 @@ private constructor(
         val repeatMode: RepeatMode,
         val isShuffled: Boolean,
     )
+
+    internal companion object {
+        const val MAX_WIDGET_COVER_PX = 512
+    }
+}
+
+internal object WidgetUpdatePolicy {
+    fun shouldSkipUpdate(hasActiveWidgets: Boolean): Boolean = !hasActiveWidgets
+
+    fun shouldRespondToProgression(previousIsPlaying: Boolean?, currentIsPlaying: Boolean): Boolean =
+        previousIsPlaying == null || previousIsPlaying != currentIsPlaying
+
+    fun computeConfigKey(
+        forceSquareCovers: Boolean,
+        roundMode: Boolean,
+        sdkInt: Int,
+    ): Int =
+        (if (forceSquareCovers) 1 else 0) or
+            (if (roundMode) 2 else 0) or
+            (if (sdkInt >= Build.VERSION_CODES.S) 4 else 0)
+
+    fun <T> canReuseCachedBitmap(
+        songUid: T?,
+        cachedSongUid: T?,
+        configKey: Int,
+        cachedConfigKey: Int,
+        hasLiveBitmap: Boolean,
+    ): Boolean =
+        hasLiveBitmap && songUid != null && songUid == cachedSongUid && configKey == cachedConfigKey
 }

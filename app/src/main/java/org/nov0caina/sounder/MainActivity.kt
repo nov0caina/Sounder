@@ -35,7 +35,12 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
+import dagger.Lazy
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
 import dagger.hilt.android.AndroidEntryPoint
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
 import javax.inject.Inject
 import kotlinx.coroutines.launch
 import org.nov0caina.sounder.databinding.ActivityMainBinding
@@ -70,7 +75,10 @@ class MainActivity : AppCompatActivity() {
     private val playbackModel: PlaybackViewModel by viewModels()
     private val musicModel: MusicViewModel by viewModels()
     @Inject lateinit var uiSettings: UISettings
-    @Inject lateinit var updateManager: UpdateManager
+    @Inject lateinit var updateManager: Lazy<UpdateManager>
+    private var hasStartedPlaybackService = false
+    private var hasTriggeredAutomaticUpdateCheck = false
+    private var hasRequestedInitialRestore = false
 
     private val storagePermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted ->
@@ -102,15 +110,33 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    @EntryPoint
+    @InstallIn(SingletonComponent::class)
+    interface EarlyEntryPoint {
+        fun uiSettings(): UISettings
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        val earlyUiSettings =
+            EntryPointAccessors.fromApplication(applicationContext, EarlyEntryPoint::class.java)
+                .uiSettings()
+        setupTheme(earlyUiSettings)
         super.onCreate(savedInstanceState)
-        setupTheme()
         SplashTransitionHelper.attach(this, isColdStart = savedInstanceState == null)
         // Inflate the views after setting up the theme so that the theme attributes are applied.
         val binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         setupEdgeToEdge(binding.root)
         checkStoragePermission()
+        binding.root.post {
+            if (isFinishing || isDestroyed) return@post
+            ensurePlaybackServiceStarted()
+            (application as? SounderApplication)?.schedulePostStartupWork()
+            if (!hasTriggeredAutomaticUpdateCheck) {
+                hasTriggeredAutomaticUpdateCheck = true
+                checkAutomaticUpdate()
+            }
+        }
         L.d("Activity created")
     }
 
@@ -129,31 +155,35 @@ class MainActivity : AppCompatActivity() {
 
     private fun checkAutomaticUpdate() {
         lifecycleScope.launch {
-            val result = updateManager.checkForUpdate(isManual = false)
+            val manager = updateManager.get()
+            val result = manager.checkForUpdate(isManual = false)
             if (result is UpdateResult.NewUpdate && !isFinishing && !isDestroyed) {
                 UpdateDialogHelper.showUpdateAvailableDialog(
                     activity = this@MainActivity,
                     updateInfo = result.updateInfo,
                     onIgnore = {
-                        updateManager.setIgnoredVersion(result.updateInfo.tagName)
+                        manager.setIgnoredVersion(result.updateInfo.tagName)
                     }
                 )
             }
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        checkAutomaticUpdate()
-
+    private fun ensurePlaybackServiceStarted() {
+        if (hasStartedPlaybackService) return
+        hasStartedPlaybackService = true
         startService(
             Intent(this, SounderPlaybackService::class.java)
                 .setAction(SounderPlaybackService.ACTION_START)
                 .putExtra(SounderPlaybackService.INTENT_KEY_START_ID, IntegerTable.START_ID_ACTIVITY)
         )
+    }
 
-        if (!startIntentAction(intent)) {
-            // No intent action to do, just restore the previously saved state.
+    override fun onResume() {
+        super.onResume()
+        if (!startIntentAction(intent) && !hasRequestedInitialRestore) {
+            hasRequestedInitialRestore = true
+            // No intent action to do, just restore the previously saved state once per launch.
             playbackModel.playDeferred(DeferredPlayback.RestoreState(false))
         }
     }
@@ -163,17 +193,19 @@ class MainActivity : AppCompatActivity() {
         startIntentAction(intent)
     }
 
-    private fun setupTheme() {
-        // Apply the theme configuration.
-        AppCompatDelegate.setDefaultNightMode(uiSettings.theme)
+    private fun setupTheme(settings: UISettings) {
+        // Apply night mode only if not already set (Application.onCreate sets it eagerly).
+        if (AppCompatDelegate.getDefaultNightMode() != settings.theme) {
+            AppCompatDelegate.setDefaultNightMode(settings.theme)
+        }
         // Apply the color scheme. The black theme requires it's own set of themes since
         // it's not possible to modify the themes at run-time.
-        if (isNight && uiSettings.useBlackTheme) {
-            L.d("Applying black theme [accent ${uiSettings.accent}]")
-            setTheme(uiSettings.accent.blackTheme)
+        if (isNight && settings.useBlackTheme) {
+            L.d("Applying black theme [accent ${settings.accent}]")
+            setTheme(settings.accent.blackTheme)
         } else {
-            L.d("Applying normal theme [accent ${uiSettings.accent}]")
-            setTheme(uiSettings.accent.theme)
+            L.d("Applying normal theme [accent ${settings.accent}]")
+            setTheme(settings.accent.theme)
         }
     }
 

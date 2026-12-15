@@ -90,7 +90,7 @@ interface PlaybackStateDao {
      *
      * @param state The [PlaybackState] to insert.
      */
-    @Insert(onConflict = OnConflictStrategy.ABORT) suspend fun insertState(state: PlaybackState)
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertState(state: PlaybackState)
 }
 
 /**

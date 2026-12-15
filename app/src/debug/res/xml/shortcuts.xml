@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="shortcut_shuffle"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_shuffle_24"
+        android:shortcutShortLabel="@string/lbl_shuffle_shortcut_short"
+        android:shortcutLongLabel="@string/lbl_shuffle_shortcut_long">
+        <intent
+            android:action="org.nov0caina.sounder.debug.action.SHUFFLE_ALL"
+            android:targetPackage="org.nov0caina.sounder.debug"
+            android:targetClass="org.nov0caina.sounder.MainActivity" />
+    </shortcut>
+</shortcuts>

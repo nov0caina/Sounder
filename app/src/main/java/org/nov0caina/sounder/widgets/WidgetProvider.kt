@@ -46,11 +46,27 @@ import timber.log.Timber as L
  * @author Alexander Capehart (OxygenCobalt)
  */
 class WidgetProvider : AppWidgetProvider() {
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        activeWidgetsPresent = true
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        activeWidgetsPresent = false
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        refreshActiveWidgetCache(context)
+    }
+
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray,
     ) {
+        activeWidgetsPresent = appWidgetIds.isNotEmpty()
         requestUpdate(context)
         // Revert to the default layout for now until we get a response from WidgetComponent.
         // If we don't, then we will stick with the default widget layout.
@@ -119,39 +135,14 @@ class WidgetProvider : AppWidgetProvider() {
 
         // Manually update AppWidgetManager with the new views.
         val component = ComponentName(context, this::class.java)
-        while (victims.isNotEmpty()) {
-            try {
-                awm.updateAppWidgetCompat(context, component, views)
-                L.d("Successfully updated RemoteViews layout")
-                return
-            } catch (e: IllegalArgumentException) {
-                val msg = e.message ?: return
-                if (
-                    !msg.startsWith(
-                        "RemoteViews for widget update exceeds maximum bitmap memory usage"
-                    )
-                ) {
-                    throw e
-                }
-                // Some android devices on Android 12-14 suffer from a bug where the maximum bitmap
-                // size calculation does not factor in bitmaps shared across multiple RemoteView
-                // forms.
-                // To mitigate an outright crash, progressively disable layouts that contain cover
-                // art
-                // in order of least to most commonly used until it actually works.
-                val victim = victims.first()
-                val view = views.entries.find { it.value.layoutId == victim } ?: continue
-                view.value.discardCover(context)
-                victims.remove(victim)
-            } catch (e: Exception) {
-                // Layout update failed, gracefully degrade to the default widget.
-                L.w("Unable to update widget: $e")
-                reset(context, uiSettings)
-            }
-        }
-        // We flat-out cannot fit the bitmap into the widget. Weird.
-        L.w("Unable to update widget: Bitmap too large")
-        reset(context, uiSettings)
+        executeWidgetUpdateLoop(
+            victims = victims,
+            tryUpdate = { awm.updateAppWidgetCompat(context, component, views) },
+            onDiscardCover = { victim ->
+                views.entries.find { it.value.layoutId == victim }?.value?.discardCover(context)
+            },
+            onReset = { reset(context, uiSettings) },
+        )
     }
 
     /**
@@ -183,7 +174,6 @@ class WidgetProvider : AppWidgetProvider() {
 
     private fun newDefaultLayout(context: Context, uiSettings: UISettings) =
         newRemoteViews(context, R.layout.widget_default)
-            .setupBackground(uiSettings)
             .setupBackground(uiSettings)
 
     private fun newThinStickLayout(context: Context, state: WidgetComponent.PlaybackState) =
@@ -487,5 +477,57 @@ class WidgetProvider : AppWidgetProvider() {
          * [WidgetComponent].
          */
         const val ACTION_WIDGET_UPDATE = BuildConfig.APPLICATION_ID + ".action.WIDGET_UPDATE"
+
+        @Volatile
+        private var activeWidgetsPresent: Boolean? = null
+
+        fun hasActiveWidgets(context: Context): Boolean {
+            return activeWidgetsPresent ?: refreshActiveWidgetCache(context)
+        }
+
+        private fun refreshActiveWidgetCache(context: Context): Boolean {
+            val active =
+                runCatching {
+                    val manager = AppWidgetManager.getInstance(context)
+                    manager
+                        .getAppWidgetIds(ComponentName(context, WidgetProvider::class.java))
+                        .isNotEmpty()
+                }.getOrDefault(false)
+            activeWidgetsPresent = active
+            return active
+        }
+
+        internal fun executeWidgetUpdateLoop(
+            victims: MutableSet<Int>,
+            tryUpdate: () -> Unit,
+            onDiscardCover: (Int) -> Unit,
+            onReset: () -> Unit,
+        ) {
+            while (victims.isNotEmpty()) {
+                try {
+                    tryUpdate()
+                    L.d("Successfully updated RemoteViews layout")
+                    return
+                } catch (e: IllegalArgumentException) {
+                    val msg = e.message ?: return
+                    if (
+                        !msg.startsWith(
+                            "RemoteViews for widget update exceeds maximum bitmap memory usage"
+                        )
+                    ) {
+                        throw e
+                    }
+                    val victim = victims.first()
+                    onDiscardCover(victim)
+                    victims.remove(victim)
+                } catch (e: Exception) {
+                    L.w("Unable to update widget: $e")
+                    onReset()
+                    return
+                }
+            }
+            L.w("Unable to update widget: Bitmap too large")
+            onReset()
+        }
     }
 }

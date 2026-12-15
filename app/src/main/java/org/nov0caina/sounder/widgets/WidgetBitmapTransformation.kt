@@ -39,19 +39,23 @@ class WidgetBitmapTransformation(reduce: Float) : Transformation() {
         get() = "WidgetBitmapTransformation:${maxBitmapArea}"
 
     override suspend fun transform(input: Bitmap, size: Size): Bitmap {
-        if (size !== Size.ORIGINAL) {
-            // The widget loading stack basically discards the size parameter since there's no
-            // sane value from the get-go, all this transform does is actually dynamically apply
-            // the size cap so this transform must always be zero.
-            throw IllegalArgumentException("WidgetBitmapTransformation requires original size.")
+        val target = computeTargetDimensions(input.width, input.height, maxBitmapArea) ?: return input
+        return input.scale(target.first, target.second)
+    }
+
+    internal companion object {
+        fun computeTargetDimensions(
+            width: Int,
+            height: Int,
+            maxArea: Int,
+        ): Pair<Int, Int>? {
+            if (width <= 0 || height <= 0 || maxArea <= 0) return null
+            val inputArea = width.toLong() * height.toLong()
+            if (inputArea <= maxArea.toLong()) return null
+            val scale = sqrt(maxArea.toDouble() / inputArea.toDouble())
+            val newWidth = (width * scale).toInt().coerceAtLeast(1)
+            val newHeight = (height * scale).toInt().coerceAtLeast(1)
+            return newWidth to newHeight
         }
-        val inputArea = input.width * input.height
-        if (inputArea != maxBitmapArea) {
-            val scale = sqrt(maxBitmapArea / inputArea.toDouble())
-            val newWidth = (input.width * scale).toInt()
-            val newHeight = (input.height * scale).toInt()
-            return input.scale(newWidth, newHeight)
-        }
-        return input
     }
 }

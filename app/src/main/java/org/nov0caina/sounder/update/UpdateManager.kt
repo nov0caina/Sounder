@@ -110,53 +110,45 @@ data class SemVer(
 @Singleton
 class UpdateManager @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val baseHttpClient: OkHttpClient,
 ) {
     private val sharedPreferences: SharedPreferences =
         PreferenceManager.getDefaultSharedPreferences(context)
 
-    private val httpClient: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
-        .build()
+    private val httpClient: OkHttpClient by lazy {
+        baseHttpClient.newBuilder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .build()
+    }
+
+    private val cachedIsInstalledFromFDroid: Boolean by lazy { resolveInstalledFromFDroid() }
 
     /**
      * Determines whether the app was installed via an F-Droid client.
      */
-    fun isInstalledFromFDroid(): Boolean {
-        val installer = getInstallerPackageName()
-        val initiator = getInitiatingPackageName()
+    fun isInstalledFromFDroid(): Boolean = cachedIsInstalledFromFDroid
+
+    private fun resolveInstalledFromFDroid(): Boolean {
+        val (installer, initiator) = getInstallSources()
         val isFDroid = (installer != null && FDROID_INSTALLER_PACKAGES.contains(installer)) ||
             (initiator != null && FDROID_INSTALLER_PACKAGES.contains(initiator))
         L.d("Installer source check: installer=$installer, initiator=$initiator, isFDroid=$isFDroid")
         return isFDroid
     }
 
-    private fun getInstallerPackageName(): String? {
+    private fun getInstallSources(): Pair<String?, String?> {
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val info = context.packageManager.getInstallSourceInfo(context.packageName)
-                info.installingPackageName
+                info.installingPackageName to info.initiatingPackageName
             } else {
                 @Suppress("DEPRECATION")
-                context.packageManager.getInstallerPackageName(context.packageName)
+                context.packageManager.getInstallerPackageName(context.packageName) to null
             }
         } catch (e: Exception) {
-            L.w(e, "Failed to retrieve installing package name")
-            null
-        }
-    }
-
-    private fun getInitiatingPackageName(): String? {
-        return try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val info = context.packageManager.getInstallSourceInfo(context.packageName)
-                info.initiatingPackageName
-            } else {
-                null
-            }
-        } catch (e: Exception) {
-            L.w(e, "Failed to retrieve initiating package name")
-            null
+            L.w(e, "Failed to retrieve install source info")
+            null to null
         }
     }
 
@@ -207,13 +199,13 @@ class UpdateManager @Inject constructor(
      * @return [UpdateResult] describing the outcome.
      */
     suspend fun checkForUpdate(isManual: Boolean): UpdateResult = withContext(Dispatchers.IO) {
-        if (isInstalledFromFDroid()) {
-            return@withContext UpdateResult.ManagedByFDroid
-        }
-
-        if (!isManual && !shouldCheckAutomatically()) {
+        if (shouldBypassInstallerCheckForCooldown(isManual = isManual, lastCheck = getLastCheckTimestamp())) {
             L.d("Skipping automatic update check (checked within 9 hours)")
             return@withContext UpdateResult.UpToDate
+        }
+
+        if (isInstalledFromFDroid()) {
+            return@withContext UpdateResult.ManagedByFDroid
         }
 
         if (!NetworkUtil.isConnected(context)) {
@@ -299,6 +291,16 @@ class UpdateManager @Inject constructor(
         fun isCheckIntervalElapsed(lastCheck: Long, now: Long = System.currentTimeMillis()): Boolean {
             return (now - lastCheck) >= CHECK_INTERVAL_MS
         }
+
+        /**
+         * Returns true when an automatic update check is still inside the 9-hour cooldown window
+         * and should exit before querying package install-source metadata.
+         */
+        internal fun shouldBypassInstallerCheckForCooldown(
+            isManual: Boolean,
+            lastCheck: Long,
+            now: Long = System.currentTimeMillis(),
+        ): Boolean = !isManual && !isCheckIntervalElapsed(lastCheck, now)
 
         private const val GITHUB_RELEASES_LATEST_URL =
             "https://api.github.com/repos/nov0caina/Sounder/releases/latest"

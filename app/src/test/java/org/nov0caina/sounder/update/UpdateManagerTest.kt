@@ -91,4 +91,33 @@ class UpdateManagerTest {
         assertTrue(v110!! > v101)
         assertFalse(v100 > v101)
     }
+
+    @Test
+    fun testAutomaticUpdateSkipsInstallerCheckInsideCooldownWhileManualBypassesCooldown() {
+        val now = 200_000_000L
+        val recentCheck = now - TimeUnit.HOURS.toMillis(2)
+        val expiredCheck = now - TimeUnit.HOURS.toMillis(10)
+
+        assertTrue(
+            UpdateManager.shouldBypassInstallerCheckForCooldown(
+                isManual = false,
+                lastCheck = recentCheck,
+                now = now,
+            )
+        )
+        assertFalse(
+            UpdateManager.shouldBypassInstallerCheckForCooldown(
+                isManual = false,
+                lastCheck = expiredCheck,
+                now = now,
+            )
+        )
+        assertFalse(
+            UpdateManager.shouldBypassInstallerCheckForCooldown(
+                isManual = true,
+                lastCheck = recentCheck,
+                now = now,
+            )
+        )
+    }
 }

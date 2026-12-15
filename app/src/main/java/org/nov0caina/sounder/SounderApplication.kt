@@ -20,14 +20,23 @@
 package org.nov0caina.sounder
 
 import android.app.Application
-import android.content.Intent
-import androidx.core.content.pm.ShortcutInfoCompat
-import androidx.core.content.pm.ShortcutManagerCompat
-import androidx.core.graphics.drawable.IconCompat
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.work.Configuration
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import org.nov0caina.sounder.home.HomeSettings
+import org.nov0caina.sounder.image.ArtistCoverManager
 import org.nov0caina.sounder.image.ImageSettings
+import org.nov0caina.sounder.image.PlaylistCoverManager
 import org.nov0caina.sounder.online.download.DownloadManager
 import org.nov0caina.sounder.playback.PlaybackSettings
 import org.nov0caina.sounder.ui.UISettings
@@ -41,12 +50,21 @@ import timber.log.Timber
  * @author nov0caina
  */
 @HiltAndroidApp
-class SounderApplication : Application() {
+class SounderApplication : Application(), Configuration.Provider, SingletonImageLoader.Factory {
     @Inject lateinit var imageSettings: ImageSettings
     @Inject lateinit var playbackSettings: PlaybackSettings
     @Inject lateinit var uiSettings: UISettings
     @Inject lateinit var homeSettings: HomeSettings
-    @Inject lateinit var downloadManager: DownloadManager
+    @Inject lateinit var downloadManager: Lazy<DownloadManager>
+    @Inject lateinit var imageLoaderLazy: Lazy<ImageLoader>
+
+    private val postStartupScheduled = AtomicBoolean(false)
+    private val startupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder().build()
+
+    override fun newImageLoader(context: PlatformContext): ImageLoader = imageLoaderLazy.get()
 
     override fun onCreate() {
         super.onCreate()
@@ -65,28 +83,23 @@ class SounderApplication : Application() {
         playbackSettings.migrate()
         uiSettings.migrate()
         homeSettings.migrate()
-        runCatching { downloadManager.scheduleLegacyAtvMigrationIfNeeded() }
 
-        ShortcutManagerCompat.addDynamicShortcuts(
-            this,
-            listOf(
-                ShortcutInfoCompat.Builder(this, SHORTCUT_SHUFFLE_ID)
-                    .setShortLabel(getString(R.string.lbl_shuffle_shortcut_short))
-                    .setLongLabel(getString(R.string.lbl_shuffle_shortcut_long))
-                    .setIcon(IconCompat.createWithResource(this, R.drawable.ic_shortcut_shuffle_24))
-                    .setIntent(
-                        Intent(this, MainActivity::class.java)
-                            .setAction(INTENT_KEY_SHORTCUT_SHUFFLE)
-                    )
-                    .build()
-            ),
-        )
+        // Apply night mode before any Activity is created so MainActivity avoids a cold-start recreate.
+        AppCompatDelegate.setDefaultNightMode(uiSettings.theme)
+    }
+
+    /** Schedules deferred post-first-frame background checks once per process launch. */
+    fun schedulePostStartupWork() {
+        if (!postStartupScheduled.compareAndSet(false, true)) return
+        ArtistCoverManager.preloadAsync(this)
+        PlaylistCoverManager.preloadAsync(this)
+        startupScope.launch {
+            runCatching { downloadManager.get().scheduleLegacyAtvMigrationIfNeeded() }
+        }
     }
 
     companion object {
-        /** The [Intent] name for the "Shuffle All" shortcut. */
+        /** The [android.content.Intent] name for the "Shuffle All" shortcut. */
         const val INTENT_KEY_SHORTCUT_SHUFFLE = BuildConfig.APPLICATION_ID + ".action.SHUFFLE_ALL"
-        /** The ID of the "Shuffle All" shortcut. */
-        private const val SHORTCUT_SHUFFLE_ID = "shortcut_shuffle"
     }
 }
