@@ -1,5 +1,12 @@
 package org.nov0caina.sounder.online.lyrics
 
+import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -408,5 +415,129 @@ class LrcLibClientTest {
     fun testGetLyricsBlankTitleReturnsEmpty() = runBlocking {
         val result = client.getLyrics("   ", "Artist")
         assertTrue(result.isEmpty)
+    }
+
+    @Test
+    fun testGetLyricsCachesValidHitsAndShortTtlMissesWithoutCachingTransientErrors() = runBlocking {
+        val nowMs = AtomicLong(1_000L)
+        val exactCalls = AtomicInteger(0)
+        var failTransient = false
+        var returnValidHit = true
+
+        val cachedClient = object : LrcLibClient({ nowMs.get() }) {
+            override fun fetchExactCandidate(
+                trackName: String,
+                artistName: String,
+                albumName: String?,
+                durationSeconds: Int?
+            ): LyricsCandidate? {
+                exactCalls.incrementAndGet()
+                if (failTransient) throw IOException("503 / timeout")
+                return if (returnValidHit) {
+                    LyricsCandidate(
+                        trackName = trackName,
+                        artistName = artistName,
+                        albumName = albumName ?: "Test Album",
+                        durationSeconds = (durationSeconds ?: 200).toDouble(),
+                        result = LyricsResult(plainLyrics = "Lyrics for $trackName")
+                    )
+                } else {
+                    null
+                }
+            }
+
+            override fun fetchStructuredSearchCandidates(
+                trackName: String,
+                artistName: String
+            ): List<LyricsCandidate> = emptyList()
+
+            override fun fetchFreeSearchCandidates(
+                trackName: String,
+                artistName: String
+            ): List<LyricsCandidate> = emptyList()
+        }
+
+        // Valid hit is cached
+        val first = cachedClient.getLyrics("Bohemian Rhapsody", "Queen", "A Night at the Opera", 200)
+        val second = cachedClient.getLyrics("Bohemian Rhapsody", "Queen", "A Night at the Opera", 200)
+        assertTrue(first.hasPlainLyrics)
+        assertEquals("Lyrics for Bohemian Rhapsody", first.plainLyrics)
+        assertEquals(first, second)
+        assertEquals(1, exactCalls.get())
+
+        // Transient IOException miss must NOT be cached
+        returnValidHit = true
+        failTransient = true
+        val transientMiss = cachedClient.getLyrics("Transient Song", "Some Artist", null, 200)
+        assertTrue(transientMiss.isEmpty)
+        assertEquals(2, exactCalls.get())
+
+        // Retry same client on same key recovers with a real hit because failure wasn't cached
+        failTransient = false
+        val recovered = cachedClient.getLyrics("Transient Song", "Some Artist", null, 200)
+        assertTrue(recovered.hasPlainLyrics)
+        assertEquals("Lyrics for Transient Song", recovered.plainLyrics)
+        assertEquals(3, exactCalls.get())
+
+        // Confirmed miss caches within MISS_TTL_MS and expires after TTL
+        returnValidHit = false
+        val miss1 = cachedClient.getLyrics("Unknown Song", "Unknown Artist", null, 200)
+        val miss2 = cachedClient.getLyrics("Unknown Song", "Unknown Artist", null, 200)
+        assertTrue(miss1.isEmpty)
+        assertTrue(miss2.isEmpty)
+        assertEquals(4, exactCalls.get())
+
+        nowMs.addAndGet(LrcLibClient.MISS_TTL_MS + 1L)
+        returnValidHit = true
+        val expiredNowHit = cachedClient.getLyrics("Unknown Song", "Unknown Artist", null, 200)
+        assertTrue(expiredNowHit.hasPlainLyrics)
+        assertEquals(5, exactCalls.get())
+    }
+
+    @Test
+    fun testGetLyricsDeduplicatesConcurrentInFlightLookups() = runBlocking {
+        val callCount = AtomicInteger(0)
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+
+        val concurrentClient = object : LrcLibClient() {
+            override fun fetchExactCandidate(
+                trackName: String,
+                artistName: String,
+                albumName: String?,
+                durationSeconds: Int?
+            ): LyricsCandidate? {
+                callCount.incrementAndGet()
+                entered.countDown()
+                release.await(2, TimeUnit.SECONDS)
+                return LyricsCandidate(
+                    trackName = "One",
+                    artistName = "U2",
+                    albumName = "Achtung Baby",
+                    durationSeconds = 276.0,
+                    result = LyricsResult(plainLyrics = "Is it getting better")
+                )
+            }
+
+            override fun fetchStructuredSearchCandidates(
+                trackName: String,
+                artistName: String
+            ): List<LyricsCandidate> = emptyList()
+
+            override fun fetchFreeSearchCandidates(
+                trackName: String,
+                artistName: String
+            ): List<LyricsCandidate> = emptyList()
+        }
+
+        val d1 = async(Dispatchers.IO) { concurrentClient.getLyrics("One", "U2", "Achtung Baby", 276) }
+        val d2 = async(Dispatchers.IO) { concurrentClient.getLyrics("One", "U2", "Achtung Baby", 276) }
+        assertTrue(entered.await(2, TimeUnit.SECONDS))
+        Thread.sleep(50)
+        release.countDown()
+
+        assertEquals("Is it getting better", d1.await().plainLyrics)
+        assertEquals("Is it getting better", d2.await().plainLyrics)
+        assertEquals(1, callCount.get())
     }
 }
