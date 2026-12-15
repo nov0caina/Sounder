@@ -21,10 +21,9 @@ package org.nov0caina.sounder.image.coil
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import androidx.annotation.ColorInt
 import androidx.core.graphics.createBitmap
@@ -53,20 +52,20 @@ data class StackCoverComposition(
  * @author OxygenCobalt (Alexander Capehart)
  */
 class StackCompositionFetcher
-private constructor(context: Context, val data: StackCoverComposition, size: Size) :
-    CoverCompositionFetcher(context, data, size) {
+private constructor(
+    context: Context,
+    imageLoader: ImageLoader,
+    val data: StackCoverComposition,
+    size: Size,
+) : CoverCompositionFetcher(context, imageLoader, data, size) {
     private val gapPaint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = data.backgroundColor
             style = Paint.Style.FILL
         }
 
-    private val coverPaint =
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            // Use the background color for the mask so anti-aliased edges blend
-            // toward it, avoiding dark/light fringing artifacts
-            color = data.backgroundColor
-        }
+    private val coverPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val shaderMatrix = Matrix()
 
     override fun compose(bitmaps: List<Bitmap>, size: Int, random: Random): Bitmap {
         val sizef = size.toFloat()
@@ -124,15 +123,9 @@ private constructor(context: Context, val data: StackCoverComposition, size: Siz
                 coverRect.bottom -= gapWidthPx
             }
 
-            // draw cover on map
-            val savedLayer = canvas.saveLayer(coverRect, null)
+            // draw cover without saveLayer via BitmapShader
             val maskPath = teardrop(coverRect, if (hasGap) innerRadius else 0f)
-            canvas.drawPath(maskPath, coverPaint)
-            // special flags to avoid weird outlines
-            coverPaint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
-            drawBitmapCover(canvas, bitmap, coverRect, coverPaint)
-            coverPaint.xfermode = null
-            canvas.restoreToCount(savedLayer)
+            drawBitmapPath(canvas, bitmap, coverRect, maskPath, coverPaint, shaderMatrix)
         }
 
         return result
@@ -152,7 +145,7 @@ private constructor(context: Context, val data: StackCoverComposition, size: Siz
             data: StackCoverComposition,
             options: Options,
             imageLoader: ImageLoader,
-        ) = StackCompositionFetcher(options.context, data, options.size)
+        ) = StackCompositionFetcher(options.context, imageLoader, data, options.size)
     }
 
     class Keyer @Inject constructor() : CoilKeyer<StackCoverComposition> {

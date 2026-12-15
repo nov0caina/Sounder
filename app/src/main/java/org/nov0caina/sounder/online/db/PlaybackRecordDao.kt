@@ -27,6 +27,9 @@ interface PlaybackRecordDao {
     @Query("SELECT * FROM playback_records ORDER BY timestamp DESC LIMIT :limit")
     fun observeRecentRecords(limit: Int = 500): Flow<List<PlaybackRecord>>
 
+    @Query("SELECT * FROM playback_records ORDER BY timestamp DESC")
+    fun observeAll(): Flow<List<PlaybackRecord>>
+
     @Query(
         """
         SELECT artist, COUNT(*) as playCount

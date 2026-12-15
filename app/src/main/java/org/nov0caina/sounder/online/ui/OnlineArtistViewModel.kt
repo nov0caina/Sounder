@@ -6,10 +6,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +30,7 @@ import org.nov0caina.sounder.online.db.FavoriteArtistDao
 import org.nov0caina.sounder.online.db.FavoriteArtistEntity
 import org.nov0caina.sounder.online.download.DownloadItem
 import org.nov0caina.sounder.online.download.DownloadManager
+import org.nov0caina.sounder.online.download.DownloadStatus
 import org.nov0caina.sounder.online.model.OnlineArtistDetail
 import org.nov0caina.sounder.online.model.OnlineSong
 import org.nov0caina.sounder.online.model.OnlineTrack
@@ -33,6 +38,7 @@ import org.nov0caina.sounder.online.repository.OnlineMusicRepository
 import org.nov0caina.sounder.playback.PlaybackViewModel
 import org.nov0caina.sounder.playback.PlaySong
 import org.nov0caina.sounder.playback.state.ShuffleMode
+import org.nov0caina.sounder.util.NetworkUtil
 import org.nov0caina.sounder.util.SongMatcher
 import org.nov0caina.sounder.util.showToast
 import org.oxycblt.musikr.Song
@@ -127,6 +133,7 @@ class OnlineArtistViewModel @Inject constructor(
     val uiState: StateFlow<OnlineArtistUiState> = uiStateHolder.uiState
 
     private val playbackJobCoordinator = OnlinePlaybackJobCoordinator()
+    private val inFlightEnrichments = ConcurrentHashMap<String, CompletableDeferred<List<OnlineTrack>>>()
 
     private val _artistDetail = MutableStateFlow<OnlineArtistDetail?>(null)
     val artistDetail: StateFlow<OnlineArtistDetail?> = _artistDetail.asStateFlow()
@@ -147,6 +154,7 @@ class OnlineArtistViewModel @Inject constructor(
     val loadingTrackId: StateFlow<String?> = _loadingTrackId.asStateFlow()
 
     val downloads: StateFlow<List<DownloadItem>> = downloadManager.downloads
+    val downloadStatuses: StateFlow<Map<String, DownloadStatus>> = downloadManager.downloadStatuses
 
     fun toggleTopSongsExpanded() = uiStateHolder.toggleTopSongsExpanded()
 
@@ -170,6 +178,15 @@ class OnlineArtistViewModel @Inject constructor(
         }
         if (browseId.isNotBlank() && _artistDetail.value?.id == browseId) return
 
+        if (!NetworkUtil.isConnected(context)) {
+            val cached = if (browseId.isNotBlank()) repository.getCachedArtist(browseId) else null
+            if (cached != null) {
+                _artistDetail.value = cached
+            }
+            _isLoading.value = false
+            return
+        }
+
         viewModelScope.launch {
             _isLoading.value = true
             try {
@@ -187,30 +204,52 @@ class OnlineArtistViewModel @Inject constructor(
                 }
                 if (resolvedId.isNotBlank()) {
                     _currentArtistId.value = resolvedId
-                    val detail = repository.browseArtist(resolvedId)
-                    _artistDetail.value = detail
+                    val overview = repository.browseArtistOverview(resolvedId)
+                    if (_currentArtistId.value != resolvedId) return@launch
+                    _artistDetail.value = overview
+                    _isLoading.value = false
 
                     launch(Dispatchers.IO) {
                         try {
-                            cacheOnlineArtistAvatar(detail, artistCoverResolver)
+                            cacheOnlineArtistAvatar(overview, artistCoverResolver)
                         } catch (e: Exception) {
-                            L.w(e, "Opportunistic artist cover cache failed for %s", detail.name)
+                            L.w(e, "Opportunistic artist cover cache failed for %s", overview.name)
                         }
                     }
 
-                    // Background enrichment so the artist profile displays at least 20 tracks
-                    if (detail.topSongs.size < 20) {
-                        launch(Dispatchers.IO) {
+                    // Phase 2: Merge full artist catalog & enrich top songs in the background
+                    launch(Dispatchers.IO) {
+                        try {
+                            val full = repository.browseArtist(resolvedId, recordRecent = true)
+                            val merged = withContext(Dispatchers.Main) {
+                                if (_currentArtistId.value != resolvedId) return@withContext null
+                                val current = _artistDetail.value?.takeIf { it.id == resolvedId } ?: overview
+                                mergeArtistOverviewWithFull(current, full).also {
+                                    _artistDetail.value = it
+                                }
+                            } ?: return@launch
+
                             try {
-                                val enriched = getEnrichedSongs(detail.topSongs, detail.name)
-                                if (enriched.size > detail.topSongs.size) {
+                                cacheOnlineArtistAvatar(merged, artistCoverResolver)
+                            } catch (e: Exception) {
+                                L.w(e, "Artist cover cache failed for %s", merged.name)
+                            }
+
+                            if (merged.topSongs.size < 20) {
+                                val enriched = getEnrichedSongs(merged.topSongs, merged.name)
+                                if (enriched.size > merged.topSongs.size) {
                                     withContext(Dispatchers.Main) {
-                                        _artistDetail.value = _artistDetail.value?.copy(topSongs = enriched)
+                                        if (_currentArtistId.value == resolvedId) {
+                                            val latest = _artistDetail.value ?: merged
+                                            _artistDetail.value = latest.copy(topSongs = enriched)
+                                        }
                                     }
                                 }
-                            } catch (e: Exception) {
-                                L.w(e, "Background enrichment of artist top songs failed")
                             }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            L.w(e, "Background full artist browse failed for %s", resolvedId)
                         }
                     }
                 }
@@ -295,6 +334,22 @@ class OnlineArtistViewModel @Inject constructor(
             val starter = if (shuffle) tracks.random(random) else tracks.first()
             return starter to resolveShuffleMode(shuffle)
         }
+
+        internal fun mergeArtistOverviewWithFull(
+            overview: OnlineArtistDetail,
+            full: OnlineArtistDetail,
+        ): OnlineArtistDetail =
+            OnlineArtistDetail(
+                id = full.id.ifBlank { overview.id },
+                name = full.name.ifBlank { overview.name },
+                avatarUrl = full.avatarUrl ?: overview.avatarUrl,
+                description = full.description?.takeIf { it.isNotBlank() } ?: overview.description,
+                subscribers = full.subscribers?.takeIf { it.isNotBlank() } ?: overview.subscribers,
+                topSongs = if (overview.topSongs.size > full.topSongs.size) overview.topSongs else full.topSongs,
+                albums = if (full.albums.isNotEmpty()) full.albums else overview.albums,
+                singles = if (full.singles.isNotEmpty()) full.singles else overview.singles,
+                relatedArtists = if (full.relatedArtists.isNotEmpty()) full.relatedArtists else overview.relatedArtists,
+            )
     }
 
     private fun toSong(track: OnlineTrack, streamUrl: String? = null): Song {
@@ -322,6 +377,38 @@ class OnlineArtistViewModel @Inject constructor(
 
     internal suspend fun getEnrichedSongs(baseTracks: List<OnlineTrack>, artistName: String): List<OnlineTrack> {
         if (baseTracks.size >= 20) return baseTracks
+        val key = artistName.trim().lowercase()
+        while (true) {
+            inFlightEnrichments[key]?.let { existing ->
+                try {
+                    return existing.await()
+                } catch (_: CancellationException) {
+                    currentCoroutineContext().ensureActive()
+                }
+            }
+            val created = CompletableDeferred<List<OnlineTrack>>()
+            if (inFlightEnrichments.putIfAbsent(key, created) == null) {
+                return try {
+                    val computed = computeEnrichedSongs(baseTracks, artistName)
+                    created.complete(computed)
+                    computed
+                } catch (e: CancellationException) {
+                    created.cancel(e)
+                    throw e
+                } catch (e: Throwable) {
+                    created.completeExceptionally(e)
+                    throw e
+                } finally {
+                    inFlightEnrichments.remove(key, created)
+                }
+            }
+        }
+    }
+
+    private suspend fun computeEnrichedSongs(
+        baseTracks: List<OnlineTrack>,
+        artistName: String,
+    ): List<OnlineTrack> {
         return withContext(Dispatchers.IO) {
             val combined = baseTracks.toMutableList()
 
@@ -344,11 +431,11 @@ class OnlineArtistViewModel @Inject constructor(
                 }
             }
 
-            // 2. Strict categorized search fallback ("$artistName songs")
+            // 2. Song-only search fallback ("$artistName songs")
             if (combined.size < 20) {
                 try {
-                    val searchResult = repository.queryCategorized("$artistName songs")
-                    for (t in searchResult.tracks) {
+                    val tracks = repository.querySongs("$artistName songs")
+                    for (t in tracks) {
                         if (isArtistMatch(t.artist, artistName) && !isDuplicateTrack(combined, t)) {
                             combined.add(t)
                             if (combined.size >= 25) break
@@ -359,11 +446,11 @@ class OnlineArtistViewModel @Inject constructor(
                 }
             }
 
-            // 3. Strict direct search fallback ("$artistName")
+            // 3. Direct song-only search fallback ("$artistName")
             if (combined.size < 20) {
                 try {
-                    val directSearch = repository.queryCategorized(artistName)
-                    for (t in directSearch.tracks) {
+                    val tracks = repository.querySongs(artistName)
+                    for (t in tracks) {
                         if (isArtistMatch(t.artist, artistName) && !isDuplicateTrack(combined, t)) {
                             combined.add(t)
                             if (combined.size >= 25) break

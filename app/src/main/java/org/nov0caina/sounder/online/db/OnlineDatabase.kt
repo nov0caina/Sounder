@@ -13,8 +13,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PlaybackRecord::class,
         FavoriteArtistEntity::class,
         ExcludedRecommendationEntity::class,
+        SavedAlbumEntity::class,
+        SavedAlbumTrackEntity::class,
     ],
-    version = 6,
+    version = 8,
     exportSchema = false
 )
 abstract class OnlineDatabase : RoomDatabase() {
@@ -24,6 +26,7 @@ abstract class OnlineDatabase : RoomDatabase() {
     abstract fun playbackRecordDao(): PlaybackRecordDao
     abstract fun favoriteArtistDao(): FavoriteArtistDao
     abstract fun excludedRecommendationDao(): ExcludedRecommendationDao
+    abstract fun savedAlbumDao(): SavedAlbumDao
 
     companion object {
         val MIGRATION_2_3 = object : Migration(2, 3) {
@@ -120,6 +123,52 @@ abstract class OnlineDatabase : RoomDatabase() {
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_excluded_recommendations_excluded_at` ON `excluded_recommendations` (`excluded_at`)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_excluded_recommendations_type` ON `excluded_recommendations` (`type`)")
+            }
+        }
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `saved_albums` (
+                        `album_id` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `artist` TEXT NOT NULL,
+                        `artist_id` TEXT,
+                        `year` TEXT,
+                        `cover_url` TEXT,
+                        `track_count` INTEGER NOT NULL,
+                        `total_duration_ms` INTEGER NOT NULL,
+                        `added_at` INTEGER NOT NULL,
+                        PRIMARY KEY(`album_id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_saved_albums_added_at` ON `saved_albums` (`added_at`)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `saved_album_tracks` (
+                        `album_id` TEXT NOT NULL,
+                        `track_id` TEXT NOT NULL,
+                        `track_index` INTEGER NOT NULL,
+                        `disc_number` INTEGER,
+                        `title` TEXT NOT NULL,
+                        `artist` TEXT NOT NULL,
+                        `duration_ms` INTEGER NOT NULL,
+                        `artwork_url` TEXT,
+                        PRIMARY KEY(`album_id`, `track_id`),
+                        FOREIGN KEY(`album_id`) REFERENCES `saved_albums`(`album_id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_saved_album_tracks_album_id` ON `saved_album_tracks` (`album_id`)")
+            }
+        }
+
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_cached_tracks_lastPlayedMs` ON `cached_tracks` (`lastPlayedMs`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_recent_artists_last_viewed_at` ON `recent_artists` (`last_viewed_at`)")
             }
         }
     }

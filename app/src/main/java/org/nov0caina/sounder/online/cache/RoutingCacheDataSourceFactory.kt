@@ -6,6 +6,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
+import androidx.media3.datasource.cache.CacheDataSource
 import java.io.File
 
 /**
@@ -19,11 +20,27 @@ import java.io.File
 @OptIn(UnstableApi::class)
 class RoutingCacheDataSourceFactory(
     private val directDataSourceFactory: DataSource.Factory,
-    private val cacheDataSourceFactory: DataSource.Factory,
+    private val cacheDataSourceFactoryProvider: () -> DataSource.Factory,
     private val downloadedFileProvider: (videoId: String) -> File? = { null },
     private val fileUriProvider: (File) -> Uri = { Uri.fromFile(it) },
     private val onCacheStreamClosed: (() -> Unit)? = null,
 ) : DataSource.Factory {
+
+    constructor(
+        directDataSourceFactory: DataSource.Factory,
+        cacheDataSourceFactory: DataSource.Factory,
+        downloadedFileProvider: (videoId: String) -> File? = { null },
+        fileUriProvider: (File) -> Uri = { Uri.fromFile(it) },
+        onCacheStreamClosed: (() -> Unit)? = null,
+    ) : this(
+        directDataSourceFactory = directDataSourceFactory,
+        cacheDataSourceFactoryProvider = { cacheDataSourceFactory },
+        downloadedFileProvider = downloadedFileProvider,
+        fileUriProvider = fileUriProvider,
+        onCacheStreamClosed = onCacheStreamClosed,
+    )
+
+    private val cacheDataSourceFactory: DataSource.Factory by lazy(cacheDataSourceFactoryProvider)
 
     override fun createDataSource(): DataSource = RoutingCacheDataSource(
         directDataSource = directDataSourceFactory.createDataSource(),
@@ -32,6 +49,9 @@ class RoutingCacheDataSourceFactory(
         fileUriProvider = fileUriProvider,
         onCacheStreamClosed = onCacheStreamClosed,
     )
+
+    fun createCacheDataSource(): CacheDataSource? =
+        cacheDataSourceFactory.createDataSource() as? CacheDataSource
 
     private class RoutingCacheDataSource(
         private val directDataSource: DataSource,

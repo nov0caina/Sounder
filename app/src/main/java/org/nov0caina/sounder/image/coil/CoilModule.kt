@@ -20,6 +20,9 @@ package org.nov0caina.sounder.image.coil
 
 import android.content.Context
 import coil3.ImageLoader
+import coil3.disk.DiskCache
+import coil3.memory.MemoryCache
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.CachePolicy
 import coil3.request.transitionFactory
 import dagger.Module
@@ -27,7 +30,10 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import java.io.File
 import javax.inject.Singleton
+import okhttp3.OkHttpClient
+import okio.Path.Companion.toOkioPath
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -36,6 +42,7 @@ class CoilModule {
     @Provides
     fun imageLoader(
         @ApplicationContext context: Context,
+        sharedOkHttpClient: OkHttpClient,
         coverKeyer: CoverFetcher.Keyer,
         coverFactory: CoverFetcher.Factory,
         galleryKeyer: GalleryComposeFetcher.Keyer,
@@ -46,9 +53,22 @@ class CoilModule {
         stackFetcherFactory: StackCompositionFetcher.Factory,
         gridKeyer: GridCompositionFetcher.Keyer,
         gridFetcherFactory: GridCompositionFetcher.Factory,
-    ) =
+    ): ImageLoader =
         ImageLoader.Builder(context)
+            .memoryCache {
+                MemoryCache.Builder()
+                    .maxSizePercent(context, MEMORY_CACHE_PERCENT)
+                    .build()
+            }
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(File(context.cacheDir, IMAGE_DISK_CACHE_DIR).toOkioPath())
+                    .maxSizeBytes(IMAGE_DISK_CACHE_MAX_BYTES)
+                    .build()
+            }
             .components {
+                add(ThumbnailResizeInterceptor())
+                add(OkHttpNetworkFetcherFactory(callFactory = { sharedOkHttpClient }))
                 add(coverKeyer)
                 add(coverFactory)
                 add(galleryKeyer)
@@ -62,7 +82,12 @@ class CoilModule {
             }
             // Use our own crossfade with error drawable support
             .transitionFactory(ErrorCrossfadeTransitionFactory())
-            // Not downloading anything, so no disk-caching
-            .diskCachePolicy(CachePolicy.DISABLED)
+            .diskCachePolicy(CachePolicy.ENABLED)
             .build()
+
+    private companion object {
+        const val MEMORY_CACHE_PERCENT = 0.22
+        const val IMAGE_DISK_CACHE_DIR = "image_cache"
+        const val IMAGE_DISK_CACHE_MAX_BYTES = 120L * 1024L * 1024L
+    }
 }

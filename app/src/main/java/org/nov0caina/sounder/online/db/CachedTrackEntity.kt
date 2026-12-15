@@ -1,6 +1,7 @@
 package org.nov0caina.sounder.online.db
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import org.nov0caina.sounder.online.model.OnlineTrack
 
@@ -8,7 +9,10 @@ import org.nov0caina.sounder.online.model.OnlineTrack
  * Persists integral metadata for tracks cached in the rotating streaming cache,
  * enabling zero-network offline playback, artwork/lyrics lookup, and artist/album navigation.
  */
-@Entity(tableName = "cached_tracks")
+@Entity(
+    tableName = "cached_tracks",
+    indices = [Index(value = ["lastPlayedMs"])],
+)
 data class CachedTrackEntity(
     @PrimaryKey val videoId: String,
     val title: String,

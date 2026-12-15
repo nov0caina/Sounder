@@ -2,10 +2,14 @@ package org.nov0caina.sounder.online.db
 
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import org.nov0caina.sounder.online.model.OnlineArtistSummary
 
-@Entity(tableName = "recent_artists")
+@Entity(
+    tableName = "recent_artists",
+    indices = [Index(value = ["last_viewed_at"])],
+)
 data class RecentArtistEntity(
     @PrimaryKey
     @ColumnInfo(name = "id")

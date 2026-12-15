@@ -27,8 +27,8 @@ import org.oxycblt.musikr.tag.interpret.Naming
 class OnlineCover(
     val artworkUrl: String?,
     override val id: String,
-    private val trackId: String? = null,
-    private val localCoverPath: String? = null,
+    internal val trackId: String? = null,
+    internal val localCoverPath: String? = null,
 ) : Cover {
     override suspend fun open(): InputStream? {
         val explicitFile = localCoverPath?.let { File(it) }
@@ -102,15 +102,16 @@ class OnlineAlbum(
  */
 class OnlineSong(
     val onlineTrack: OnlineTrack,
-    override val uri: Uri
+    override val uri: Uri,
+    override val track: Int? = onlineTrack.trackNumber,
+    override val disc: Disc? = null,
+    private val parentAlbumProvider: (() -> Album)? = null,
 ) : Song {
     private val songUuid = UUID.nameUUIDFromBytes(onlineTrack.id.toByteArray())
     override val uid: Music.UID = Music.UID.fromString("uas$songUuid")!!
 
     override val name: Name.Known = Naming.simple().name(onlineTrack.title, null)
-    override val track: Int? = null
-    override val disc: Disc? = null
-    override val date: Date? = null
+    override val date: Date? = onlineTrack.year?.let { Date.from(it.toString()) }
 
     override val path: Path = Path(
         Volume.ThirdParty(uri),
@@ -156,11 +157,14 @@ class OnlineSong(
         }
     }
 
-    override val album: Album = OnlineAlbum(
+    private val defaultAlbum: Album = OnlineAlbum(
         title = sanitizedAlbumTitle,
         artist = artistInstance,
         songCover = cover
     )
+
+    override val album: Album
+        get() = parentAlbumProvider?.invoke() ?: defaultAlbum
 
     override val artists: List<Artist> = listOf(artistInstance)
     override val genres: List<Genre> = emptyList()

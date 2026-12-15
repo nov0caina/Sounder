@@ -45,6 +45,7 @@ interface LegacyDownloadAtvMigrationEntryPoint {
     fun onlineSettings(): OnlineSettings
     fun downloadManager(): DownloadManager
     fun streamingCacheManager(): StreamingCacheManager
+    fun okHttpClient(): OkHttpClient
 }
 
 internal sealed class AtvReplacementOutcome {
@@ -213,7 +214,7 @@ class LegacyDownloadAtvMigrationWorker(
         val downloadManager = entryPoint.downloadManager()
         val innerTubeClient = entryPoint.innerTubeClient()
         val streamingCacheManager = entryPoint.streamingCacheManager()
-        val okHttpClient = OkHttpClient.Builder()
+        val okHttpClient = entryPoint.okHttpClient().newBuilder()
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .build()

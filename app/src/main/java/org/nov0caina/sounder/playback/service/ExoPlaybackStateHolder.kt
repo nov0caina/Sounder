@@ -30,6 +30,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer
 import androidx.media3.exoplayer.BaseRenderer
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -40,20 +43,27 @@ import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.MediaSource
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
 import javax.inject.Inject
 import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import org.nov0caina.sounder.image.ImageSettings
 import org.nov0caina.sounder.music.MusicRepository
+import org.nov0caina.sounder.online.cache.RoutingCacheDataSourceFactory
 import org.nov0caina.sounder.online.cache.StreamingCacheManager
+import org.nov0caina.sounder.online.download.DownloadManager
 import org.nov0caina.sounder.online.model.OnlineSong
+import org.nov0caina.sounder.online.repository.OnlineMusicRepository
+import org.nov0caina.sounder.util.NetworkUtil
 import org.nov0caina.sounder.playback.PlaybackSettings
 import org.nov0caina.sounder.playback.persist.PersistenceRepository
 import org.nov0caina.sounder.playback.replaygain.ReplayGainAudioProcessor
@@ -84,6 +94,9 @@ class ExoPlaybackStateHolder(
     private val musicRepository: MusicRepository,
     private val imageSettings: ImageSettings,
     private val streamingCacheManager: StreamingCacheManager,
+    private val onlineMusicRepository: dagger.Lazy<OnlineMusicRepository>? = null,
+    private val downloadManager: DownloadManager? = null,
+    private val dataSourceFactory: DataSource.Factory? = null,
 ) :
     PlaybackStateHolder,
     Player.Listener,
@@ -94,6 +107,14 @@ class ExoPlaybackStateHolder(
     private val saveScope = CoroutineScope(Dispatchers.IO + saveJob)
     private val restoreScope = CoroutineScope(Dispatchers.IO + saveJob)
     private var currentSaveJob: Job? = null
+    private var onlineRetryJob: Job? = null
+    private var lookaheadJob: Job? = null
+    @Volatile
+    private var activeCacheWriter: CacheWriter? = null
+    private val trackRecordDeduplicator = TrackPlaybackRecordDeduplicator()
+    private var retryingTrackId: String? = null
+    private var retryAttemptsForTrack: Int = 0
+    private var isRetryingOnlineTrack: Boolean = false
     private var openAudioEffectSession = false
     private var consecutiveErrorCount = 0
     private var missingFileRefreshRequested = false
@@ -111,6 +132,9 @@ class ExoPlaybackStateHolder(
     }
 
     fun release() {
+        cancelOnlineRetry(resetCounter = true)
+        cancelLookaheadAndPrebuffer()
+        trackRecordDeduplicator.reset()
         saveJob.cancel()
         playbackManager.unregisterStateHolder(this)
         musicRepository.removeUpdateListener(this)
@@ -138,7 +162,8 @@ class ExoPlaybackStateHolder(
                 ?: mediaItem.mediaMetadata.extras?.getLong("durationMs")?.takeIf { it > 0 }
                 ?: Long.MAX_VALUE
             val clampedPosition = player.currentPosition.coerceAtLeast(0).coerceAtMost(duration)
-            val isBuffering = computeIsBuffering(player.playWhenReady, player.playbackState)
+            val isBuffering =
+                isRetryingOnlineTrack || computeIsBuffering(player.playWhenReady, player.playbackState)
             return Progression.from(player.playWhenReady, player.isPlaying, clampedPosition, isBuffering)
         }
 
@@ -208,36 +233,48 @@ class ExoPlaybackStateHolder(
             // Open -> Try to find the Song for the given file and then play it from all songs
             is DeferredPlayback.Open -> {
                 L.d("Opening specified file")
-                context.applicationContext.contentResolver
-                    .query(
-                        action.uri,
-                        arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
-                        null,
-                        null,
-                        null,
-                    )
-                    ?.use { cursor ->
-                        val displayNameIndex =
-                            cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME)
-                        val sizeIndex = cursor.getColumnIndexOrThrow(OpenableColumns.SIZE)
-                        if (cursor.moveToFirst()) {
-                            val displayName = cursor.getString(displayNameIndex)
-                            val size = cursor.getLong(sizeIndex)
-                            val song =
-                                library.songs.find {
-                                    it.path.name == displayName && it.size == size
-                                }
-                            if (song != null) {
-                                val command =
-                                    requireNotNull(
-                                        commandFactory.songFromAll(song, ShuffleMode.IMPLICIT)
-                                    ) {
-                                        "Invalid playback command"
+                val appContext = context.applicationContext
+                val uri = action.uri
+                restoreScope.launch {
+                    val matchedSong = try {
+                        appContext.contentResolver
+                            .query(
+                                uri,
+                                arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                                null,
+                                null,
+                                null,
+                            )
+                            ?.use { cursor ->
+                                val displayNameIndex =
+                                    cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME)
+                                val sizeIndex = cursor.getColumnIndexOrThrow(OpenableColumns.SIZE)
+                                if (cursor.moveToFirst()) {
+                                    val displayName = cursor.getString(displayNameIndex)
+                                    val size = cursor.getLong(sizeIndex)
+                                    library.songs.find {
+                                        it.path.name == displayName && it.size == size
                                     }
-                                playbackManager.play(command)
+                                } else {
+                                    null
+                                }
                             }
+                    } catch (e: Exception) {
+                        L.w(e, "Failed resolving opened URI %s", uri)
+                        null
+                    }
+                    if (matchedSong != null) {
+                        withContext(Dispatchers.Main) {
+                            val command =
+                                requireNotNull(
+                                    commandFactory.songFromAll(matchedSong, ShuffleMode.IMPLICIT)
+                                ) {
+                                    "Invalid playback command"
+                                }
+                            playbackManager.play(command)
                         }
                     }
+                }
             }
         }
 
@@ -267,6 +304,7 @@ class ExoPlaybackStateHolder(
     }
 
     override fun newPlayback(command: PlaybackCommand) {
+        cancelOnlineRetry(resetCounter = true)
         consecutiveErrorCount = 0
         missingFileRefreshRequested = false
         parent = command.parent
@@ -303,6 +341,7 @@ class ExoPlaybackStateHolder(
     }
 
     override fun next() {
+        cancelOnlineRetry(resetCounter = true)
         consecutiveErrorCount = 0
         missingFileRefreshRequested = false
         // Replicate the old pseudo-circular queue behavior when no repeat option is implemented.
@@ -329,6 +368,7 @@ class ExoPlaybackStateHolder(
     }
 
     override fun prev() {
+        cancelOnlineRetry(resetCounter = true)
         consecutiveErrorCount = 0
         missingFileRefreshRequested = false
         if (playbackSettings.rewindWithPrev) {
@@ -346,14 +386,22 @@ class ExoPlaybackStateHolder(
     }
 
     override fun goto(index: Int) {
+        cancelOnlineRetry(resetCounter = true)
         consecutiveErrorCount = 0
         missingFileRefreshRequested = false
-        val indices = player.unscrambleQueueIndices()
-        if (indices.isEmpty()) {
-            return
-        }
-
-        val trueIndex = indices[index]
+        val trueIndex =
+            if (!player.shuffleModeEnabled) {
+                if (index !in 0 until player.mediaItemCount) {
+                    return
+                }
+                index
+            } else {
+                val indices = player.unscrambleQueueIndices()
+                if (index !in indices.indices) {
+                    return
+                }
+                indices[index]
+            }
         player.seekTo(trueIndex, C.TIME_UNSET) // Handles remaining custom logic
         if (!playbackSettings.rememberPause) {
             player.play()
@@ -391,36 +439,35 @@ class ExoPlaybackStateHolder(
     }
 
     override fun move(from: Int, to: Int, ack: StateAck.Move) {
-        val indices = player.unscrambleQueueIndices()
-        if (indices.isEmpty()) {
-            return
-        }
-
-        val trueFrom = indices[from]
-        val trueTo = indices[to]
-        // ExoPlayer does not actually update it's ShuffleOrder when moving items. Retain a
-        // semblance of "normalcy" by doing a weird no-op swap that actually moves the item.
-        when {
-            trueFrom > trueTo -> {
-                player.moveMediaItem(trueFrom, trueTo)
-                player.moveMediaItem(trueTo + 1, trueFrom)
-            }
-            trueTo > trueFrom -> {
-                player.moveMediaItem(trueFrom, trueTo)
-                player.moveMediaItem(trueTo - 1, trueFrom)
-            }
-        }
+        val shuffleIndices =
+            if (player.shuffleModeEnabled) player.unscrambleQueueIndices() else null
+        val moved =
+            executeShiftMove(
+                from = from,
+                to = to,
+                itemCount = player.mediaItemCount,
+                shuffleIndices = shuffleIndices,
+                moveMediaItem = player::moveMediaItem,
+            )
+        if (!moved) return
         playbackManager.ack(this, ack)
         deferSave()
     }
 
     override fun remove(at: Int, ack: StateAck.Remove) {
-        val indices = player.unscrambleQueueIndices()
-        if (indices.isEmpty()) {
-            return
-        }
-
-        val trueIndex = indices[at]
+        val trueIndex =
+            if (!player.shuffleModeEnabled) {
+                if (at !in 0 until player.mediaItemCount) {
+                    return
+                }
+                at
+            } else {
+                val indices = player.unscrambleQueueIndices()
+                if (at !in indices.indices) {
+                    return
+                }
+                indices[at]
+            }
         val songWillChange = player.currentMediaItemIndex == trueIndex
         player.removeMediaItem(trueIndex)
         if (songWillChange && !playbackSettings.rememberPause) {
@@ -440,6 +487,7 @@ class ExoPlaybackStateHolder(
 
         val currentRemoved = player.currentMediaItemIndex in indicesToRemove
         if (indicesToRemove.size >= player.mediaItemCount) {
+            cancelOnlineRetry(resetCounter = true)
             consecutiveErrorCount = 0
             missingFileRefreshRequested = false
             parent = null
@@ -455,6 +503,7 @@ class ExoPlaybackStateHolder(
             player.removeMediaItem(idx)
         }
         if (currentRemoved) {
+            cancelOnlineRetry(resetCounter = true)
             player.pause()
         }
         playbackManager.ack(this, StateAck.NewPlayback)
@@ -468,6 +517,7 @@ class ExoPlaybackStateHolder(
         repeatMode: RepeatMode,
         ack: StateAck.NewPlayback?,
     ) {
+        cancelOnlineRetry(resetCounter = true)
         consecutiveErrorCount = 0
         missingFileRefreshRequested = false
         var sendNewPlaybackEvent = false
@@ -522,6 +572,7 @@ class ExoPlaybackStateHolder(
     }
 
     override fun reset(ack: StateAck.NewPlayback) {
+        cancelOnlineRetry(resetCounter = true)
         consecutiveErrorCount = 0
         missingFileRefreshRequested = false
         player.setMediaItems(listOf())
@@ -557,6 +608,7 @@ class ExoPlaybackStateHolder(
         super.onPlaybackStateChanged(playbackState)
 
         if (playbackState == Player.STATE_READY) {
+            cancelOnlineRetry(resetCounter = true)
             consecutiveErrorCount = 0
             missingFileRefreshRequested = false
             val mediaItem = player.currentMediaItem
@@ -564,10 +616,13 @@ class ExoPlaybackStateHolder(
             if (song is OnlineSong && mediaItem.localConfiguration?.uri?.scheme != "file") {
                 val resolvedDuration = player.duration.takeIf { it != C.TIME_UNSET && it > 0L }
                     ?: song.durationMs
-                streamingCacheManager.recordTrackPlayback(
-                    song.onlineTrack.copy(durationMs = resolvedDuration)
-                )
+                if (trackRecordDeduplicator.shouldRecord(song.onlineTrack.id, System.identityHashCode(mediaItem), resolvedDuration)) {
+                    streamingCacheManager.recordTrackPlayback(
+                        song.onlineTrack.copy(durationMs = resolvedDuration)
+                    )
+                }
             }
+            scheduleRollingLookahead()
         } else if (playbackState == Player.STATE_ENDED) {
             streamingCacheManager.refreshCacheMetrics()
             if (player.repeatMode == Player.REPEAT_MODE_OFF) {
@@ -580,14 +635,108 @@ class ExoPlaybackStateHolder(
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
         super.onMediaItemTransition(mediaItem, reason)
 
+        cancelLookaheadAndPrebuffer()
+
         val song = mediaItem?.song
+        val newTrackId = (song as? OnlineSong)?.onlineTrack?.id
+        if (newTrackId != retryingTrackId) {
+            cancelOnlineRetry(resetCounter = true)
+        }
         if (song is OnlineSong && mediaItem.localConfiguration?.uri?.scheme != "file") {
-            streamingCacheManager.recordTrackPlayback(song.onlineTrack)
+            if (trackRecordDeduplicator.shouldRecord(song.onlineTrack.id, System.identityHashCode(mediaItem), song.durationMs)) {
+                streamingCacheManager.recordTrackPlayback(song.onlineTrack)
+            }
         }
 
         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
             playbackManager.ack(this, StateAck.IndexMoved)
             deferSave()
+        }
+    }
+
+    private fun cancelLookaheadAndPrebuffer() {
+        activeCacheWriter?.cancel()
+        activeCacheWriter = null
+        lookaheadJob?.cancel()
+        lookaheadJob = null
+    }
+
+    private fun scheduleRollingLookahead() {
+        val repo = onlineMusicRepository?.get() ?: return
+        val orderedIndices = player.unscrambleQueueIndices()
+        val currentIdx = player.currentMediaItemIndex
+        val upcomingIndices = selectLookaheadTimelineIndices(orderedIndices, currentIdx, LOOKAHEAD_RESOLVE_COUNT)
+        if (upcomingIndices.isEmpty()) {
+            cancelLookaheadAndPrebuffer()
+            return
+        }
+        val upcomingTracks = upcomingIndices.mapNotNull { idx ->
+            if (idx !in 0 until player.mediaItemCount) return@mapNotNull null
+            val mediaItem = player.getMediaItemAt(idx)
+            val song = mediaItem.song as? OnlineSong ?: return@mapNotNull null
+            if (mediaItem.localConfiguration?.uri?.scheme == "file") return@mapNotNull null
+            song.onlineTrack
+        }.filter { track ->
+            track.id.isNotBlank() &&
+                downloadManager?.isDownloaded(track.id) != true &&
+                !streamingCacheManager.isTrackFullyCached(track.id)
+        }
+
+        cancelLookaheadAndPrebuffer()
+        if (upcomingTracks.isEmpty()) return
+
+        lookaheadJob = saveScope.launch {
+            var immediatePrebufferUrl: String? = null
+            var immediateTrack: org.nov0caina.sounder.online.model.OnlineTrack? = null
+            for ((index, track) in upcomingTracks.withIndex()) {
+                ensureActive()
+                try {
+                    val info = repo.resolveStreamInfo(
+                        trackId = track.id,
+                        title = track.title,
+                        artist = track.artist,
+                    )
+                    if (index == 0 && info != null && info.url.isNotBlank()) {
+                        immediatePrebufferUrl = info.url
+                        immediateTrack = track
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    L.d(e, "Lookahead stream resolve skipped for %s", track.id)
+                }
+            }
+
+            ensureActive()
+            val targetUrl = immediatePrebufferUrl ?: return@launch
+            val targetTrack = immediateTrack ?: return@launch
+            if (downloadManager?.isDownloaded(targetTrack.id) == true ||
+                streamingCacheManager.isTrackFullyCached(targetTrack.id)
+            ) {
+                return@launch
+            }
+            val cacheDataSource = (dataSourceFactory as? RoutingCacheDataSourceFactory)?.createCacheDataSource()
+                ?: return@launch
+            val spec = DataSpec.Builder()
+                .setUri(Uri.parse(targetUrl))
+                .setKey(StreamingCacheManager.cacheKeyFor(targetTrack.id))
+                .setPosition(0L)
+                .setLength(PREBUFFER_BYTES)
+                .build()
+            val writer = CacheWriter(cacheDataSource, spec, null, null)
+            activeCacheWriter = writer
+            try {
+                ensureActive()
+                writer.cache()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                L.d(e, "Lookahead pre-buffer skipped for %s", targetTrack.id)
+            } finally {
+                if (activeCacheWriter === writer) {
+                    activeCacheWriter = null
+                }
+            }
         }
     }
 
@@ -619,6 +768,104 @@ class ExoPlaybackStateHolder(
 
     override fun onPlayerError(error: PlaybackException) {
         L.e(error, "Player error occurred")
+        val mediaItem = player.currentMediaItem
+        val song = mediaItem?.song
+        val failedIndex = player.currentMediaItemIndex
+        val currentUri = mediaItem?.localConfiguration?.uri
+        val scheme = currentUri?.scheme?.lowercase()
+        val isOnlineStreamTrack =
+            song is OnlineSong && scheme !in setOf("file", "content", "android.resource")
+
+        val repoProvider = onlineMusicRepository
+        if (isOnlineStreamTrack && repoProvider != null) {
+            val onlineSong = song as OnlineSong
+            val videoId = onlineSong.onlineTrack.id
+            if (retryingTrackId != videoId) {
+                retryingTrackId = videoId
+                retryAttemptsForTrack = 0
+            }
+            if (
+                PlaybackErrorPolicy.shouldRetryCurrentOnlineTrack(
+                    isOnlineStreamTrack = true,
+                    isNetworkConnected = NetworkUtil.isConnected(context),
+                    retryAttemptSoFar = retryAttemptsForTrack,
+                    error = error,
+                )
+            ) {
+                retryAttemptsForTrack++
+                val attempt = retryAttemptsForTrack
+                val failedUrl = currentUri?.toString()
+                val resumePosMs = player.currentPosition.coerceAtLeast(0L)
+                val shouldResume = player.playWhenReady || !playbackSettings.rememberPause
+                isRetryingOnlineTrack = true
+                playbackManager.ack(this, StateAck.ProgressionChanged)
+
+                onlineRetryJob?.cancel()
+                onlineRetryJob = restoreScope.launch {
+                    if (attempt >= 2) {
+                        delay(500L)
+                    }
+                    val repo = repoProvider.get()
+                    repo.evictStreamCache(videoId)
+                    streamingCacheManager.invalidateCachedAudio(videoId)
+                    val freshInfo = try {
+                        repo.resolveFreshStreamInfo(
+                            trackId = videoId,
+                            title = onlineSong.onlineTrack.title,
+                            artist = onlineSong.onlineTrack.artist,
+                            failedUrl = failedUrl,
+                            attempt = attempt,
+                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        L.w(e, "Fresh stream resolution failed on retry %d for %s", attempt, videoId)
+                        null
+                    }
+                    withContext(Dispatchers.Main) {
+                        val activeSong = player.currentMediaItem?.song as? OnlineSong
+                        if (!isRetryingOnlineTrack ||
+                            player.currentMediaItemIndex != failedIndex ||
+                            activeSong?.onlineTrack?.id != videoId
+                        ) {
+                            return@withContext
+                        }
+                        isRetryingOnlineTrack = false
+                        if (freshInfo != null && freshInfo.url.isNotBlank()) {
+                            val resolvedDuration = if (onlineSong.onlineTrack.durationMs > 0L) {
+                                onlineSong.onlineTrack.durationMs
+                            } else {
+                                freshInfo.durationMs
+                            }
+                            val updatedSong = OnlineSong(
+                                onlineSong.onlineTrack.copy(durationMs = resolvedDuration),
+                                Uri.parse(freshInfo.url),
+                            )
+                            val refreshedItem = updatedSong.buildMediaItem()
+                            player.replaceMediaItem(failedIndex, refreshedItem)
+                            player.seekTo(
+                                failedIndex,
+                                if (resumePosMs > 1_000L) resumePosMs else C.TIME_UNSET,
+                            )
+                            player.prepare()
+                            if (shouldResume) {
+                                player.play()
+                            }
+                            playbackManager.ack(this@ExoPlaybackStateHolder, StateAck.ProgressionChanged)
+                        } else {
+                            handleUnrecoverablePlayerError(error)
+                        }
+                    }
+                }
+                return
+            }
+        }
+
+        handleUnrecoverablePlayerError(error)
+    }
+
+    private fun handleUnrecoverablePlayerError(error: PlaybackException) {
+        cancelOnlineRetry(resetCounter = true)
         consecutiveErrorCount++
         val action =
             PlaybackErrorPolicy.evaluate(
@@ -658,6 +905,16 @@ class ExoPlaybackStateHolder(
                     ),
                 )
             }
+        }
+    }
+
+    private fun cancelOnlineRetry(resetCounter: Boolean = true) {
+        onlineRetryJob?.cancel()
+        onlineRetryJob = null
+        isRetryingOnlineTrack = false
+        if (resetCounter) {
+            retryingTrackId = null
+            retryAttemptsForTrack = 0
         }
     }
 
@@ -726,10 +983,9 @@ class ExoPlaybackStateHolder(
         var itemUri = uri
         var customCacheKey: String? = null
         if (this is OnlineSong) {
-            val sp = context.getSharedPreferences("sounder_downloads_store", Context.MODE_PRIVATE)
-            val localPath = sp.getString(onlineTrack.id, null) ?: sp.getString("path_${onlineTrack.id}", null)
-            if (localPath != null && java.io.File(localPath).exists()) {
-                itemUri = Uri.fromFile(java.io.File(localPath))
+            val localPath = downloadManager?.getDownloadedFilePath(onlineTrack.id)
+            if (!localPath.isNullOrBlank()) {
+                itemUri = Uri.fromFile(File(localPath))
             } else {
                 customCacheKey = StreamingCacheManager.cacheKeyFor(onlineTrack.id)
                 if (streamingCacheManager.isTrackFullyCached(onlineTrack.id)) {
@@ -756,47 +1012,14 @@ class ExoPlaybackStateHolder(
 
     private fun Player.unscrambleQueueIndices(): List<Int> {
         val timeline = currentTimeline
-        if (timeline.isEmpty) {
-            return emptyList()
-        }
-        val queue = mutableListOf<Int>()
-
-        // Add the active queue item.
-        val currentMediaItemIndex = currentMediaItemIndex
-        queue.add(currentMediaItemIndex)
-
-        // Fill queue alternating with next and/or previous queue items.
-        var firstMediaItemIndex = currentMediaItemIndex
-        var lastMediaItemIndex = currentMediaItemIndex
-        val shuffleModeEnabled = shuffleModeEnabled
-        while ((firstMediaItemIndex != C.INDEX_UNSET || lastMediaItemIndex != C.INDEX_UNSET)) {
-            // Begin with next to have a longer tail than head if an even sized queue needs to be
-            // trimmed.
-            if (lastMediaItemIndex != C.INDEX_UNSET) {
-                lastMediaItemIndex =
-                    timeline.getNextWindowIndex(
-                        lastMediaItemIndex,
-                        Player.REPEAT_MODE_OFF,
-                        shuffleModeEnabled,
-                    )
-                if (lastMediaItemIndex != C.INDEX_UNSET) {
-                    queue.add(lastMediaItemIndex)
-                }
-            }
-            if (firstMediaItemIndex != C.INDEX_UNSET) {
-                firstMediaItemIndex =
-                    timeline.getPreviousWindowIndex(
-                        firstMediaItemIndex,
-                        Player.REPEAT_MODE_OFF,
-                        shuffleModeEnabled,
-                    )
-                if (firstMediaItemIndex != C.INDEX_UNSET) {
-                    queue.add(0, firstMediaItemIndex)
-                }
-            }
-        }
-
-        return queue
+        return unscrambleTimelineIndices(
+            windowCount = timeline.windowCount,
+            shuffleModeEnabled = shuffleModeEnabled,
+            firstWindowIndex = { timeline.getFirstWindowIndex(shuffleModeEnabled) },
+            nextWindowIndex = { idx ->
+                timeline.getNextWindowIndex(idx, Player.REPEAT_MODE_OFF, shuffleModeEnabled)
+            },
+        )
     }
 
     class Factory
@@ -812,13 +1035,14 @@ class ExoPlaybackStateHolder(
         private val musicRepository: MusicRepository,
         private val imageSettings: ImageSettings,
         private val streamingCacheManager: StreamingCacheManager,
+        private val onlineMusicRepository: dagger.Lazy<OnlineMusicRepository>,
+        private val downloadManager: DownloadManager,
+        private val dataSourceFactory: DataSource.Factory,
     ) {
         fun create(): ExoPlaybackStateHolder {
-            // Since Auxio is a music player, only specify an audio renderer to save
-            // battery/apk size/cache size]
+            // Prioritize hardware/platform MediaCodec first, with FFmpeg immediately second as software fallback
             val audioRenderer = RenderersFactory { handler, _, audioListener, _, _ ->
                 arrayOf<BaseRenderer>(
-                    FfmpegAudioRenderer(handler, audioListener, replayGainProcessor),
                     MediaCodecAudioRenderer(
                         context,
                         MediaCodecSelector.DEFAULT,
@@ -828,6 +1052,7 @@ class ExoPlaybackStateHolder(
                             .setAudioProcessors(arrayOf(replayGainProcessor))
                             .build(),
                     ),
+                    FfmpegAudioRenderer(handler, audioListener, replayGainProcessor),
                 )
             }
 
@@ -839,6 +1064,7 @@ class ExoPlaybackStateHolder(
                         BUFFER_FOR_PLAYBACK_MS,
                         BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS,
                     )
+                    .setBackBuffer(BACK_BUFFER_MS, false)
                     .build()
 
             val exoPlayer =
@@ -868,7 +1094,37 @@ class ExoPlaybackStateHolder(
                 musicRepository,
                 imageSettings,
                 streamingCacheManager,
+                onlineMusicRepository,
+                downloadManager,
+                dataSourceFactory,
             )
+        }
+    }
+
+    internal class TrackPlaybackRecordDeduplicator {
+        private var lastRecordedKey: String? = null
+        private var lastDurationMs: Long = 0L
+
+        @Synchronized
+        fun shouldRecord(trackId: String, mediaItemHash: Int, durationMs: Long): Boolean {
+            if (trackId.isBlank()) return false
+            val key = "$trackId#$mediaItemHash"
+            if (key == lastRecordedKey) {
+                if (durationMs > 0L && lastDurationMs <= 0L) {
+                    lastDurationMs = durationMs
+                    return true
+                }
+                return false
+            }
+            lastRecordedKey = key
+            lastDurationMs = durationMs.coerceAtLeast(0L)
+            return true
+        }
+
+        @Synchronized
+        fun reset() {
+            lastRecordedKey = null
+            lastDurationMs = 0L
         }
     }
 
@@ -878,6 +1134,20 @@ class ExoPlaybackStateHolder(
         internal const val MAX_BUFFER_MS = 50_000
         internal const val BUFFER_FOR_PLAYBACK_MS = 600
         internal const val BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 1_500
+        internal const val BACK_BUFFER_MS = 15_000
+        internal const val LOOKAHEAD_RESOLVE_COUNT = 2
+        internal const val PREBUFFER_BYTES = 384L * 1024L
+
+        internal fun selectLookaheadTimelineIndices(
+            orderedIndices: List<Int>,
+            currentTimelineIndex: Int,
+            limit: Int = LOOKAHEAD_RESOLVE_COUNT,
+        ): List<Int> {
+            if (limit <= 0 || orderedIndices.isEmpty()) return emptyList()
+            val pos = orderedIndices.indexOf(currentTimelineIndex)
+            if (pos < 0 || pos + 1 >= orderedIndices.size) return emptyList()
+            return orderedIndices.subList(pos + 1, minOf(orderedIndices.size, pos + 1 + limit)).toList()
+        }
 
         /**
          * Returns true only when ExoPlayer intends to play and is explicitly in [Player.STATE_BUFFERING],
@@ -885,5 +1155,78 @@ class ExoPlaybackStateHolder(
          */
         internal fun computeIsBuffering(playWhenReady: Boolean, playbackState: Int): Boolean =
             playWhenReady && playbackState == Player.STATE_BUFFERING
+
+        /**
+         * Resolves queue indices in O(1) identity order when unshuffled or O(N) linear forward
+         * traversal when shuffled, avoiding O(N^2) front-of-list insertions.
+         */
+        internal fun unscrambleTimelineIndices(
+            windowCount: Int,
+            shuffleModeEnabled: Boolean,
+            firstWindowIndex: () -> Int,
+            nextWindowIndex: (Int) -> Int,
+        ): List<Int> {
+            if (windowCount <= 0) {
+                return emptyList()
+            }
+            if (!shuffleModeEnabled) {
+                return List(windowCount) { it }
+            }
+            val queue = ArrayList<Int>(windowCount)
+            var idx = firstWindowIndex()
+            while (idx != C.INDEX_UNSET && queue.size < windowCount) {
+                queue.add(idx)
+                idx = nextWindowIndex(idx)
+            }
+            return queue
+        }
+
+        /**
+         * Performs a true shift-preserving reorder across both unshuffled and shuffled queues.
+         * Unshuffled queues use a single `moveMediaItem(from, to)` shift; shuffled queues preserve
+         * ExoPlayer's immutable `ShuffleOrder` by executing sequential adjacent timeline swaps
+         * along [shuffleIndices] from [from] to [to].
+         */
+        internal fun executeShiftMove(
+            from: Int,
+            to: Int,
+            itemCount: Int,
+            shuffleIndices: List<Int>?,
+            moveMediaItem: (fromIndex: Int, toIndex: Int) -> Unit,
+        ): Boolean {
+            if (from == to || itemCount <= 1) return false
+            if (shuffleIndices == null) {
+                if (from !in 0 until itemCount || to !in 0 until itemCount) {
+                    return false
+                }
+                moveMediaItem(from, to)
+                return true
+            }
+
+            if (from !in shuffleIndices.indices || to !in shuffleIndices.indices) {
+                return false
+            }
+
+            fun swapTimelineSlots(a: Int, b: Int) {
+                if (a > b) {
+                    moveMediaItem(a, b)
+                    moveMediaItem(b + 1, a)
+                } else if (b > a) {
+                    moveMediaItem(a, b)
+                    moveMediaItem(b - 1, a)
+                }
+            }
+
+            if (from < to) {
+                for (step in from until to) {
+                    swapTimelineSlots(shuffleIndices[step], shuffleIndices[step + 1])
+                }
+            } else {
+                for (step in from downTo to + 1) {
+                    swapTimelineSlots(shuffleIndices[step], shuffleIndices[step - 1])
+                }
+            }
+            return true
+        }
     }
 }

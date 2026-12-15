@@ -7,7 +7,10 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.nov0caina.sounder.music.resolve
 import org.nov0caina.sounder.online.OnlineSettings
@@ -28,15 +31,17 @@ class PlaybackHistoryTracker internal constructor(
     private val playbackRecordDao: PlaybackRecordDao,
     private val onlineSettings: OnlineSettings,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val autoTickEnabled: Boolean = false,
 ) {
     @Inject
     constructor(
         @ApplicationContext context: Context,
         playbackRecordDao: PlaybackRecordDao,
         onlineSettings: OnlineSettings,
-    ) : this(context, playbackRecordDao, onlineSettings, Dispatchers.IO)
+    ) : this(context, playbackRecordDao, onlineSettings, Dispatchers.IO, autoTickEnabled = true)
 
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
+    private var backgroundTickJob: Job? = null
 
     internal data class TrackSnapshot(
         val sessionKey: String,
@@ -94,11 +99,13 @@ class PlaybackHistoryTracker internal constructor(
             }
             maybePersist(previous, forceUpdate = true, nowMs = nowMs)
             resetSessionState(snapshot, isPlaying, nowMs)
+            syncBackgroundTickJob()
             return
         }
 
         if (previous == null) {
             resetSessionState(snapshot, isPlaying, nowMs)
+            syncBackgroundTickJob()
             return
         }
 
@@ -109,6 +116,24 @@ class PlaybackHistoryTracker internal constructor(
             lastTickMs = nowMs
         }
         activeIsPlaying = isPlaying
+        syncBackgroundTickJob()
+    }
+
+    private fun syncBackgroundTickJob() {
+        if (!autoTickEnabled) return
+        val shouldTick = activeSnapshot != null && activeIsPlaying
+        if (shouldTick) {
+            if (backgroundTickJob?.isActive == true) return
+            backgroundTickJob = scope.launch {
+                while (isActive) {
+                    delay(BACKGROUND_TICK_INTERVAL_MS)
+                    onPositionTick()
+                }
+            }
+        } else {
+            backgroundTickJob?.cancel()
+            backgroundTickJob = null
+        }
     }
 
     private fun resetSessionState(
@@ -261,7 +286,8 @@ class PlaybackHistoryTracker internal constructor(
     companion object {
         const val MIN_PLAYED_THRESHOLD_MS = 30_000L
         const val SHORT_TRACK_COMPLETION_RATIO = 0.70
-        private const val UPDATE_INTERVAL_MS = 10_000L
+        private const val UPDATE_INTERVAL_MS = 60_000L
+        private const val BACKGROUND_TICK_INTERVAL_MS = 5_000L
         private const val FALLBACK_MAX_TRACK_MS = 600_000L
 
         /**

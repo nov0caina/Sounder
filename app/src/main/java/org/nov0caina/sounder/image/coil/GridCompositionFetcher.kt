@@ -20,7 +20,6 @@ package org.nov0caina.sounder.image.coil
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
@@ -40,6 +39,8 @@ import coil3.size.Size
 import coil3.size.pxOrElse
 import javax.inject.Inject
 import kotlin.math.min
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.nov0caina.sounder.online.model.OnlineCover
 import org.oxycblt.musikr.Song
 import org.oxycblt.musikr.covers.Cover
@@ -115,6 +116,7 @@ fun computeGridCellBounds(cellCount: Int, size: Float, gap: Float): List<GridCel
 class GridCompositionFetcher
 private constructor(
     private val context: Context,
+    private val imageLoader: ImageLoader,
     private val data: GridCoverComposition,
     private val size: Size,
 ) : Fetcher {
@@ -124,32 +126,49 @@ private constructor(
     override suspend fun fetch(): FetchResult? {
         if (data.orderedCovers.isEmpty()) return null
 
-        val bitmaps = ArrayList<Bitmap>(4)
-        for (cover in data.orderedCovers) {
-            val stream = cover.open() ?: continue
-            val bitmap = try {
-                BitmapFactory.decodeStream(stream)
-            } finally {
-                stream.close()
-            }
-            if (bitmap != null) {
-                bitmaps.add(bitmap)
-                if (bitmaps.size == 4) break
-            }
-        }
+        val squareSize =
+            min(size.width.pxOrElse { 512 }, size.height.pxOrElse { 512 }).coerceAtLeast(1)
+        val cellTargetPx =
+            if (data.orderedCovers.size <= 3) squareSize else (squareSize / 2).coerceAtLeast(1)
 
-        if (bitmaps.isEmpty()) return null
-        if (bitmaps.size == 1) {
+        val decoded =
+            CompositionBitmapDecoder.decodeUpTo(
+                context = context,
+                imageLoader = imageLoader,
+                covers = data.orderedCovers,
+                targetCellPx = cellTargetPx,
+                maxCount = 4,
+            )
+
+        if (decoded.isEmpty()) return null
+        if (decoded.size == 1) {
+            val single = decoded[0]
+            val bounded =
+                if (single.ownsBitmap) {
+                    CompositionBitmapDecoder.downscaleIfNeeded(single.bitmap, squareSize)
+                } else {
+                    single.bitmap
+                }
             return ImageFetchResult(
-                image = bitmaps[0].toDrawable(context.resources).asImage(),
+                image = bounded.toDrawable(context.resources).asImage(),
                 isSampled = true,
                 dataSource = DataSource.DISK,
             )
         }
 
-        val squareSize =
-            min(size.width.pxOrElse { 512 }, size.height.pxOrElse { 512 }).coerceAtLeast(1)
-        val composed = composeGrid(bitmaps, squareSize)
+        val bitmaps = decoded.map { it.bitmap }
+        val composed =
+            try {
+                withContext(Dispatchers.Default) {
+                    composeGrid(bitmaps, squareSize)
+                }
+            } finally {
+                for (entry in decoded) {
+                    if (entry.ownsBitmap && !entry.bitmap.isRecycled) {
+                        entry.bitmap.recycle()
+                    }
+                }
+            }
         return ImageFetchResult(
             image = composed.toDrawable(context.resources).asImage(),
             isSampled = true,
@@ -200,7 +219,7 @@ private constructor(
             data: GridCoverComposition,
             options: Options,
             imageLoader: ImageLoader,
-        ) = GridCompositionFetcher(options.context, data, options.size)
+        ) = GridCompositionFetcher(options.context, imageLoader, data, options.size)
     }
 
     class Keyer @Inject constructor() : CoilKeyer<GridCoverComposition> {

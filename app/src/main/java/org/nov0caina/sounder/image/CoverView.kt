@@ -31,6 +31,7 @@ import android.util.AttributeSet
 import android.util.Size
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
 import androidx.annotation.AttrRes
@@ -38,13 +39,12 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.Px
 import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.view.children
-import androidx.core.view.doOnLayout
 import androidx.core.view.isEmpty
+import androidx.core.view.isVisible
 import androidx.core.view.updateMarginsRelative
 import androidx.core.widget.ImageViewCompat
 import androidx.dynamicanimation.animation.SpringAnimation
 import coil3.ImageLoader
-import coil3.SingletonImageLoader
 import coil3.asImage
 import coil3.request.ImageRequest
 import coil3.request.target
@@ -59,15 +59,18 @@ import java.io.File
 import javax.inject.Inject
 import kotlin.math.min
 import org.nov0caina.sounder.R
+import org.nov0caina.sounder.image.coil.CoverComposition
 import org.nov0caina.sounder.image.coil.GalleryCoverCollection
 import org.nov0caina.sounder.image.coil.GridCoverComposition
 import org.nov0caina.sounder.image.coil.RoundedRectTransformation
 import org.nov0caina.sounder.image.coil.SmatteringCoverComposition
-import org.nov0caina.sounder.image.coil.SquareCropTransformation
 import org.nov0caina.sounder.image.coil.extractOrderedDistinctCovers
+import org.nov0caina.sounder.music.resolve
 import org.nov0caina.sounder.music.resolveName
 import org.nov0caina.sounder.online.cache.StreamingCacheManager
+import org.nov0caina.sounder.online.model.OnlineCover
 import org.nov0caina.sounder.online.model.OnlineSong
+import org.nov0caina.sounder.playback.ui.AmbientGlowView
 import org.nov0caina.sounder.ui.Effect
 import org.nov0caina.sounder.ui.Spatial
 import org.nov0caina.sounder.ui.UISettings
@@ -80,7 +83,7 @@ import org.oxycblt.musikr.Artist
 import org.oxycblt.musikr.Genre
 import org.oxycblt.musikr.Playlist
 import org.oxycblt.musikr.Song
-import org.oxycblt.musikr.covers.CoverCollection
+import org.oxycblt.musikr.covers.Cover
 import org.oxycblt.musikr.tag.Name
 
 /**
@@ -116,9 +119,23 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
     private val checkScaleSpring = Spatial.FAST
     private val checkAlphaSpring = Effect.FAST
     private var fadeAnimators: List<SpringAnimation>? = null
+    private var isPlayingState: Boolean = false
     private val indicatorMatrix = Matrix()
     private val indicatorMatrixSrc = RectF()
     private val indicatorMatrixDst = RectF()
+    private var lastIndicatorWidth: Int = -1
+    private var lastIndicatorHeight: Int = -1
+    private var lastIndicatorIconSize: Int = -1
+    private var lastIndicatorDrawable: Drawable? = null
+
+    private var pendingLayoutListener: View.OnLayoutChangeListener? = null
+    private var boundRequestKey: Any? = null
+    private var pairedGlowView: AmbientGlowView? = null
+    private val styledDrawables = HashMap<Int, StyledDrawable>(2)
+
+    fun setPairedGlow(glowView: AmbientGlowView?) {
+        pairedGlowView = glowView
+    }
 
     private val squareishShapeAppearance: ShapeAppearanceModel
     private val circularShapeAppearance: ShapeAppearanceModel
@@ -240,36 +257,43 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (isSelected) {
+            updatePlaybackIndicatorMatrix()
+        }
+    }
 
+    private fun updatePlaybackIndicatorMatrix() {
         // AnimatedVectorDrawable cannot be placed in a StyledDrawable, we must replicate the
         // behavior with a matrix.
-        // FIXME: I think this makes it blurry. Or maybe the animated drawable is blurry itself.
-        val playbackIndicator = (playbackIndicator ?: return).view
-        val iconSize = iconSize ?: (measuredWidth / 2)
-        playbackIndicator.apply {
-            imageMatrix = indicatorMatrix.apply {
-                reset()
-                drawable?.let { drawable ->
-                    // First scale the icon up to the desired size.
-                    indicatorMatrixSrc.set(
-                        0f,
-                        0f,
-                        drawable.intrinsicWidth.toFloat(),
-                        drawable.intrinsicHeight.toFloat(),
-                    )
-                    indicatorMatrixDst.set(0f, 0f, iconSize.toFloat(), iconSize.toFloat())
-                    indicatorMatrix.setRectToRect(
-                        indicatorMatrixSrc,
-                        indicatorMatrixDst,
-                        Matrix.ScaleToFit.CENTER,
-                    )
-
-                    // Then actually center it into the icon.
-                    indicatorMatrix.postTranslate(
-                        (measuredWidth - iconSize) / 2f,
-                        (measuredHeight - iconSize) / 2f,
-                    )
-                }
+        val indicatorView = (playbackIndicator ?: return).view
+        val iconSizePx = iconSize ?: (measuredWidth / 2)
+        val drawable = indicatorView.drawable
+        if (
+            measuredWidth == lastIndicatorWidth &&
+                measuredHeight == lastIndicatorHeight &&
+                iconSizePx == lastIndicatorIconSize &&
+                drawable === lastIndicatorDrawable
+        ) {
+            return
+        }
+        lastIndicatorWidth = measuredWidth
+        lastIndicatorHeight = measuredHeight
+        lastIndicatorIconSize = iconSizePx
+        lastIndicatorDrawable = drawable
+        indicatorView.imageMatrix = indicatorMatrix.apply {
+            reset()
+            drawable?.let { d ->
+                indicatorMatrixSrc.set(0f, 0f, d.intrinsicWidth.toFloat(), d.intrinsicHeight.toFloat())
+                indicatorMatrixDst.set(0f, 0f, iconSizePx.toFloat(), iconSizePx.toFloat())
+                indicatorMatrix.setRectToRect(
+                    indicatorMatrixSrc,
+                    indicatorMatrixDst,
+                    Matrix.ScaleToFit.CENTER,
+                )
+                indicatorMatrix.postTranslate(
+                    (measuredWidth - iconSizePx) / 2f,
+                    (measuredHeight - iconSizePx) / 2f,
+                )
             }
         }
     }
@@ -277,8 +301,20 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         invalidateRootAlpha()
-        invalidatePlaybackIndicatorAlpha(playbackIndicator ?: return)
-        invalidateSelectionIndicatorAlpha(selectionBadge ?: return)
+        playbackIndicator?.let { invalidatePlaybackIndicatorAlpha(it) }
+        syncPlaybackIndicatorDrawable()
+        selectionBadge?.let { snapSelectionIndicatorAlpha(it) }
+    }
+
+    override fun onDetachedFromWindow() {
+        pendingLayoutListener?.let {
+            removeOnLayoutChangeListener(it)
+            pendingLayoutListener = null
+        }
+        fadeAnimators?.forEach { it.cancel() }
+        fadeAnimators = null
+        playbackIndicator?.playingDrawable?.stop()
+        super.onDetachedFromWindow()
     }
 
     override fun setEnabled(enabled: Boolean) {
@@ -289,12 +325,22 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
     override fun setSelected(selected: Boolean) {
         super.setSelected(selected)
         invalidateRootAlpha()
-        invalidatePlaybackIndicatorAlpha(playbackIndicator ?: return)
+        if (selected && measuredWidth > 0 && measuredHeight > 0) {
+            updatePlaybackIndicatorMatrix()
+        }
+        playbackIndicator?.let { invalidatePlaybackIndicatorAlpha(it) }
+        syncPlaybackIndicatorDrawable()
     }
 
     override fun setActivated(activated: Boolean) {
+        if (isActivated == activated) return
         super.setActivated(activated)
-        invalidateSelectionIndicatorAlpha(selectionBadge ?: return)
+        val badge = selectionBadge ?: return
+        if (isAttachedToWindow) {
+            invalidateSelectionIndicatorAlpha(badge)
+        } else {
+            snapSelectionIndicatorAlpha(badge)
+        }
     }
 
     /**
@@ -303,13 +349,27 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
      * @param isPlaying Whether playback is ongoing or paused.
      */
     fun setPlaying(isPlaying: Boolean) {
+        isPlayingState = isPlaying
+        syncPlaybackIndicatorDrawable()
+    }
+
+    private fun syncPlaybackIndicatorDrawable() {
         playbackIndicator?.run {
-            if (isPlaying) {
-                playingDrawable.start()
-                view.setImageDrawable(playingDrawable)
+            if (shouldAnimatePlaybackIndicator(isPlayingState, isSelected, isAttachedToWindow)) {
+                if (view.drawable !== playingDrawable) {
+                    view.setImageDrawable(playingDrawable)
+                }
+                if (!playingDrawable.isRunning) {
+                    playingDrawable.start()
+                }
             } else {
-                playingDrawable.stop()
-                view.setImageDrawable(pausedDrawable)
+                if (playingDrawable.isRunning) {
+                    playingDrawable.stop()
+                }
+                val targetDrawable = if (isPlayingState) playingDrawable else pausedDrawable
+                if (view.drawable !== targetDrawable) {
+                    view.setImageDrawable(targetDrawable)
+                }
             }
         }
     }
@@ -322,6 +382,7 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
         // Occasionally content can bleed through the rounded corners and result in a seam
         // on the playing indicator, prevent that from occurring by disabling the visibility of
         // all views below the playback indicator.
+        playbackIndicator.view.isVisible = isSelected
         for (child in children) {
             child.alpha =
                 when (child) {
@@ -331,6 +392,16 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
                     else -> if (isSelected) 0f else 1f
                 }
         }
+    }
+
+    private fun snapSelectionIndicatorAlpha(selectionBadge: ImageView) {
+        fadeAnimators?.forEach { it.cancel() }
+        fadeAnimators = null
+        val targetScale = if (isActivated) 1.0f else 0.9f
+        val targetAlpha = if (isActivated) 1.0f else 0.0f
+        selectionBadge.scaleX = targetScale
+        selectionBadge.scaleY = targetScale
+        selectionBadge.alpha = targetAlpha
     }
 
     private fun invalidateSelectionIndicatorAlpha(selectionBadge: ImageView) {
@@ -366,7 +437,7 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
                     song.cover
                 }
             },
-            context.getString(R.string.desc_album_cover, song.album.name),
+            context.getString(R.string.desc_album_cover, song.album.name.resolve(context)),
             R.drawable.ic_album_24,
             squareishShapeAppearance,
         )
@@ -379,17 +450,10 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
     fun bind(album: Album) {
         bindImpl(
             {
-                // Generally it's not desirable for many albums to show all of their covers since
-                // unlike artists/genres they don't really change. Therefore just pick the most
-                // "prominent" cover (the one with the most instances) and load that like you
-                // would a song instead.
-                album.covers.covers
-                    .groupBy { it.id }
-                    .maxByOrNull { it.value.size }
-                    ?.value
-                    ?.firstOrNull()
+                // CoverCollection.from() already deduplicates and sorts covers by frequency.
+                album.covers.covers.firstOrNull()
             },
-            context.getString(R.string.desc_album_cover, album.name),
+            context.getString(R.string.desc_album_cover, album.name.resolve(context)),
             R.drawable.ic_album_24,
             squareishShapeAppearance,
         )
@@ -509,15 +573,53 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
         @DrawableRes errorRes: Int,
         shapeAppearanceModel: ShapeAppearanceModel,
     ) {
+        pendingLayoutListener?.let {
+            removeOnLayoutChangeListener(it)
+            pendingLayoutListener = null
+        }
         // for some reason randomly corner radii started breaking on menus
         // fix this by waiting until we are laid out instead
         val size = resolveSize()
         if (size != null) {
             bindSized(img, desc, errorRes, size, shapeAppearanceModel)
         } else {
-            doOnLayout { bindImpl(img, desc, errorRes, shapeAppearanceModel) }
+            val listener =
+                object : View.OnLayoutChangeListener {
+                    override fun onLayoutChange(
+                        v: View,
+                        left: Int,
+                        top: Int,
+                        right: Int,
+                        bottom: Int,
+                        oldLeft: Int,
+                        oldTop: Int,
+                        oldRight: Int,
+                        oldBottom: Int,
+                    ) {
+                        removeOnLayoutChangeListener(this)
+                        if (pendingLayoutListener === this) {
+                            pendingLayoutListener = null
+                        }
+                        bindImpl(img, desc, errorRes, shapeAppearanceModel)
+                    }
+                }
+            pendingLayoutListener = listener
+            addOnLayoutChangeListener(listener)
         }
     }
+
+    private fun dataKey(data: Any?): Any? =
+        when (data) {
+            is File -> "${data.absolutePath}_${data.lastModified()}"
+            is Cover -> data.id
+            is CoverComposition -> "${data::class.simpleName}:${data.seed}:${data.covers.hashCode()}"
+            else -> data
+        }
+
+    private fun obtainStyledErrorDrawable(@DrawableRes errorRes: Int): StyledDrawable =
+        styledDrawables.getOrPut(errorRes) {
+            StyledDrawable(context, context.getDrawableCompat(errorRes), iconSize)
+        }
 
     private fun bindSized(
         img: (Size) -> Any?,
@@ -527,42 +629,83 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
         shapeAppearanceModel: ShapeAppearanceModel,
     ) {
         val resolvedData = img(size)
+        val bounds = RectF(0f, 0f, size.width.toFloat(), size.height.toFloat())
+        val cornerRadius = shapeAppearanceModel.topLeftCornerSize.getCornerSize(bounds)
+        val circular = shapeAppearanceModel.topLeftCornerSize is RelativeCornerSize
+        val isOnlineOrFile =
+            resolvedData is File || resolvedData is String || resolvedData is OnlineCover
+        val forceSquare = circular || imageSettings.forceSquareCovers || isOnlineOrFile
+        val requestKey =
+            CoverRequestKey(
+                dataKey = dataKey(resolvedData),
+                width = size.width,
+                height = size.height,
+                errorRes = errorRes,
+                cornerRadius = cornerRadius,
+                circular = circular,
+                forceSquare = forceSquare,
+            )
+
+        contentDescription = desc
+        if (boundRequestKey == requestKey) {
+            return
+        }
+        boundRequestKey = requestKey
+
         val request =
             ImageRequest.Builder(context)
                 .data(resolvedData)
-                .error(
-                    StyledDrawable(context, context.getDrawableCompat(errorRes), iconSize).asImage()
+                .size(size.width, size.height)
+                .error(obtainStyledErrorDrawable(errorRes).asImage())
+                .listener(
+                    onSuccess = { _, result ->
+                        pairedGlowView?.bindPairedImage(result.image, requestKey.dataKey)
+                    },
+                    onError = { _, _ ->
+                        pairedGlowView?.clearGlow()
+                    },
+                    onCancel = {
+                        if (boundRequestKey == requestKey) {
+                            boundRequestKey = null
+                        }
+                    },
                 )
                 .target(image)
 
-        if (resolvedData is java.io.File) {
+        if (resolvedData is File) {
             request.memoryCacheKey(
                 "${resolvedData.absolutePath}_${resolvedData.lastModified()}_${size.width}x${size.height}"
             )
         }
 
-        val bounds = RectF(0f, 0f, size.width.toFloat(), size.height.toFloat())
-        val cornerRadius = shapeAppearanceModel.topLeftCornerSize.getCornerSize(bounds)
-        val cornersTransformation = RoundedRectTransformation(cornerRadius)
-        val circular = shapeAppearanceModel.topLeftCornerSize is RelativeCornerSize
-        if (
-            circular ||
-                imageSettings.forceSquareCovers ||
-                resolvedData is java.io.File ||
-                resolvedData is String
-        ) {
-            request.transformations(SquareCropTransformation.INSTANCE, cornersTransformation)
+        // GPU outline clipping avoids allocating full-size CPU rounded/square bitmap copies for
+        // square, circular, online, file, and zero-radius covers.
+        val useHardwareOutline = cornerRadius <= 0f || forceSquare
+        if (useHardwareOutline) {
+            image.clipToOutline = cornerRadius > 0f
+            image.scaleType =
+                if (forceSquare) ImageView.ScaleType.CENTER_CROP
+                else ImageView.ScaleType.FIT_CENTER
         } else {
-            request.transformations(cornersTransformation)
+            image.clipToOutline = false
+            image.scaleType = ImageView.ScaleType.FIT_CENTER
+            request.transformations(RoundedRectTransformation(cornerRadius))
         }
 
         // Dispose of any previous image request and load a new image.
         CoilUtils.dispose(image)
-        val targetLoader =
-            if (resolvedData is String) SingletonImageLoader.get(context) else imageLoader
-        targetLoader.enqueue(request.build())
-        contentDescription = desc
+        imageLoader.enqueue(request.build())
     }
+
+    private data class CoverRequestKey(
+        val dataKey: Any?,
+        val width: Int,
+        val height: Int,
+        val errorRes: Int,
+        val cornerRadius: Float,
+        val circular: Boolean,
+        val forceSquare: Boolean,
+    )
 
     private fun responsiveCornerRatio(size: Size): Float {
         if (!uiSettings.roundMode) {
@@ -662,6 +805,12 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
     }
 
     companion object {
+        internal fun shouldAnimatePlaybackIndicator(
+            isPlaying: Boolean,
+            isSelected: Boolean,
+            isAttached: Boolean,
+        ): Boolean = isPlaying && isSelected && isAttached
+
         internal fun resolveOnlineCoverData(
             localCoverPath: String?,
             cachedCoverFile: File?,

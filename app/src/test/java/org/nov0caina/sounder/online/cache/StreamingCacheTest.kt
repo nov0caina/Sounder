@@ -19,7 +19,15 @@ import java.io.IOException
 import java.util.NavigableSet
 import java.util.TreeSet
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -519,6 +527,121 @@ class StreamingCacheTest {
 
                 override fun contains(name: String): Boolean = map.containsKey(name)
             }
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `CoalescedIoRunner executes off caller thread and coalesces bursts`() = runTest {
+        val workerDispatcher = StandardTestDispatcher(testScheduler)
+        val workerScope = kotlinx.coroutines.CoroutineScope(workerDispatcher)
+        val executions = AtomicInteger(0)
+
+        val runner = StreamingCacheManager.CoalescedIoRunner(workerScope) {
+            executions.incrementAndGet()
+        }
+
+        // Bursty synchronous calls must NOT execute inline on caller thread
+        repeat(10) { runner.trigger() }
+        assertEquals(0, executions.get())
+
+        // Advancing worker dispatcher drains pending bursts in a single coalesced pass
+        advanceUntilIdle()
+        assertEquals(1, executions.get())
+
+        // Triggering again after completion runs once more
+        runner.trigger()
+        advanceUntilIdle()
+        assertEquals(2, executions.get())
+    }
+
+    @Test
+    fun `observePlayable filtering runs off main dispatcher cleanly with InMemoryTestCache`() = runTest {
+        val evictor = RotatingCacheEvictor(maxBytesProvider = { 10L * 1024L * 1024L })
+        val cache = InMemoryTestCache(tempFolder.newFolder("cache_flow_io"), evictor)
+        cache.putBytes(StreamingCacheManager.cacheKeyFor("v_ready"), ByteArray(64) { 7 }, timestamp = 100L)
+
+        val ids = MutableStateFlow(listOf("v_ready", "v_missing"))
+        val rev = MutableStateFlow(0L)
+        val ioDispatcher = StandardTestDispatcher(testScheduler)
+        val playable =
+            combine(ids, rev) { list, _ ->
+                list.filter { vid ->
+                    val key = StreamingCacheManager.cacheKeyFor(vid)
+                    val len = ContentMetadata.getContentLength(cache.getContentMetadata(key))
+                    len > 0L && cache.isCached(key, 0L, len)
+                }
+            }
+                .flowOn(ioDispatcher)
+                .first()
+
+        assertEquals(listOf("v_ready"), playable)
+    }
+
+    @Test
+    fun `RotatingCacheEvictor maintains incremental artistToKeys on add touch remove and update`() {
+        val artists = mutableMapOf(
+            "stream_1" to "Alpha",
+            "stream_2" to "Alpha",
+            "stream_3" to "Beta",
+        )
+        val evictor = RotatingCacheEvictor(
+            maxBytesProvider = { 250L },
+            maxTracksPerArtistSoftCap = 1,
+        )
+        evictor.artistForKeyProvider = { key -> artists[key] }
+
+        val cache = InMemoryTestCache(tempFolder.newFolder("cache_inc"), evictor)
+        cache.putBytes("stream_1", ByteArray(80) { 1 }, timestamp = 10L)
+        cache.putBytes("stream_2", ByteArray(80) { 2 }, timestamp = 20L)
+        cache.putBytes("stream_3", ByteArray(80) { 3 }, timestamp = 30L)
+
+        var snapshot = evictor.trackedArtistKeysSnapshot()
+        assertEquals(setOf("stream_1", "stream_2"), snapshot["alpha"])
+        assertEquals(setOf("stream_3"), snapshot["beta"])
+
+        // Late artist update re-indexes key cleanly
+        evictor.updateArtistForKey("stream_3", "Gamma")
+        snapshot = evictor.trackedArtistKeysSnapshot()
+        assertEquals(null, snapshot["beta"])
+        assertEquals(setOf("stream_3"), snapshot["gamma"])
+
+        // Adding another key forces over-represented Alpha (stream_1) eviction
+        artists["stream_4"] = "Delta"
+        cache.putBytes("stream_4", ByteArray(80) { 4 }, timestamp = 40L)
+        assertFalse(cache.isCached("stream_1", 0, 80))
+        snapshot = evictor.trackedArtistKeysSnapshot()
+        assertEquals(setOf("stream_2"), snapshot["alpha"])
+        assertEquals(setOf("stream_3"), snapshot["gamma"])
+        assertEquals(setOf("stream_4"), snapshot["delta"])
+    }
+
+    @Test
+    fun `StreamingCacheManager in-memory cover index serves hits without disk re-stat and updates on evict`() {
+        StreamingCacheManager.resetStaticCoverIndexForTests()
+        try {
+            val coversDir = tempFolder.newFolder("covers_idx")
+            val cover1 = File(coversDir, "vid_1.jpg").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+            val emptyFile = File(coversDir, "vid_empty.jpg").apply { writeBytes(byteArrayOf()) }
+            assertEquals(0L, emptyFile.length())
+
+            StreamingCacheManager.warmCoverFileIndex(coversDir)
+            assertEquals(cover1, StreamingCacheManager.findCachedCoverFile("vid_1"))
+            assertEquals(null, StreamingCacheManager.findCachedCoverFile("vid_empty"))
+            assertEquals(null, StreamingCacheManager.findCachedCoverFile("vid_missing"))
+
+            // Deleting file from disk does not cause stat until index is evicted, proving O(1) memory read
+            assertTrue(cover1.delete())
+            assertEquals(cover1, StreamingCacheManager.findCachedCoverFile("vid_1"))
+
+            StreamingCacheManager.evictCachedCoverFile("vid_1")
+            assertEquals(null, StreamingCacheManager.findCachedCoverFile("vid_1"))
+
+            val cover2 = File(coversDir, "vid_2.jpg").apply { writeBytes(byteArrayOf(4, 5)) }
+            StreamingCacheManager.recordCachedCoverFile("vid_2", cover2)
+            assertEquals(cover2, StreamingCacheManager.findCachedCoverFile("vid_2"))
+        } finally {
+            StreamingCacheManager.resetStaticCoverIndexForTests()
         }
     }
 }

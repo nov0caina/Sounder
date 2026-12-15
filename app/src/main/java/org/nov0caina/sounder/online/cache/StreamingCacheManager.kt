@@ -14,16 +14,19 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -48,24 +51,37 @@ import timber.log.Timber as L
 @Singleton
 class StreamingCacheManager @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val cache: Cache,
+    private val cacheProvider: dagger.Lazy<Cache>,
     private val evictor: RotatingCacheEvictor,
     private val cachedTrackDao: CachedTrackDao,
     private val lrcLibClient: LrcLibClient,
     private val onlineSettings: OnlineSettings,
+    private val baseHttpClient: OkHttpClient,
 ) : OnlineSettings.Listener {
 
+    private val cache: Cache
+        get() = cacheProvider.get()
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val coversDir = File(context.cacheDir, COVERS_DIR_NAME).apply { mkdirs() }
-    private val lyricsDir = File(context.cacheDir, LYRICS_DIR_NAME).apply { mkdirs() }
+    private val coversDir = File(context.cacheDir, COVERS_DIR_NAME)
+    private val lyricsDir = File(context.cacheDir, LYRICS_DIR_NAME)
     private val artistByKey = ConcurrentHashMap<String, String>()
+    private val fullyCachedTrackIds = ConcurrentHashMap.newKeySet<String>()
+    private val inFlightCoverLoads = ConcurrentHashMap.newKeySet<String>()
+    private val inFlightLyricsLoads = ConcurrentHashMap.newKeySet<String>()
     private val cacheRevision = MutableStateFlow(0L)
 
     private val _cacheSizeBytes = MutableStateFlow(0L)
     val cacheSizeBytes: StateFlow<Long> = _cacheSizeBytes.asStateFlow()
 
+    private val metricsRefresher =
+        CoalescedIoRunner(scope) {
+            _cacheSizeBytes.value = computeTotalCacheSizeBytes()
+            cacheRevision.value = System.nanoTime()
+        }
+
     private val httpClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
+        baseHttpClient.newBuilder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(20, TimeUnit.SECONDS)
             .build()
@@ -74,14 +90,20 @@ class StreamingCacheManager @Inject constructor(
     init {
         staticCoversDir = coversDir
         evictor.artistForKeyProvider = { key -> artistByKey[key] }
+        evictor.onSpanAddedListener = { cacheRef, key ->
+            handleSpanAdded(cacheRef, key)
+        }
         evictor.onSpanEvictedListener = { cacheRef, key ->
             handleSpanEvicted(cacheRef, key)
         }
         onlineSettings.registerListener(this)
         scope.launch {
+            if (!coversDir.exists()) coversDir.mkdirs()
+            if (!lyricsDir.exists()) lyricsDir.mkdirs()
             migrateLyricsCacheIfNeeded(lyricsDir) {
                 cachedTrackDao.clearAllLocalLyricsPaths()
             }
+            warmCoverFileIndex(coversDir)
             preloadArtistIndex()
             refreshCacheMetrics()
         }
@@ -100,25 +122,36 @@ class StreamingCacheManager @Inject constructor(
      */
     fun observePlayableCachedTracks(): Flow<List<CachedTrackEntity>> =
         combine(cachedTrackDao.observeAll(), cacheRevision) { entities, _ ->
-            entities.filter { isTrackFullyCached(it.videoId) }
-        }
+            entities.filter { isTrackFullyCachedOnDisk(it.videoId) }
+        }.flowOn(Dispatchers.IO)
 
     /**
      * Returns all cached tracks currently playable offline from disk cache.
      */
     suspend fun getPlayableCachedTracks(): List<CachedTrackEntity> = withContext(Dispatchers.IO) {
-        cachedTrackDao.getAll().filter { isTrackFullyCached(it.videoId) }
+        cachedTrackDao.getAll().filter { isTrackFullyCachedOnDisk(it.videoId) }
     }
 
     /**
-     * Returns true when the complete audio stream for [videoId] is stored in [cache].
+     * O(1) memory check returning true when [videoId] is indexed as completely cached on disk.
+     * Warmed asynchronously on [Dispatchers.IO] and updated on span write/eviction events.
      */
     fun isTrackFullyCached(videoId: String): Boolean {
         if (videoId.isBlank()) return false
+        return fullyCachedTrackIds.contains(videoId)
+    }
+
+    internal fun isTrackFullyCachedOnDisk(videoId: String): Boolean {
+        if (videoId.isBlank()) return false
         val key = cacheKeyFor(videoId)
         val contentLength = ContentMetadata.getContentLength(cache.getContentMetadata(key))
-        if (contentLength <= 0L) return false
-        return cache.isCached(key, 0L, contentLength)
+        val cached = contentLength > 0L && cache.isCached(key, 0L, contentLength)
+        if (cached) {
+            fullyCachedTrackIds.add(videoId)
+        } else {
+            fullyCachedTrackIds.remove(videoId)
+        }
+        return cached
     }
 
     /**
@@ -159,8 +192,7 @@ class StreamingCacheManager @Inject constructor(
     }
 
     fun refreshCacheMetrics() {
-        _cacheSizeBytes.value = computeTotalCacheSizeBytes()
-        cacheRevision.value = System.nanoTime()
+        metricsRefresher.trigger()
     }
 
     /**
@@ -172,12 +204,15 @@ class StreamingCacheManager @Inject constructor(
         val key = cacheKeyFor(track.id)
         if (track.artist.isNotBlank()) {
             artistByKey[key] = track.artist
+            evictor.updateArtistForKey(key, track.artist)
         }
         scope.launch {
             try {
                 val now = System.currentTimeMillis()
                 val existing = cachedTrackDao.getById(track.id)
-                val coverFile = coverFileFor(track.id)
+                val coverFile = findCachedCoverFile(track.id) ?: coverFileFor(track.id).takeIf { it.exists() && it.length() > 0L }?.also {
+                    recordCachedCoverFile(track.id, it)
+                }
                 val lyricsFile = lyricsFileFor(track.id)
 
                 val entity = CachedTrackEntity(
@@ -187,8 +222,7 @@ class StreamingCacheManager @Inject constructor(
                     album = track.album?.takeIf { it.isNotBlank() } ?: existing?.album,
                     durationMs = if (track.durationMs > 0L) track.durationMs else (existing?.durationMs ?: 0L),
                     artworkUrl = track.artworkUrl?.takeIf { it.isNotBlank() } ?: existing?.artworkUrl,
-                    localCoverPath = coverFile.takeIf { it.exists() && it.length() > 0L }?.absolutePath
-                        ?: existing?.localCoverPath,
+                    localCoverPath = coverFile?.absolutePath ?: existing?.localCoverPath,
                     localLyricsPath = lyricsFile.takeIf { it.exists() && it.length() > 0L }?.absolutePath
                         ?: existing?.localLyricsPath,
                     artistId = track.artistId?.takeIf { it.isNotBlank() } ?: existing?.artistId,
@@ -203,9 +237,15 @@ class StreamingCacheManager @Inject constructor(
                 cachedTrackDao.upsert(entity)
                 refreshCacheMetrics()
 
-                // Cache companion artwork and lyrics asynchronously in the background
-                launch { cacheCoverIfNeeded(entity) }
-                launch { cacheLyricsIfNeeded(entity) }
+                // Defer companion cover & lyrics fetches slightly so they never contend with TTFA audio startup
+                launch {
+                    delay(COMPANION_CACHE_DELAY_MS)
+                    cacheCoverIfNeeded(entity)
+                }
+                launch {
+                    delay(COMPANION_CACHE_DELAY_MS)
+                    cacheLyricsIfNeeded(entity)
+                }
             } catch (e: Exception) {
                 L.w(e, "Failed recording cached track playback for %s", track.id)
             }
@@ -237,8 +277,10 @@ class StreamingCacheManager @Inject constructor(
 
     fun getCachedCoverFile(videoId: String): File? {
         if (videoId.isBlank()) return null
-        val file = coverFileFor(videoId)
-        return file.takeIf { it.exists() && it.length() > 0L }
+        return findCachedCoverFile(videoId)
+            ?: if (staticCoverIndexWarmed.get()) null else coverFileFor(videoId).takeIf { it.exists() && it.length() > 0L }?.also {
+                recordCachedCoverFile(videoId, it)
+            }
     }
 
     fun getCachedCoverBytes(videoId: String): ByteArray? =
@@ -289,7 +331,7 @@ class StreamingCacheManager @Inject constructor(
      * @return true if the full audio file was copied from cache, false if not completely cached.
      */
     fun copyCachedAudioToFile(videoId: String, destFile: File): Boolean {
-        if (!isTrackFullyCached(videoId)) return false
+        if (!isTrackFullyCachedOnDisk(videoId)) return false
         val key = cacheKeyFor(videoId)
         val contentLength = ContentMetadata.getContentLength(cache.getContentMetadata(key))
         if (contentLength <= 0L) return false
@@ -342,12 +384,30 @@ class StreamingCacheManager @Inject constructor(
     }
 
     /**
+     * Invalidates only cached audio spans in [SimpleCache] for [videoId], forcing the next open
+     * to fetch a clean upstream stream while preserving metadata, artwork, lyrics, and downloads.
+     */
+    fun invalidateCachedAudio(videoId: String) {
+        if (videoId.isBlank()) return
+        val key = cacheKeyFor(videoId)
+        fullyCachedTrackIds.remove(videoId)
+        try {
+            cache.removeResource(key)
+        } catch (e: Exception) {
+            L.w(e, "Failed invalidating cached audio for %s", key)
+        }
+        refreshCacheMetrics()
+    }
+
+    /**
      * Removes a single track from the rotating streaming cache (e.g. after promoting it to
      * a permanent download in `/Music/Sounder/`), freeing cache space for fresh variety.
      */
     suspend fun removeCachedTrack(videoId: String) = withContext(Dispatchers.IO) {
         if (videoId.isBlank()) return@withContext
         val key = cacheKeyFor(videoId)
+        fullyCachedTrackIds.remove(videoId)
+        evictCachedCoverFile(videoId)
         try {
             cache.removeResource(key)
         } catch (e: Exception) {
@@ -378,6 +438,8 @@ class StreamingCacheManager @Inject constructor(
             L.w(e, "Failed iterating streaming cache keys during clear")
         }
         artistByKey.clear()
+        fullyCachedTrackIds.clear()
+        staticCachedCoverFiles.clear()
         coversDir.listFiles()?.forEach { it.delete() }
         lyricsDir.listFiles()?.forEach { it.delete() }
         cachedTrackDao.deleteAll()
@@ -389,7 +451,9 @@ class StreamingCacheManager @Inject constructor(
             val all = cachedTrackDao.getAll()
             for (entity in all) {
                 if (entity.artist.isNotBlank()) {
-                    artistByKey[cacheKeyFor(entity.videoId)] = entity.artist
+                    val key = cacheKeyFor(entity.videoId)
+                    artistByKey[key] = entity.artist
+                    evictor.updateArtistForKey(key, entity.artist)
                 }
             }
             reconcileWithDiskCache()
@@ -406,13 +470,31 @@ class StreamingCacheManager @Inject constructor(
                     // Clean up stale metadata if OS cleared cacheDir or evictor purged audio
                     val key = cacheKeyFor(entity.videoId)
                     artistByKey.remove(key)
+                    fullyCachedTrackIds.remove(entity.videoId)
+                    evictCachedCoverFile(entity.videoId)
                     coverFileFor(entity.videoId).delete()
                     lyricsFileFor(entity.videoId).delete()
                     cachedTrackDao.deleteById(entity.videoId)
+                } else if (isTrackFullyCachedOnDisk(entity.videoId)) {
+                    fullyCachedTrackIds.add(entity.videoId)
+                } else {
+                    fullyCachedTrackIds.remove(entity.videoId)
                 }
             }
         } catch (e: Exception) {
             L.w(e, "Failed reconciling cached tracks with disk cache")
+        }
+    }
+
+    private fun handleSpanAdded(cacheRef: Cache, key: String) {
+        val videoId = videoIdFromCacheKey(key) ?: return
+        val contentLength = try {
+            ContentMetadata.getContentLength(cacheRef.getContentMetadata(key))
+        } catch (_: Exception) {
+            C.LENGTH_UNSET.toLong()
+        }
+        if (contentLength > 0L && runCatching { cacheRef.isCached(key, 0L, contentLength) }.getOrDefault(false)) {
+            fullyCachedTrackIds.add(videoId)
         }
     }
 
@@ -425,6 +507,8 @@ class StreamingCacheManager @Inject constructor(
         }
         if (remainingSpans.isEmpty()) {
             artistByKey.remove(key)
+            fullyCachedTrackIds.remove(videoId)
+            evictCachedCoverFile(videoId)
             scope.launch {
                 try {
                     coverFileFor(videoId).delete()
@@ -436,75 +520,97 @@ class StreamingCacheManager @Inject constructor(
                 }
             }
         } else {
+            val contentLength = try {
+                ContentMetadata.getContentLength(cacheRef.getContentMetadata(key))
+            } catch (_: Exception) {
+                C.LENGTH_UNSET.toLong()
+            }
+            if (contentLength <= 0L || !runCatching { cacheRef.isCached(key, 0L, contentLength) }.getOrDefault(false)) {
+                fullyCachedTrackIds.remove(videoId)
+            }
             scope.launch { refreshCacheMetrics() }
         }
     }
 
     private suspend fun cacheCoverIfNeeded(entity: CachedTrackEntity) {
-        val coverFile = coverFileFor(entity.videoId)
-        if (coverFile.exists() && coverFile.length() > 0L) {
-            if (entity.localCoverPath != coverFile.absolutePath) {
-                cachedTrackDao.updateLocalCoverPath(entity.videoId, coverFile.absolutePath)
-            }
-            return
-        }
-        val rawUrl = entity.artworkUrl ?: return
-        val upgradedUrl = InnerTubeParser.upgradeArtworkResolution(rawUrl)
+        if (!inFlightCoverLoads.add(entity.videoId)) return
         try {
-            val req = Request.Builder()
-                .url(upgradedUrl)
-                .header("User-Agent", "Mozilla/5.0")
-                .build()
-            httpClient.newCall(req).execute().use { res ->
-                if (res.isSuccessful) {
-                    val bytes = res.body?.bytes()
-                    if (bytes != null && bytes.isNotEmpty()) {
-                        coverFile.writeBytes(bytes)
-                        cachedTrackDao.updateLocalCoverPath(entity.videoId, coverFile.absolutePath)
-                        refreshCacheMetrics()
+            val coverFile = coverFileFor(entity.videoId)
+            if (coverFile.exists() && coverFile.length() > 0L) {
+                recordCachedCoverFile(entity.videoId, coverFile)
+                if (entity.localCoverPath != coverFile.absolutePath) {
+                    cachedTrackDao.updateLocalCoverPath(entity.videoId, coverFile.absolutePath)
+                }
+                return
+            }
+            val rawUrl = entity.artworkUrl ?: return
+            val upgradedUrl = InnerTubeParser.upgradeArtworkResolution(rawUrl)
+            try {
+                val req = Request.Builder()
+                    .url(upgradedUrl)
+                    .header("User-Agent", "Mozilla/5.0")
+                    .build()
+                httpClient.newCall(req).execute().use { res ->
+                    if (res.isSuccessful) {
+                        val bytes = res.body?.bytes()
+                        if (bytes != null && bytes.isNotEmpty()) {
+                            coverFile.parentFile?.let { if (!it.exists()) it.mkdirs() }
+                            coverFile.writeBytes(bytes)
+                            recordCachedCoverFile(entity.videoId, coverFile)
+                            cachedTrackDao.updateLocalCoverPath(entity.videoId, coverFile.absolutePath)
+                            refreshCacheMetrics()
+                        }
                     }
                 }
+            } catch (e: Exception) {
+                L.d(e, "Skipped caching cover for %s", entity.videoId)
             }
-        } catch (e: Exception) {
-            L.d(e, "Skipped caching cover for %s", entity.videoId)
+        } finally {
+            inFlightCoverLoads.remove(entity.videoId)
         }
     }
 
     private suspend fun cacheLyricsIfNeeded(entity: CachedTrackEntity) {
-        val lyricsFile = lyricsFileFor(entity.videoId)
-        if (lyricsFile.exists() && lyricsFile.length() > 0L) {
-            if (entity.localLyricsPath != lyricsFile.absolutePath) {
-                cachedTrackDao.updateLocalLyricsPath(entity.videoId, lyricsFile.absolutePath)
-            }
-            return
-        }
+        if (!inFlightLyricsLoads.add(entity.videoId)) return
         try {
-            val cleanTitle = LyricsSanitizer.cleanTitle(entity.title, entity.artist)
-            val cleanArtist = LyricsSanitizer.cleanArtist(entity.artist)
-            val durationSec = if (entity.durationMs > 0L) (entity.durationMs / 1000L).toInt() else null
-            val result = lrcLibClient.getLyrics(
-                trackName = cleanTitle,
-                artistName = cleanArtist,
-                albumName = entity.album,
-                durationSeconds = durationSec
-            )
-            val content = when {
-                result.hasSyncedLyrics -> result.syncedLyrics.joinToString("\n") { line ->
-                    val minutes = line.timeMs / 60_000
-                    val seconds = (line.timeMs % 60_000) / 1000
-                    val hundredths = (line.timeMs % 1000) / 10
-                    String.format("[%02d:%02d.%02d] %s", minutes, seconds, hundredths, line.text)
+            val lyricsFile = lyricsFileFor(entity.videoId)
+            if (lyricsFile.exists() && lyricsFile.length() > 0L) {
+                if (entity.localLyricsPath != lyricsFile.absolutePath) {
+                    cachedTrackDao.updateLocalLyricsPath(entity.videoId, lyricsFile.absolutePath)
                 }
-                result.hasPlainLyrics -> result.plainLyrics.orEmpty()
-                else -> ""
+                return
             }
-            if (content.isNotBlank()) {
-                lyricsFile.writeText(content)
-                cachedTrackDao.updateLocalLyricsPath(entity.videoId, lyricsFile.absolutePath)
-                refreshCacheMetrics()
+            try {
+                val cleanTitle = LyricsSanitizer.cleanTitle(entity.title, entity.artist)
+                val cleanArtist = LyricsSanitizer.cleanArtist(entity.artist)
+                val durationSec = if (entity.durationMs > 0L) (entity.durationMs / 1000L).toInt() else null
+                val result = lrcLibClient.getLyrics(
+                    trackName = cleanTitle,
+                    artistName = cleanArtist,
+                    albumName = entity.album,
+                    durationSeconds = durationSec
+                )
+                val content = when {
+                    result.hasSyncedLyrics -> result.syncedLyrics.joinToString("\n") { line ->
+                        val minutes = line.timeMs / 60_000
+                        val seconds = (line.timeMs % 60_000) / 1000
+                        val hundredths = (line.timeMs % 1000) / 10
+                        String.format("[%02d:%02d.%02d] %s", minutes, seconds, hundredths, line.text)
+                    }
+                    result.hasPlainLyrics -> result.plainLyrics.orEmpty()
+                    else -> ""
+                }
+                if (content.isNotBlank()) {
+                    lyricsFile.parentFile?.let { if (!it.exists()) it.mkdirs() }
+                    lyricsFile.writeText(content)
+                    cachedTrackDao.updateLocalLyricsPath(entity.videoId, lyricsFile.absolutePath)
+                    refreshCacheMetrics()
+                }
+            } catch (e: Exception) {
+                L.d(e, "Skipped caching lyrics for %s", entity.videoId)
             }
-        } catch (e: Exception) {
-            L.d(e, "Skipped caching lyrics for %s", entity.videoId)
+        } finally {
+            inFlightLyricsLoads.remove(entity.videoId)
         }
     }
 
@@ -514,12 +620,40 @@ class StreamingCacheManager @Inject constructor(
     private fun lyricsFileFor(videoId: String): File =
         File(lyricsDir, "${sanitizeKey(videoId)}.lrc")
 
+    internal class CoalescedIoRunner(
+        private val scope: CoroutineScope,
+        private val task: () -> Unit,
+    ) {
+        private val pending = AtomicBoolean(false)
+        private val running = AtomicBoolean(false)
+
+        fun trigger() {
+            pending.set(true)
+            while (pending.get() && running.compareAndSet(false, true)) {
+                scope.launch {
+                    try {
+                        while (pending.getAndSet(false)) {
+                            task()
+                        }
+                    } finally {
+                        running.set(false)
+                        if (pending.get()) {
+                            trigger()
+                        }
+                    }
+                }
+                return
+            }
+        }
+    }
+
     companion object {
         const val CACHE_DIR_NAME = "streaming_cache"
         const val COVERS_DIR_NAME = "streaming_cache_covers"
         const val LYRICS_DIR_NAME = "streaming_cache_lyrics"
         const val LYRICS_CACHE_VERSION = 1
         const val LYRICS_CACHE_VERSION_FILE = ".lyrics_cache_version"
+        private const val COMPANION_CACHE_DELAY_MS = 2_500L
         private const val KEY_PREFIX = "stream_"
 
         /**
@@ -555,6 +689,37 @@ class StreamingCacheManager @Inject constructor(
 
         @Volatile
         private var staticCoversDir: File? = null
+        private val staticCoverIndexWarmed = AtomicBoolean(false)
+        private val staticCachedCoverFiles = ConcurrentHashMap<String, File>()
+
+        internal fun warmCoverFileIndex(coversDir: File) {
+            staticCoversDir = coversDir
+            staticCachedCoverFiles.clear()
+            if (coversDir.exists()) {
+                coversDir.listFiles()?.forEach { file ->
+                    if (file.isFile && file.extension == "jpg" && file.length() > 0L) {
+                        staticCachedCoverFiles[file.nameWithoutExtension] = file
+                    }
+                }
+            }
+            staticCoverIndexWarmed.set(true)
+        }
+
+        internal fun recordCachedCoverFile(videoId: String, file: File) {
+            if (videoId.isBlank()) return
+            staticCachedCoverFiles[sanitizeKey(videoId)] = file
+        }
+
+        internal fun evictCachedCoverFile(videoId: String) {
+            if (videoId.isBlank()) return
+            staticCachedCoverFiles.remove(sanitizeKey(videoId))
+        }
+
+        internal fun resetStaticCoverIndexForTests() {
+            staticCachedCoverFiles.clear()
+            staticCoverIndexWarmed.set(false)
+            staticCoversDir = null
+        }
 
         fun cacheKeyFor(videoId: String): String = "$KEY_PREFIX$videoId"
 
@@ -564,10 +729,10 @@ class StreamingCacheManager @Inject constructor(
         }
 
         fun findCachedCoverFile(videoId: String): File? {
-            val dir = staticCoversDir ?: return null
             if (videoId.isBlank()) return null
-            val file = File(dir, "${sanitizeKey(videoId)}.jpg")
-            return file.takeIf { it.exists() && it.length() > 0L }
+            staticCachedCoverFiles[sanitizeKey(videoId)]?.let { return it }
+            if (staticCoverIndexWarmed.get()) return null
+            return null
         }
 
         /**
@@ -588,7 +753,9 @@ class StreamingCacheManager @Inject constructor(
             }
         }
 
+        private val SANITIZE_KEY_REGEX = Regex("[^a-zA-Z0-9._-]")
+
         private fun sanitizeKey(raw: String): String =
-            raw.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            raw.replace(SANITIZE_KEY_REGEX, "_")
     }
 }

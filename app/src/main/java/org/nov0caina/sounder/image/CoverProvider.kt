@@ -27,11 +27,27 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.nov0caina.sounder.BuildConfig
 import org.nov0caina.sounder.image.covers.SettingCovers
 import org.oxycblt.musikr.covers.CoverResult
+import org.oxycblt.musikr.covers.Covers
+import org.oxycblt.musikr.covers.FDCover
 
 class CoverProvider : ContentProvider() {
+    @Volatile private var cachedCovers: Covers<FDCover>? = null
+    private val coversMutex = Mutex()
+
+    private suspend fun obtainCovers(context: Context): Covers<FDCover> {
+        cachedCovers?.let { return it }
+        return coversMutex.withLock {
+            cachedCovers ?: SettingCovers.immutable(context.applicationContext).also {
+                cachedCovers = it
+            }
+        }
+    }
+
     override fun onCreate(): Boolean = true
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? {
@@ -39,8 +55,9 @@ class CoverProvider : ContentProvider() {
             return null
         }
         val id = uri.lastPathSegment ?: return null
+        val ctx = context ?: return null
         return runBlocking {
-            when (val result = SettingCovers.immutable(requireNotNull(context)).obtain(id)) {
+            when (val result = obtainCovers(ctx).obtain(id)) {
                 is CoverResult.Hit -> result.cover.fd()
                 else -> null
             }

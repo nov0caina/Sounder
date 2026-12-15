@@ -1,6 +1,7 @@
 package org.nov0caina.sounder.image
 
 import java.nio.file.Files
+import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -150,6 +151,27 @@ class ArtistCoverManagerTest {
                 )
             )
             assertTrue(ArtistCoverManager.canAutoUpdate(tempDir, "Local Garage Band"))
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun inMemoryIndex_andTargetedKeyFlow_workWithoutStaleMissesAfterRestart() = runTest {
+        val tempDir = Files.createTempDirectory("artist_covers_index_test").toFile()
+        try {
+            val bytes = byteArrayOf(11, 22, 33, 44)
+            ArtistCoverManager.saveAutoCoverBytes(tempDir, "Daft Punk", bytes, nowMs = 5_000L)
+
+            val savedFile = ArtistCoverManager.getCoverFile(tempDir, "  daft  punk ")
+            assertNotNull(savedFile)
+            assertArrayEquals(bytes, savedFile!!.readBytes())
+
+            // Simulate fresh process by wiping RAM caches and warming index back from disk
+            ArtistCoverManager.clearMemoryCacheForTests()
+            val reloadedFile = ArtistCoverManager.getCoverFile(tempDir, "Daft Punk")
+            assertNotNull(reloadedFile)
+            assertArrayEquals(bytes, reloadedFile!!.readBytes())
         } finally {
             tempDir.deleteRecursively()
         }

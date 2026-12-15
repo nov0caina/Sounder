@@ -8,7 +8,11 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
+import okhttp3.OkHttpClient
 import org.nov0caina.sounder.online.db.CachedTrackDao
 import org.nov0caina.sounder.online.db.ExcludedRecommendationDao
 import org.nov0caina.sounder.online.db.FavoriteArtistDao
@@ -16,6 +20,7 @@ import org.nov0caina.sounder.online.db.OnlineDatabase
 import org.nov0caina.sounder.online.db.OnlinePlaylistTrackDao
 import org.nov0caina.sounder.online.db.PlaybackRecordDao
 import org.nov0caina.sounder.online.db.RecentArtistsDao
+import org.nov0caina.sounder.online.db.SavedAlbumDao
 import org.nov0caina.sounder.online.innertube.InnerTubeClient
 import org.nov0caina.sounder.online.repository.OnlineMusicRepository
 import org.nov0caina.sounder.online.repository.OnlineMusicRepositoryImpl
@@ -51,6 +56,8 @@ abstract class OnlineModule {
                 OnlineDatabase.MIGRATION_3_4,
                 OnlineDatabase.MIGRATION_4_5,
                 OnlineDatabase.MIGRATION_5_6,
+                OnlineDatabase.MIGRATION_6_7,
+                OnlineDatabase.MIGRATION_7_8,
             )
                 .fallbackToDestructiveMigration(true)
                 .build()
@@ -66,6 +73,12 @@ abstract class OnlineModule {
         @Singleton
         fun provideExcludedRecommendationDao(database: OnlineDatabase): ExcludedRecommendationDao {
             return database.excludedRecommendationDao()
+        }
+
+        @Provides
+        @Singleton
+        fun provideSavedAlbumDao(database: OnlineDatabase): SavedAlbumDao {
+            return database.savedAlbumDao()
         }
 
         @Provides
@@ -94,8 +107,27 @@ abstract class OnlineModule {
 
         @Provides
         @Singleton
-        fun provideInnerTubeClient(onlineSettings: OnlineSettings): InnerTubeClient {
-            return InnerTubeClient(onlineSettings)
+        fun provideSharedOkHttpClient(): OkHttpClient {
+            return OkHttpClient.Builder()
+                .connectionPool(ConnectionPool(16, 5, TimeUnit.MINUTES))
+                .dispatcher(
+                    Dispatcher().apply {
+                        maxRequests = 40
+                        maxRequestsPerHost = 16
+                    }
+                )
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(20, TimeUnit.SECONDS)
+                .build()
+        }
+
+        @Provides
+        @Singleton
+        fun provideInnerTubeClient(
+            onlineSettings: OnlineSettings,
+            okHttpClient: OkHttpClient,
+        ): InnerTubeClient {
+            return InnerTubeClient(onlineSettings, okHttpClient)
         }
     }
 }

@@ -315,7 +315,7 @@ private constructor(
     /** Whether the player is actively playing audio or set to play audio in the future. */
     val isPlaying: Boolean,
     /** Whether the player is actively playing audio in this moment. */
-    private val isAdvancing: Boolean,
+    val isAdvancing: Boolean,
     /** Whether the player is buffering while attempting to start or resume playback. */
     val isBuffering: Boolean,
     /** The position when this instance was created, in milliseconds. */
@@ -331,7 +331,7 @@ private constructor(
      */
     fun calculateElapsedPositionMs() =
         if (isAdvancing) {
-            initPositionMs + (SystemClock.elapsedRealtime() - creationTime)
+            initPositionMs + (elapsedRealtimeSafe() - creationTime)
         } else {
             // Not advancing due to buffering or some unrelated pausing, such as
             // a transient audio focus change.

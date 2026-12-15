@@ -32,10 +32,12 @@ import org.nov0caina.sounder.ForegroundListener
 import org.nov0caina.sounder.ForegroundServiceNotification
 import org.nov0caina.sounder.IntegerTable
 import org.nov0caina.sounder.SounderPlaybackService.Companion.INTENT_KEY_START_ID
+import org.nov0caina.sounder.playback.PlaybackHistoryTracker
 import org.nov0caina.sounder.playback.PlaybackSettings
 import org.nov0caina.sounder.playback.state.DeferredPlayback
 import org.nov0caina.sounder.playback.state.PlaybackStateManager
 import org.nov0caina.sounder.playback.state.Progression
+import org.nov0caina.sounder.playback.state.QueueChange
 import org.nov0caina.sounder.widgets.WidgetComponent
 import org.oxycblt.musikr.MusicParent
 import org.oxycblt.musikr.Song
@@ -47,6 +49,7 @@ private constructor(
     private val foregroundListener: ForegroundListener,
     private val playbackManager: PlaybackStateManager,
     private val playbackSettings: PlaybackSettings,
+    private val playbackHistoryTracker: PlaybackHistoryTracker,
     exoHolderFactory: ExoPlaybackStateHolder.Factory,
     sessionHolderFactory: MediaSessionHolder.Factory,
     widgetComponentFactory: WidgetComponent.Factory,
@@ -57,6 +60,7 @@ private constructor(
     constructor(
         private val playbackManager: PlaybackStateManager,
         private val playbackSettings: PlaybackSettings,
+        private val playbackHistoryTracker: PlaybackHistoryTracker,
         private val exoHolderFactory: ExoPlaybackStateHolder.Factory,
         private val sessionHolderFactory: MediaSessionHolder.Factory,
         private val widgetComponentFactory: WidgetComponent.Factory,
@@ -68,6 +72,7 @@ private constructor(
                 foregroundListener,
                 playbackManager,
                 playbackSettings,
+                playbackHistoryTracker,
                 exoHolderFactory,
                 sessionHolderFactory,
                 widgetComponentFactory,
@@ -187,14 +192,39 @@ private constructor(
         isShuffled: Boolean,
     ) {
         cancelAutoStop()
+        playbackHistoryTracker.onSongOrStateChanged(
+            playbackManager.currentSong,
+            playbackManager.progression.isPlaying,
+        )
+    }
+
+    override fun onIndexMoved(index: Int) {
+        playbackHistoryTracker.onSongOrStateChanged(
+            playbackManager.currentSong,
+            playbackManager.progression.isPlaying,
+        )
+    }
+
+    override fun onQueueChanged(queue: List<Song>, index: Int, change: QueueChange) {
+        if (change.type == QueueChange.Type.SONG) {
+            playbackHistoryTracker.onSongOrStateChanged(
+                playbackManager.currentSong,
+                playbackManager.progression.isPlaying,
+            )
+        }
     }
 
     override fun onProgressionChanged(progression: Progression) {
         // Update timer whenever play/pause state changes
         updateAutoStopTimer(progression.isPlaying)
+        playbackHistoryTracker.onSongOrStateChanged(
+            playbackManager.currentSong,
+            progression.isPlaying,
+        )
     }
 
     override fun onSessionEnded() {
+        playbackHistoryTracker.onSongOrStateChanged(null, false)
         foregroundListener.updateForeground(ForegroundListener.Change.MEDIA_SESSION)
     }
 

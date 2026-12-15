@@ -24,6 +24,7 @@ import org.nov0caina.sounder.online.model.OnlineArtistSummary
 import org.nov0caina.sounder.online.model.OnlineSong
 import org.nov0caina.sounder.online.model.OnlineTrack
 import org.nov0caina.sounder.online.repository.OnlineMusicRepository
+import org.nov0caina.sounder.online.repository.SavedAlbumRepository
 import org.nov0caina.sounder.playback.PlaybackViewModel
 import org.nov0caina.sounder.playback.state.ShuffleMode
 import org.nov0caina.sounder.util.NetworkUtil
@@ -44,6 +45,7 @@ class OnlineCatalogActionViewModel @Inject constructor(
     val downloadManager: DownloadManager,
     private val streamingCacheManager: StreamingCacheManager,
     private val favoriteArtistDao: FavoriteArtistDao,
+    private val savedAlbumRepository: SavedAlbumRepository,
 ) : ViewModel() {
 
     private val preloadedAlbums = ConcurrentHashMap<String, OnlineAlbumDetail>()
@@ -331,6 +333,25 @@ class OnlineCatalogActionViewModel @Inject constructor(
         }
     }
 
+    fun toggleSaveAlbum(album: OnlineAlbumSummary, onResult: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val isNowSaved = toggleSaveAlbumCore(
+                album = album,
+                isSaved = { id -> savedAlbumRepository.isSaved(id) },
+                resolveDetail = { summary -> resolveAlbumDetailOrNotify(summary) },
+                saveDetail = { detail -> savedAlbumRepository.saveAlbum(detail) },
+                removeById = { id -> savedAlbumRepository.removeSavedAlbum(id) },
+            ) ?: return@launch
+            withContext(Dispatchers.Main) {
+                context.showToast(
+                    if (isNowSaved) R.string.msg_album_saved_to_library
+                    else R.string.msg_album_removed_from_library
+                )
+                onResult(isNowSaved)
+            }
+        }
+    }
+
     fun toggleFavoriteArtist(artist: OnlineArtistSummary, onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
             var resolvedArtist = artist
@@ -379,5 +400,23 @@ class OnlineCatalogActionViewModel @Inject constructor(
             streamingCacheManager = streamingCacheManager,
             repository = repository,
         )
+    }
+
+    internal companion object {
+        suspend fun toggleSaveAlbumCore(
+            album: OnlineAlbumSummary,
+            isSaved: suspend (String) -> Boolean,
+            resolveDetail: suspend (OnlineAlbumSummary) -> OnlineAlbumDetail?,
+            saveDetail: suspend (OnlineAlbumDetail) -> Unit,
+            removeById: suspend (String) -> Unit,
+        ): Boolean? {
+            if (album.id.isNotBlank() && isSaved(album.id)) {
+                removeById(album.id)
+                return false
+            }
+            val detail = resolveDetail(album) ?: return null
+            saveDetail(detail)
+            return true
+        }
     }
 }

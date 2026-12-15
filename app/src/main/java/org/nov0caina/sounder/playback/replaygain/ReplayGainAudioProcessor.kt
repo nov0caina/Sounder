@@ -52,12 +52,8 @@ constructor(
     private val playbackManager: PlaybackStateManager,
     private val playbackSettings: PlaybackSettings,
 ) : BaseAudioProcessor(), PlaybackStateManager.Listener, PlaybackSettings.Listener {
+    @Volatile
     private var volume = 1f
-        set(value) {
-            field = value
-            // Processed bytes are no longer valid, flush the stream
-            flush()
-        }
 
     fun attach() {
         playbackManager.addListener(this)
@@ -185,8 +181,9 @@ constructor(
         val pos = inputBuffer.position()
         val limit = inputBuffer.limit()
         val buffer = replaceOutputBuffer(limit - pos)
+        val gainVolume = volume
 
-        if (volume == 1f) {
+        if (gainVolume == 1f) {
             // Nothing to adjust, just copy the audio data.
             // isActive is technically a much better way of doing a no-op like this, but since
             // the adjustment can change during playback I'm largely forced to do this.
@@ -200,7 +197,7 @@ constructor(
                 // 1 << 16 will end up becoming truncated during the conversion to a short,
                 // resulting in popping.
                 sample =
-                    (sample * volume)
+                    (sample * gainVolume)
                         .toInt()
                         .coerceAtLeast(Short.MIN_VALUE.toInt())
                         .coerceAtMost(Short.MAX_VALUE.toInt())

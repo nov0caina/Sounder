@@ -1,20 +1,28 @@
 package org.nov0caina.sounder.online.ui
 
+import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.nov0caina.sounder.online.cache.StreamingCacheManager
 import org.nov0caina.sounder.online.download.DownloadItem
 import org.nov0caina.sounder.online.download.DownloadManager
+import org.nov0caina.sounder.online.download.DownloadStatus
 import org.nov0caina.sounder.online.innertube.InnerTubeParser
 import org.nov0caina.sounder.online.model.OnlineAlbumDetail
 import org.nov0caina.sounder.online.model.OnlineAlbumSummary
@@ -22,8 +30,10 @@ import org.nov0caina.sounder.online.model.OnlineSong
 import org.nov0caina.sounder.online.model.OnlineTrack
 import org.nov0caina.sounder.online.model.StreamInfo
 import org.nov0caina.sounder.online.repository.OnlineMusicRepository
+import org.nov0caina.sounder.online.repository.SavedAlbumRepository
 import org.nov0caina.sounder.playback.PlaybackViewModel
 import org.nov0caina.sounder.playback.PlaySong
+import org.nov0caina.sounder.util.NetworkUtil
 import org.nov0caina.sounder.util.SongMatcher
 import org.oxycblt.musikr.Song
 import timber.log.Timber as L
@@ -91,9 +101,11 @@ internal class OnlineAlbumPlayLoadingController {
 
 @HiltViewModel
 class OnlineAlbumViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val repository: OnlineMusicRepository,
     val downloadManager: DownloadManager,
     private val streamingCacheManager: StreamingCacheManager,
+    private val savedAlbumRepository: SavedAlbumRepository,
 ) : ViewModel() {
 
     private val uiStateHolder = OnlineAlbumUiStateHolder()
@@ -116,6 +128,32 @@ class OnlineAlbumViewModel @Inject constructor(
     val loadingTrackId: StateFlow<String?> = playLoadingController.loadingTrackId
 
     val downloads: StateFlow<List<DownloadItem>> = downloadManager.downloads
+    val downloadStatuses: StateFlow<Map<String, DownloadStatus>> = downloadManager.downloadStatuses
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val isSavedInLibrary: StateFlow<Boolean> = _albumDetail
+        .flatMapLatest { detail ->
+            val id = detail?.id?.takeIf { it.isNotBlank() }
+            if (id == null) flowOf(false) else savedAlbumRepository.observeIsSaved(id)
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun toggleSaveToLibrary(onResult: (Boolean) -> Unit = {}) {
+        val detail = _albumDetail.value ?: return
+        if (detail.id.isBlank()) return
+        viewModelScope.launch {
+            val isNowSaved = if (savedAlbumRepository.isSaved(detail.id)) {
+                savedAlbumRepository.removeSavedAlbum(detail.id)
+                false
+            } else {
+                savedAlbumRepository.saveAlbum(detail)
+                true
+            }
+            withContext(Dispatchers.Main) {
+                onResult(isNowSaved)
+            }
+        }
+    }
 
     fun saveScrollState(scrollY: Int, isAppBarCollapsed: Boolean) =
         uiStateHolder.saveScrollState(scrollY, isAppBarCollapsed)
@@ -131,6 +169,31 @@ class OnlineAlbumViewModel @Inject constructor(
         uiStateHolder.onAlbumLoadStarted(albumKey)
         if (browseId.isNotBlank() && _albumDetail.value?.id == browseId) return
 
+        val fallbackArtistId = artistId?.takeIf { it.isNotBlank() }
+        if (!NetworkUtil.isConnected(context)) {
+            viewModelScope.launch {
+                _isLoading.value = true
+                try {
+                    val offlineDetail =
+                        resolveOfflineAlbumDetail(browseId, savedAlbumRepository, repository)
+                            ?: if (browseId.isNotBlank()) savedAlbumRepository.findSavedAlbumDetail(browseId) else null
+                    if (offlineDetail != null) {
+                        _albumDetail.value =
+                            if (offlineDetail.artistId.isNullOrBlank() && fallbackArtistId != null) {
+                                offlineDetail.copy(artistId = fallbackArtistId)
+                            } else {
+                                offlineDetail
+                            }
+                    }
+                } catch (e: Exception) {
+                    L.w(e, "Failed offline album lookup for %s", browseId)
+                } finally {
+                    _isLoading.value = false
+                }
+            }
+            return
+        }
+
         viewModelScope.launch {
             _isLoading.value = true
             try {
@@ -142,7 +205,6 @@ class OnlineAlbumViewModel @Inject constructor(
                     fallbackTrackTitle = fallbackTrackTitle,
                 )
                 if (resolvedDetail != null) {
-                    val fallbackArtistId = artistId?.takeIf { it.isNotBlank() }
                     val hydratedDetail =
                         if (resolvedDetail.artistId.isNullOrBlank() && fallbackArtistId != null) {
                             resolvedDetail.copy(artistId = fallbackArtistId)
@@ -150,6 +212,9 @@ class OnlineAlbumViewModel @Inject constructor(
                             resolvedDetail
                         }
                     _albumDetail.value = hydratedDetail
+                    viewModelScope.launch {
+                        savedAlbumRepository.refreshIfSaved(hydratedDetail)
+                    }
                     fetchMoreAlbums(hydratedDetail)
                 }
             } catch (e: Exception) {
@@ -171,7 +236,7 @@ class OnlineAlbumViewModel @Inject constructor(
                 val artistId = directArtistId
                     ?: repository.queryCategorized(artist).artists.firstOrNull()?.id
                 if (!artistId.isNullOrBlank()) {
-                    val artistDetail = repository.browseArtist(artistId)
+                    val artistDetail = repository.browseArtistOverview(artistId)
                     val filtered = (artistDetail.albums + artistDetail.singles)
                         .filter {
                             it.id != detail.id && !it.title.equals(detail.title, ignoreCase = true)
@@ -448,6 +513,17 @@ internal fun findBestFallbackTrack(
     } ?: tracks.firstOrNull()
 }
 
+/** Resolves a cached or saved [OnlineAlbumDetail] instantaneously when the device is offline. */
+internal fun resolveOfflineAlbumDetail(
+    browseId: String,
+    savedAlbumRepository: SavedAlbumRepository,
+    repository: OnlineMusicRepository,
+): OnlineAlbumDetail? {
+    if (browseId.isBlank()) return null
+    return savedAlbumRepository.getSavedAlbumDetail(browseId)
+        ?: repository.getCachedAlbum(browseId)
+}
+
 /** Resolves an [OnlineAlbumDetail] by browseId, canonical song lookup, or artist/title fallback. */
 internal suspend fun resolveOnlineAlbumDetail(
     repository: OnlineMusicRepository,
@@ -503,7 +579,7 @@ internal suspend fun resolveOnlineAlbumDetail(
                     it.name.equals(cleanArtistName, ignoreCase = true)
                 } ?: artistSearch.artists.firstOrNull())?.id
                 if (!artistId.isNullOrBlank()) {
-                    val artistDetail = repository.browseArtist(artistId)
+                    val artistDetail = repository.browseArtistOverview(artistId)
                     foundBrowseId = findBestAlbumMatch(
                         artistDetail.albums,
                         artistDetail.singles,

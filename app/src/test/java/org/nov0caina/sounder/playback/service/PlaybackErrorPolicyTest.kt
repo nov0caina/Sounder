@@ -1,8 +1,12 @@
 package org.nov0caina.sounder.playback.service
 
 import androidx.media3.common.PlaybackException
+import androidx.media3.datasource.HttpDataSource
+import androidx.media3.datasource.DataSpec
+import android.net.TestUri
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.net.SocketTimeoutException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -173,5 +177,103 @@ class PlaybackErrorPolicyTest {
             )
         )
         assertFalse(PlaybackErrorPolicy.isMissingLocalFileError(null))
+    }
+
+    @Test
+    fun shouldRetryCurrentOnlineTrack_retriesTransientAndHttpErrorsWithinBudget() {
+        val timeout = SocketTimeoutException("read timed out")
+        assertTrue(
+            PlaybackErrorPolicy.shouldRetryCurrentOnlineTrack(
+                isOnlineStreamTrack = true,
+                isNetworkConnected = true,
+                retryAttemptSoFar = 0,
+                error = timeout,
+                errorCode = PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+            )
+        )
+        assertTrue(
+            PlaybackErrorPolicy.shouldRetryCurrentOnlineTrack(
+                isOnlineStreamTrack = true,
+                isNetworkConnected = true,
+                retryAttemptSoFar = 1,
+                error = timeout,
+                errorCode = PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+            )
+        )
+        assertFalse(
+            PlaybackErrorPolicy.shouldRetryCurrentOnlineTrack(
+                isOnlineStreamTrack = true,
+                isNetworkConnected = true,
+                retryAttemptSoFar = PlaybackErrorPolicy.MAX_ONLINE_STREAM_RETRIES,
+                error = timeout,
+                errorCode = PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+            )
+        )
+
+        val httpError = HttpDataSource.InvalidResponseCodeException(
+            403,
+            "Forbidden",
+            null,
+            emptyMap(),
+            DataSpec(TestUri.parse("https://rr.googlevideo.com/videoplayback")),
+            ByteArray(0),
+        )
+        assertTrue(
+            PlaybackErrorPolicy.shouldRetryCurrentOnlineTrack(
+                isOnlineStreamTrack = true,
+                isNetworkConnected = true,
+                retryAttemptSoFar = 0,
+                error = httpError,
+                errorCode = PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
+            )
+        )
+
+        assertTrue(
+            PlaybackErrorPolicy.shouldRetryCurrentOnlineTrack(
+                isOnlineStreamTrack = true,
+                isNetworkConnected = true,
+                retryAttemptSoFar = 0,
+                error = RuntimeException("malformed"),
+                errorCode = PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+            )
+        )
+    }
+
+    @Test
+    fun shouldRetryCurrentOnlineTrack_rejectsOfflineLocalMissingAndDecoderErrors() {
+        val ioCause = IOException("reset")
+        assertFalse(
+            PlaybackErrorPolicy.shouldRetryCurrentOnlineTrack(
+                isOnlineStreamTrack = false,
+                isNetworkConnected = true,
+                retryAttemptSoFar = 0,
+                error = ioCause,
+            )
+        )
+        assertFalse(
+            PlaybackErrorPolicy.shouldRetryCurrentOnlineTrack(
+                isOnlineStreamTrack = true,
+                isNetworkConnected = false,
+                retryAttemptSoFar = 0,
+                error = ioCause,
+            )
+        )
+        assertFalse(
+            PlaybackErrorPolicy.shouldRetryCurrentOnlineTrack(
+                isOnlineStreamTrack = true,
+                isNetworkConnected = true,
+                retryAttemptSoFar = 0,
+                error = FileNotFoundException("gone"),
+            )
+        )
+        assertFalse(
+            PlaybackErrorPolicy.shouldRetryCurrentOnlineTrack(
+                isOnlineStreamTrack = true,
+                isNetworkConnected = true,
+                retryAttemptSoFar = 0,
+                error = RuntimeException("decoder"),
+                errorCode = PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+            )
+        )
     }
 }

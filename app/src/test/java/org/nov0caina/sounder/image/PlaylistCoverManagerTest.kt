@@ -1,6 +1,12 @@
 package org.nov0caina.sounder.image
 
 import java.nio.file.Files
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -73,6 +79,33 @@ class PlaylistCoverManagerTest {
             // Delete increments revision
             assertTrue(PlaylistCoverManager.deleteCover(tempDir, "Indie Rock"))
             assertTrue(PlaylistCoverManager.coverChanges.value > afterRenameRev)
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @After
+    fun cleanUpPlaylistManager() {
+        PlaylistCoverManager.clearMemoryCacheForTests()
+    }
+
+    @Test
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    fun coverUpdatedKeys_emitsTargetedNormalizedKeyAndSurvivesRestartIndexWarm() = runTest {
+        val tempDir = Files.createTempDirectory("playlist_covers_keys_test").toFile()
+        try {
+            val emitted = mutableListOf<String>()
+            val collectJob = launch(UnconfinedTestDispatcher(testScheduler)) {
+                PlaylistCoverManager.coverUpdatedKeys.take(1).toList(emitted)
+            }
+            PlaylistCoverManager.saveCoverBytes(tempDir, "Road Trip", byteArrayOf(7, 7, 7))
+            collectJob.join()
+
+            assertEquals(listOf(PlaylistCoverManager.normalizeKey("Road Trip")), emitted)
+
+            PlaylistCoverManager.clearMemoryCacheForTests()
+            val reloaded = PlaylistCoverManager.getCoverFile(tempDir, "road  trip".replace("  ", " "))
+            assertNotNull(reloaded)
         } finally {
             tempDir.deleteRecursively()
         }

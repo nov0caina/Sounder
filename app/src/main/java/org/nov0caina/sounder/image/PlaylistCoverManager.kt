@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Looper
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
@@ -11,9 +12,15 @@ import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber as L
 
@@ -25,19 +32,98 @@ object PlaylistCoverManager {
     private const val COVERS_DIR_NAME = "playlist_covers"
     private const val MAX_COVER_DIMENSION = 1024
     private const val JPEG_QUALITY = 90
+    private const val MAX_NORMALIZED_KEY_CACHE = 2048
 
     private val revisionCounter = AtomicLong(0L)
     private val _coverChanges = MutableStateFlow(0L)
+    private val _coverUpdatedKeys = MutableSharedFlow<String>(extraBufferCapacity = 64)
 
     /** Emits an incremented revision token whenever any custom playlist cover is saved, renamed, or deleted. */
     val coverChanges: StateFlow<Long> = _coverChanges
 
+    /** Emits normalized playlist keys when their cached custom cover changes. */
+    val coverUpdatedKeys: SharedFlow<String> = _coverUpdatedKeys.asSharedFlow()
+
+    private val normalizedKeyCache = ConcurrentHashMap<String, String>()
     private val signatureCache = ConcurrentHashMap<String, Long>()
+    private val coverFileStores = ConcurrentHashMap<String, ConcurrentHashMap<String, File>>()
+    private val warmedStores = ConcurrentHashMap.newKeySet<String>()
+    private val warmingStores = ConcurrentHashMap.newKeySet<String>()
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private fun isAndroidMainThread(): Boolean =
+        try {
+            Looper.getMainLooper()?.thread === Thread.currentThread()
+        } catch (_: Throwable) {
+            false
+        }
 
     fun normalizeKey(playlistName: String): String {
+        normalizedKeyCache[playlistName]?.let { return it }
         val trimmed = playlistName.trim().lowercase(Locale.ROOT)
+        normalizedKeyCache[trimmed]?.let {
+            if (normalizedKeyCache.size < MAX_NORMALIZED_KEY_CACHE) {
+                normalizedKeyCache[playlistName] = it
+            }
+            return it
+        }
         val digest = MessageDigest.getInstance("SHA-256").digest(trimmed.toByteArray(Charsets.UTF_8))
-        return digest.joinToString("") { "%02x".format(it) }
+        val key = digest.joinToString("") { "%02x".format(it) }
+        if (normalizedKeyCache.size >= MAX_NORMALIZED_KEY_CACHE) {
+            normalizedKeyCache.clear()
+        }
+        normalizedKeyCache[trimmed] = key
+        normalizedKeyCache[playlistName] = key
+        return key
+    }
+
+    fun preloadAsync(context: Context) {
+        val baseDir = context.filesDir
+        val storeKey = baseDir.absolutePath
+        if (storeKey in warmedStores || !warmingStores.add(storeKey)) return
+        ioScope.launch {
+            try {
+                warmStoreSync(baseDir)
+            } finally {
+                warmingStores.remove(storeKey)
+            }
+        }
+    }
+
+    private fun warmStoreAsync(baseFilesDir: File) {
+        val storeKey = baseFilesDir.absolutePath
+        if (storeKey in warmedStores || !warmingStores.add(storeKey)) return
+        ioScope.launch {
+            try {
+                val hadFiles = warmStoreSync(baseFilesDir)
+                if (hadFiles) {
+                    notifyCoverChanged()
+                }
+            } finally {
+                warmingStores.remove(storeKey)
+            }
+        }
+    }
+
+    private fun warmStoreSync(baseFilesDir: File): Boolean {
+        val storeKey = baseFilesDir.absolutePath
+        if (storeKey in warmedStores) {
+            return coverFileStores[storeKey]?.isNotEmpty() == true
+        }
+        val map = coverFileStores.getOrPut(storeKey) { ConcurrentHashMap() }
+        val dir = File(baseFilesDir, COVERS_DIR_NAME)
+        if (dir.exists() && dir.isDirectory) {
+            dir.listFiles()?.forEach { file ->
+                val name = file.name
+                if (file.isFile && name.endsWith(".jpg", ignoreCase = true) && file.length() > 0L) {
+                    val key = name.removeSuffix(".jpg")
+                    map[key] = file
+                    signatureCache[key] = file.lastModified()
+                }
+            }
+        }
+        warmedStores.add(storeKey)
+        return map.isNotEmpty()
     }
 
     fun getCoversDir(baseFilesDir: File): File {
@@ -53,15 +139,16 @@ object PlaylistCoverManager {
 
     fun getCoverFile(baseFilesDir: File, playlistName: String): File? {
         if (playlistName.isBlank()) return null
-        val key = normalizeKey(playlistName)
-        val file = File(File(baseFilesDir, COVERS_DIR_NAME), "$key.jpg")
-        return if (file.exists() && file.isFile && file.length() > 0L) {
-            signatureCache[key] = file.lastModified()
-            file
-        } else {
-            signatureCache.remove(key)
-            null
+        val storeKey = baseFilesDir.absolutePath
+        if (storeKey !in warmedStores) {
+            if (isAndroidMainThread()) {
+                warmStoreAsync(baseFilesDir)
+                return null
+            }
+            warmStoreSync(baseFilesDir)
         }
+        val key = normalizeKey(playlistName)
+        return coverFileStores[storeKey]?.get(key)
     }
 
     fun hasCustomCover(context: Context, playlistName: String): Boolean =
@@ -85,7 +172,9 @@ object PlaylistCoverManager {
             val now = System.currentTimeMillis()
             target.setLastModified(now)
             signatureCache[key] = target.lastModified()
-            notifyCoverChanged()
+            coverFileStores.getOrPut(baseFilesDir.absolutePath) { ConcurrentHashMap() }[key] = target
+            warmedStores.add(baseFilesDir.absolutePath)
+            notifyCoverChanged(key)
             target
         } catch (e: Exception) {
             L.e(e, "Failed to write custom cover bytes for $playlistName")
@@ -102,8 +191,14 @@ object PlaylistCoverManager {
             try {
                 val bitmap = decodeDownscaledBitmap(context, uri)
                 if (bitmap != null) {
-                    FileOutputStream(target).use { out ->
-                        bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
+                    try {
+                        FileOutputStream(target).use { out ->
+                            bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
+                        }
+                    } finally {
+                        if (!bitmap.isRecycled) {
+                            bitmap.recycle()
+                        }
                     }
                 } else {
                     val stream: InputStream =
@@ -117,7 +212,9 @@ object PlaylistCoverManager {
                 val now = System.currentTimeMillis()
                 target.setLastModified(now)
                 signatureCache[key] = target.lastModified()
-                notifyCoverChanged()
+                coverFileStores.getOrPut(context.filesDir.absolutePath) { ConcurrentHashMap() }[key] = target
+                warmedStores.add(context.filesDir.absolutePath)
+                notifyCoverChanged(key)
                 target
             } catch (e: Exception) {
                 L.e(e, "Failed to save custom playlist cover for $playlistName from $uri")
@@ -151,7 +248,12 @@ object PlaylistCoverManager {
                 newFile.setLastModified(now)
                 signatureCache.remove(oldKey)
                 signatureCache[newKey] = newFile.lastModified()
-                notifyCoverChanged()
+                coverFileStores[baseFilesDir.absolutePath]?.apply {
+                    remove(oldKey)
+                    put(newKey, newFile)
+                }
+                notifyCoverChanged(oldKey)
+                notifyCoverChanged(newKey)
             }
             renamed
         } catch (e: Exception) {
@@ -168,16 +270,28 @@ object PlaylistCoverManager {
         val key = normalizeKey(playlistName)
         val file = File(File(baseFilesDir, COVERS_DIR_NAME), "$key.jpg")
         signatureCache.remove(key)
+        coverFileStores[baseFilesDir.absolutePath]?.remove(key)
         if (!file.exists()) return false
         val deleted = file.delete() || !file.exists()
         if (deleted) {
-            notifyCoverChanged()
+            notifyCoverChanged(key)
         }
         return deleted
     }
 
-    fun notifyCoverChanged() {
+    fun notifyCoverChanged(key: String? = null) {
+        if (!key.isNullOrBlank()) {
+            _coverUpdatedKeys.tryEmit(key)
+        }
         _coverChanges.value = revisionCounter.incrementAndGet()
+    }
+
+    internal fun clearMemoryCacheForTests() {
+        signatureCache.clear()
+        coverFileStores.clear()
+        warmedStores.clear()
+        warmingStores.clear()
+        normalizedKeyCache.clear()
     }
 
     private fun decodeDownscaledBitmap(context: Context, uri: Uri): Bitmap? {
@@ -211,7 +325,11 @@ object PlaylistCoverManager {
                 )
                 val targetW = (decoded.width * ratio).toInt().coerceAtLeast(1)
                 val targetH = (decoded.height * ratio).toInt().coerceAtLeast(1)
-                Bitmap.createScaledBitmap(decoded, targetW, targetH, true)
+                val scaled = Bitmap.createScaledBitmap(decoded, targetW, targetH, true)
+                if (scaled !== decoded && !decoded.isRecycled) {
+                    decoded.recycle()
+                }
+                scaled
             }
         } catch (e: Exception) {
             L.w(e, "Could not decode downscaled bitmap from $uri")

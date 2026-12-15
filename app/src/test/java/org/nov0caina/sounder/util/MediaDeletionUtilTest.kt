@@ -126,4 +126,25 @@ class MediaDeletionUtilTest {
         assertTrue("Remaining track 2 lrc must stay intact", fiTrack2Lrc.exists())
         assertTrue("Artist directory must stay intact because partial album remains", artistDir.exists())
     }
+
+    @Test
+    fun testPostMediaStoreDeletionPreservesUserOwnedLocalDirectory() {
+        val sounderArtistDir = File(tempRoot, "Sounder/Daft Punk").apply { mkdirs() }
+        val sounderAlbumDir = File(sounderArtistDir, "Discovery").apply { mkdirs() }
+        val sounderTrack = File(sounderAlbumDir, "01 - One More Time.opus")
+        File(sounderAlbumDir, "01 - One More Time.lrc").writeText("[00:00] One more time")
+        File(sounderAlbumDir, "cover.jpg").writeText("cover")
+
+        val userLocalDir = File(tempRoot, "MyMP3s").apply { mkdirs() }
+        val userLocalTrack = File(userLocalDir, "Personal Song.mp3").apply { writeText("mp3") }
+
+        MediaDeletionUtil.cleanPostMediaStoreDeletionFiles(
+            listOf(sounderTrack to "One More Time")
+        )
+
+        assertFalse("Sounder album directory should be cleaned up", sounderAlbumDir.exists())
+        assertFalse("Empty Sounder artist directory should be cleaned up", sounderArtistDir.exists())
+        assertTrue("User-owned local file must never be touched", userLocalTrack.exists())
+        assertTrue("User-owned local directory must remain intact", userLocalDir.exists())
+    }
 }

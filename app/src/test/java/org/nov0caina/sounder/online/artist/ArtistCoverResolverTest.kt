@@ -1,5 +1,6 @@
 package org.nov0caina.sounder.online.artist
 
+import java.io.IOException
 import java.nio.file.Files
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -8,6 +9,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -393,6 +395,82 @@ class ArtistCoverResolverTest {
             // Reset to LOCAL_FALLBACK -> subsequent cacheFromKnownArtist must NOT re-download
             ArtistCoverManager.resetCover(tempDir, "Tupac")
             assertNull(resolver.cacheFromKnownArtist("Tupac", "UC_2PAC", "https://img/2pac_overview.jpg"))
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun shouldAttemptSchedule_respectsPlaceholdersCacheManualAndNetworkPolicy() = runTest {
+        val tempDir = Files.createTempDirectory("resolver_schedule_gate").toFile()
+        try {
+            var now = 1_000_000L
+            var online = true
+            val resolver =
+                ArtistCoverResolver(
+                    baseFilesDir = tempDir,
+                    innerTubeClient = InnerTubeClient(),
+                    favoriteArtistDao = FakeFavoriteArtistDao(),
+                    recentArtistsDao = FakeRecentArtistsDao(),
+                    canFetchProvider = { online },
+                    imageDownloader = { null },
+                    nowProvider = { now },
+                )
+
+            // Placeholder rejected
+            assertFalse(resolver.shouldAttemptSchedule("Various Artists"))
+            // Clean eligible artist accepted
+            assertTrue(resolver.shouldAttemptSchedule("Miel San Marcos"))
+
+            // Negative cache blocks scheduling within TTL
+            ArtistCoverManager.recordNotFound(tempDir, "Miel San Marcos", nowMs = now)
+            assertFalse(resolver.shouldAttemptSchedule("Miel San Marcos"))
+            now += ArtistCoverManager.NOT_FOUND_TTL_MS + 1L
+            assertTrue(resolver.shouldAttemptSchedule("Miel San Marcos"))
+
+            // Offline skips when checkNetwork = true, bypassed only when batch pre-checked network
+            online = false
+            assertFalse(resolver.shouldAttemptSchedule("Otra Banda", checkNetwork = true))
+            assertTrue(resolver.shouldAttemptSchedule("Otra Banda", checkNetwork = false))
+
+            // Manual cover disables auto-scheduling even without network check
+            online = true
+            ArtistCoverManager.saveManualCoverBytes(tempDir, "Manual Band", byteArrayOf(1, 2, 3, 4), nowMs = now)
+            assertFalse(resolver.shouldAttemptSchedule("Manual Band", checkNetwork = false))
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun resolveArtist_doesNotRecordNotFoundOnTransientNetworkFailure() = runTest {
+        val tempDir = Files.createTempDirectory("resolver_transient_err").toFile()
+        try {
+            var searchCalls = 0
+            val fakeClient =
+                object : InnerTubeClient() {
+                    override suspend fun searchArtistsLightweight(query: String): List<OnlineArtistSummary> {
+                        searchCalls++
+                        throw IOException("Simulated 503 / socket timeout")
+                    }
+                }
+
+            val resolver =
+                ArtistCoverResolver(
+                    baseFilesDir = tempDir,
+                    innerTubeClient = fakeClient,
+                    favoriteArtistDao = FakeFavoriteArtistDao(),
+                    recentArtistsDao = FakeRecentArtistsDao(),
+                    canFetchProvider = { true },
+                    imageDownloader = { null },
+                    nowProvider = { 900_000L },
+                )
+
+            assertNull(resolver.resolveArtist("Transient Artist", emptyList()))
+            assertEquals(1, searchCalls)
+            assertFalse(ArtistCoverManager.isNegativeCacheActive(tempDir, "Transient Artist", 901_000L))
+            assertNull(ArtistCoverManager.getMetadata(tempDir, "Transient Artist"))
+            assertTrue(resolver.shouldAttemptSchedule("Transient Artist"))
         } finally {
             tempDir.deleteRecursively()
         }

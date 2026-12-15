@@ -40,6 +40,8 @@ class PlaybackHistoryTrackerTest {
         override fun observeRecentRecords(limit: Int): Flow<List<PlaybackRecord>> =
             records.map { it.take(limit) }
 
+        override fun observeAll(): Flow<List<PlaybackRecord>> = records
+
         override suspend fun getTopArtistsSince(sinceTimestampMs: Long, limit: Int): List<ArtistPlayCount> =
             records.value
                 .filter { it.timestamp >= sinceTimestampMs && it.artist.isNotBlank() }

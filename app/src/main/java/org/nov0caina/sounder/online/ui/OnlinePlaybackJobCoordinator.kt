@@ -113,8 +113,7 @@ internal class OnlinePlaybackJobCoordinator {
                 ensureActive()
                 try {
                     val isLocallyAvailable =
-                        downloadManager.getDownloadedFile(track)?.exists() == true ||
-                            downloadManager.findSongInLibrary(track) != null ||
+                        downloadManager.isDownloaded(track) ||
                             streamingCacheManager.isTrackFullyCached(track.id)
                     if (!isLocallyAvailable) {
                         repository.resolveStreamInfo(

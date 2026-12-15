@@ -21,10 +21,9 @@ package org.nov0caina.sounder.image.coil
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import androidx.annotation.ColorInt
 import androidx.core.graphics.createBitmap
@@ -48,8 +47,12 @@ data class GalleryCoverCollection(
 ) : CoverComposition
 
 class GalleryComposeFetcher
-private constructor(context: Context, private val data: GalleryCoverCollection, size: Size) :
-    CoverCompositionFetcher(context, data, size) {
+private constructor(
+    context: Context,
+    imageLoader: ImageLoader,
+    private val data: GalleryCoverCollection,
+    size: Size,
+) : CoverCompositionFetcher(context, imageLoader, data, size) {
 
     override fun compose(bitmaps: List<Bitmap>, size: Int, random: Random): Bitmap {
         val sizef = size.toFloat()
@@ -71,12 +74,8 @@ private constructor(context: Context, private val data: GalleryCoverCollection, 
                 color = backgroundColor
                 style = Paint.Style.FILL
             }
-        val imagePaint =
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                // Use the background color for the mask so anti-aliased edges blend
-                // toward it, avoiding dark/light fringing artifacts
-                color = backgroundColor
-            }
+        val imagePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        val shaderMatrix = Matrix()
 
         val coverSize = sizef * ComposeCoverDefaults.COVER_SIZE_PERCENT
 
@@ -155,14 +154,7 @@ private constructor(context: Context, private val data: GalleryCoverCollection, 
 
             // draw cover clipped to gap
             canvas.withClip(visiblePath) {
-                val savedLayer = canvas.saveLayer(tile.innerRect, null)
-                canvas.drawPath(tile.maskPath, imagePaint)
-
-                imagePaint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
-                drawBitmapCover(canvas, bitmap, tile.innerRect, imagePaint)
-                imagePaint.xfermode = null
-
-                canvas.restoreToCount(savedLayer)
+                drawBitmapPath(canvas, bitmap, tile.innerRect, tile.maskPath, imagePaint, shaderMatrix)
             }
         }
 
@@ -200,7 +192,7 @@ private constructor(context: Context, private val data: GalleryCoverCollection, 
             data: GalleryCoverCollection,
             options: Options,
             imageLoader: ImageLoader,
-        ) = GalleryComposeFetcher(options.context, data, options.size)
+        ) = GalleryComposeFetcher(options.context, imageLoader, data, options.size)
     }
 
     class Keyer @Inject constructor() : CoilKeyer<GalleryCoverCollection> {

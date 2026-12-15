@@ -26,10 +26,16 @@ class RotatingCacheEvictor(
 
     private val lock = Any()
     private val leastRecentlyUsed = TreeSet<CacheSpan>(::compareSpans)
+    private val keySpanCount = HashMap<String, Int>()
+    private val keyToArtist = HashMap<String, String>()
+    private val artistToKeys = HashMap<String, MutableSet<String>>()
     private var currentSize: Long = 0L
 
     @Volatile
     var artistForKeyProvider: ((String) -> String?)? = null
+
+    @Volatile
+    var onSpanAddedListener: ((cache: Cache, key: String) -> Unit)? = null
 
     @Volatile
     var onSpanEvictedListener: ((cache: Cache, key: String) -> Unit)? = null
@@ -50,8 +56,14 @@ class RotatingCacheEvictor(
         synchronized(lock) {
             if (leastRecentlyUsed.add(span)) {
                 currentSize += span.length
+                val prevCount = keySpanCount[span.key] ?: 0
+                keySpanCount[span.key] = prevCount + 1
+                if (prevCount == 0) {
+                    indexKeyArtistLocked(span.key, artistForKeyProvider?.invoke(span.key))
+                }
             }
         }
+        onSpanAddedListener?.invoke(cache, span.key)
         evictCache(cache, 0L)
     }
 
@@ -59,6 +71,7 @@ class RotatingCacheEvictor(
         synchronized(lock) {
             if (leastRecentlyUsed.remove(span)) {
                 currentSize = (currentSize - span.length).coerceAtLeast(0L)
+                decrementKeySpanLocked(span.key)
             }
         }
         onSpanEvictedListener?.invoke(cache, span.key)
@@ -68,12 +81,30 @@ class RotatingCacheEvictor(
         synchronized(lock) {
             if (leastRecentlyUsed.remove(oldSpan)) {
                 currentSize = (currentSize - oldSpan.length).coerceAtLeast(0L)
+                decrementKeySpanLocked(oldSpan.key)
             }
             if (leastRecentlyUsed.add(newSpan)) {
                 currentSize += newSpan.length
+                val prevCount = keySpanCount[newSpan.key] ?: 0
+                keySpanCount[newSpan.key] = prevCount + 1
+                if (prevCount == 0) {
+                    indexKeyArtistLocked(newSpan.key, artistForKeyProvider?.invoke(newSpan.key))
+                }
             }
         }
         evictCache(cache, 0L)
+    }
+
+    /**
+     * Incrementally updates artist grouping when an artist mapping for [key] becomes available
+     * after spans were already inserted into [leastRecentlyUsed].
+     */
+    fun updateArtistForKey(key: String, rawArtist: String?) {
+        synchronized(lock) {
+            if ((keySpanCount[key] ?: 0) > 0) {
+                indexKeyArtistLocked(key, rawArtist)
+            }
+        }
     }
 
     /**
@@ -110,29 +141,29 @@ class RotatingCacheEvictor(
     }
 
     /**
-     * Picks the best span to evict while holding [lock]:
-     * 1. If any artist has more than [maxTracksPerArtistSoftCap] distinct cached keys,
-     *    pick the least-recently-used eligible span from an over-represented artist to preserve variety.
-     * 2. Otherwise fall back to the globally least-recently-used eligible span.
+     * Picks the best span to evict while holding [lock] in O(1) when balanced or a bounded prefix
+     * scan when an artist exceeds [maxTracksPerArtistSoftCap], using incremental [artistToKeys] state.
      */
     private fun pickEvictionCandidate(skipped: Set<CacheSpan>): CacheSpan? {
-        val artistResolver = artistForKeyProvider
-        if (artistResolver != null && maxTracksPerArtistSoftCap > 0) {
-            val artistKeys = HashMap<String, MutableSet<String>>()
-            for (span in leastRecentlyUsed) {
-                val artist = artistResolver(span.key)?.trim()?.lowercase()
-                if (!artist.isNullOrBlank()) {
-                    artistKeys.getOrPut(artist) { HashSet() }.add(span.key)
+        if (maxTracksPerArtistSoftCap > 0 && artistToKeys.isEmpty() && keySpanCount.isNotEmpty()) {
+            val artistResolver = artistForKeyProvider
+            if (artistResolver != null) {
+                for (key in keySpanCount.keys) {
+                    indexKeyArtistLocked(key, artistResolver(key))
                 }
             }
-            val overRepresentedArtists = artistKeys
-                .filterValues { it.size > maxTracksPerArtistSoftCap }
-                .keys
-
+        }
+        if (maxTracksPerArtistSoftCap > 0 && artistToKeys.isNotEmpty()) {
+            val overRepresentedArtists = HashSet<String>()
+            for ((artist, keys) in artistToKeys) {
+                if (keys.size > maxTracksPerArtistSoftCap) {
+                    overRepresentedArtists.add(artist)
+                }
+            }
             if (overRepresentedArtists.isNotEmpty()) {
                 val excessSpan = leastRecentlyUsed.firstOrNull { span ->
                     if (span in skipped) return@firstOrNull false
-                    val artist = artistResolver(span.key)?.trim()?.lowercase()
+                    val artist = keyToArtist[span.key]
                     artist != null && artist in overRepresentedArtists
                 }
                 if (excessSpan != null) return excessSpan
@@ -140,6 +171,46 @@ class RotatingCacheEvictor(
         }
         return leastRecentlyUsed.firstOrNull { it !in skipped }
     }
+
+    private fun indexKeyArtistLocked(key: String, rawArtist: String?) {
+        val normArtist = rawArtist?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        val prevArtist = keyToArtist[key]
+        if (prevArtist == normArtist) return
+        if (prevArtist != null) {
+            val set = artistToKeys[prevArtist]
+            if (set != null) {
+                set.remove(key)
+                if (set.isEmpty()) artistToKeys.remove(prevArtist)
+            }
+            keyToArtist.remove(key)
+        }
+        if (normArtist != null) {
+            keyToArtist[key] = normArtist
+            artistToKeys.getOrPut(normArtist) { HashSet() }.add(key)
+        }
+    }
+
+    private fun decrementKeySpanLocked(key: String) {
+        val prevCount = keySpanCount[key] ?: return
+        if (prevCount <= 1) {
+            keySpanCount.remove(key)
+            val prevArtist = keyToArtist.remove(key)
+            if (prevArtist != null) {
+                val set = artistToKeys[prevArtist]
+                if (set != null) {
+                    set.remove(key)
+                    if (set.isEmpty()) artistToKeys.remove(prevArtist)
+                }
+            }
+        } else {
+            keySpanCount[key] = prevCount - 1
+        }
+    }
+
+    internal fun trackedArtistKeysSnapshot(): Map<String, Set<String>> =
+        synchronized(lock) {
+            artistToKeys.mapValues { it.value.toSet() }
+        }
 
     companion object {
         const val DEFAULT_MAX_TRACKS_PER_ARTIST = 5

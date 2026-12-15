@@ -9,11 +9,15 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
+import javax.inject.Provider
+import kotlin.math.min
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -23,21 +27,33 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.nov0caina.sounder.image.CoverProvider
 import org.nov0caina.sounder.image.CoverUriValidator
+import org.nov0caina.sounder.music.MusicRepository
+import org.nov0caina.sounder.music.MusicViewModel
+import org.nov0caina.sounder.music.resolve
+import org.nov0caina.sounder.music.resolveNames
 import org.nov0caina.sounder.online.OnlineSettings
+import org.nov0caina.sounder.online.cache.HomeFeedSnapshot
+import org.nov0caina.sounder.online.cache.HomeFeedSnapshotCache
 import org.nov0caina.sounder.online.cache.OfflineBackupFilter
 import org.nov0caina.sounder.online.cache.OfflineBackupFilterMode
 import org.nov0caina.sounder.online.cache.OfflineBackupFilterState
 import org.nov0caina.sounder.online.cache.StreamingCacheManager
 import org.nov0caina.sounder.online.db.CachedTrackEntity
 import org.nov0caina.sounder.online.db.FavoriteArtistDao
+import org.nov0caina.sounder.online.db.OnlinePlaylistTrackDao
 import org.nov0caina.sounder.online.db.PlaybackRecord
 import org.nov0caina.sounder.online.db.PlaybackRecordDao
 import org.nov0caina.sounder.online.db.RecentArtistsDao
+import org.nov0caina.sounder.online.db.SavedAlbumDao
 import org.nov0caina.sounder.online.download.DownloadItem
 import org.nov0caina.sounder.online.download.DownloadManager
+import org.nov0caina.sounder.online.download.DownloadStatus
 import org.nov0caina.sounder.online.exclusion.RecommendationExclusionFilter
 import org.nov0caina.sounder.online.exclusion.RecommendationExclusionManager
 import org.nov0caina.sounder.online.innertube.InnerTubeParser
@@ -48,6 +64,9 @@ import org.nov0caina.sounder.online.model.OnlineArtistSummary
 import org.nov0caina.sounder.online.model.OnlineSong
 import org.nov0caina.sounder.online.model.OnlineTrack
 import org.nov0caina.sounder.online.model.QuickAccessItem
+import org.nov0caina.sounder.online.recommendation.AffinitySnapshot
+import org.nov0caina.sounder.online.recommendation.ArtistAffinity
+import org.nov0caina.sounder.online.recommendation.OnDeviceAffinityEngine
 import org.nov0caina.sounder.online.repository.OnlineMusicRepository
 import org.nov0caina.sounder.playback.PlaybackViewModel
 import org.nov0caina.sounder.playback.PlaySong
@@ -56,6 +75,7 @@ import org.nov0caina.sounder.util.MediaDeletionUtil
 import org.nov0caina.sounder.util.NetworkUtil
 import org.nov0caina.sounder.util.SongMatcher
 import org.oxycblt.musikr.Song
+import org.oxycblt.musikr.tag.Name
 import timber.log.Timber as L
 
 data class HeroSpotlightState(
@@ -117,6 +137,135 @@ internal class ArtworkLookupAttemptTracker {
     fun isTracked(key: String): Boolean = trackedKeys.contains(key)
 }
 
+internal data class HomePersonalizationPayload(
+    val seedKey: String,
+    val becauseYouListenArtist: String?,
+    val becauseYouListenTracks: List<OnlineTrack>,
+    val multiSeedDiscoveryTracks: List<OnlineTrack>,
+    val favoriteArtistTracks: List<OnlineTrack>,
+    val heroTimeRadioTracks: List<OnlineTrack>,
+    val artistRecommendedAlbums: List<OnlineAlbumSummary>,
+    val recommendedPopularArtists: List<OnlineArtistSummary>,
+)
+
+internal enum class HomeConnectivityAction {
+    NO_OP,
+    LOAD_SOFT,
+    RELOAD_ON_RECONNECT,
+}
+
+internal object HomeConnectivityReloadPolicy {
+    fun decideAction(
+        isFirstEmission: Boolean,
+        connected: Boolean,
+        wasOffline: Boolean,
+        hasExistingData: Boolean,
+        isLoadFeedActive: Boolean,
+    ): HomeConnectivityAction {
+        if (!connected) return HomeConnectivityAction.NO_OP
+        if (wasOffline) return HomeConnectivityAction.RELOAD_ON_RECONNECT
+        if (isFirstEmission && isLoadFeedActive) return HomeConnectivityAction.NO_OP
+        if (!hasExistingData && !isLoadFeedActive) return HomeConnectivityAction.LOAD_SOFT
+        return HomeConnectivityAction.NO_OP
+    }
+}
+
+/**
+ * Coordinates atomic cold/warm startup loading for `Inicio` so users with local listening
+ * signals never see a generic country-catalog flash before personalized shelves resolve.
+ */
+internal class HomeStartupGateCoordinator(
+    internal val timeoutMs: Long = DEFAULT_PERSONALIZATION_TIMEOUT_MS,
+    private val softRefreshAgeMs: Long = HomeFeedSnapshotCache.SOFT_REFRESH_AGE_MS,
+    private val nowProvider: () -> Long = { System.currentTimeMillis() },
+    private val localeProvider: () -> String = { HomeFeedSnapshotCache.currentLocaleKey() },
+) {
+    suspend fun executeStartupLoad(
+        hasExistingData: Boolean,
+        force: Boolean,
+        insightsEnabled: Boolean,
+        hasLocalSignals: Boolean,
+        readFreshSnapshot: suspend () -> HomeFeedSnapshot?,
+        fetchCatalogFeed: suspend () -> HomeFeedData,
+        fetchPersonalization: suspend () -> HomePersonalizationPayload?,
+        writeSnapshot: suspend (HomeFeedSnapshot) -> Unit,
+        onAwaitingPersonalizationChanged: (Boolean) -> Unit,
+        onHydratedFromSnapshot: (HomeFeedSnapshot) -> Unit,
+        onResolvedAtomic: (HomeFeedData, HomePersonalizationPayload?) -> Unit,
+        onStaleWhileRevalidateRefresh: (() -> Unit)? = null,
+    ) {
+        if (!insightsEnabled || !hasLocalSignals) {
+            onAwaitingPersonalizationChanged(false)
+            val feed = fetchCatalogFeed()
+            onResolvedAtomic(feed, null)
+            return
+        }
+
+        if (!force && !hasExistingData) {
+            val cached = readFreshSnapshot()
+            if (cached != null) {
+                onHydratedFromSnapshot(cached)
+                onAwaitingPersonalizationChanged(false)
+                if (
+                    HomeFeedSnapshotCache.isSoftStale(
+                        snapshot = cached,
+                        nowMs = nowProvider(),
+                        softRefreshAgeMs = softRefreshAgeMs,
+                    )
+                ) {
+                    onStaleWhileRevalidateRefresh?.invoke()
+                }
+                return
+            }
+        }
+
+        onAwaitingPersonalizationChanged(!hasExistingData)
+        try {
+            coroutineScope {
+                val feedDeferred = async { fetchCatalogFeed() }
+                val personalDeferred = async {
+                    withTimeoutOrNull(timeoutMs) {
+                        try {
+                            fetchPersonalization()
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            L.w(e, "Home initial personalization pass failed")
+                            null
+                        }
+                    }
+                }
+                val feed = feedDeferred.await()
+                val personal = personalDeferred.await()
+                onResolvedAtomic(feed, personal)
+                if (personal != null) {
+                    val snapshot = HomeFeedSnapshot(
+                        savedAtMs = nowProvider(),
+                        locale = localeProvider(),
+                        becauseYouListenArtist = personal.becauseYouListenArtist,
+                        becauseYouListenTracks = personal.becauseYouListenTracks,
+                        multiSeedDiscoveryTracks = personal.multiSeedDiscoveryTracks,
+                        favoriteArtistTracks = personal.favoriteArtistTracks,
+                        heroTimeRadioTracks = personal.heroTimeRadioTracks,
+                        artistRecommendedAlbums = personal.artistRecommendedAlbums,
+                        recommendedPopularArtists = personal.recommendedPopularArtists,
+                        feedData = feed,
+                    )
+                    if (snapshot.hasPersonalizedContent()) {
+                        writeSnapshot(snapshot)
+                    }
+                }
+            }
+        } finally {
+            onAwaitingPersonalizationChanged(false)
+        }
+    }
+
+    companion object {
+        const val DEFAULT_PERSONALIZATION_TIMEOUT_MS = 1500L
+    }
+}
+
 @HiltViewModel
 class HomeFeedViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -126,6 +275,9 @@ class HomeFeedViewModel @Inject constructor(
     private val playbackRecordDao: PlaybackRecordDao,
     private val favoriteArtistDao: FavoriteArtistDao,
     private val recentArtistsDao: RecentArtistsDao,
+    private val onlinePlaylistTrackDao: OnlinePlaylistTrackDao,
+    private val savedAlbumDao: SavedAlbumDao,
+    private val musicRepositoryProvider: Provider<MusicRepository>,
     private val onlineSettings: OnlineSettings,
     val exclusionManager: RecommendationExclusionManager,
 ) : ViewModel() {
@@ -144,9 +296,23 @@ class HomeFeedViewModel @Inject constructor(
     private val _feedData = MutableStateFlow(HomeFeedData())
     val feedData: StateFlow<HomeFeedData> = _feedData.asStateFlow()
 
+    val favoriteArtists: StateFlow<List<OnlineArtistSummary>> =
+        favoriteArtistDao.observeFavoriteArtists()
+            .map { entities -> entities.map { it.toSummary() } }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val _recommendedPopularArtists = MutableStateFlow<List<OnlineArtistSummary>>(emptyList())
+
     val popularArtists: StateFlow<List<OnlineArtistSummary>> =
-        combine(_feedData, exclusionManager.filter) { feed, filter ->
-            filter.filterArtists(feed.popularArtists)
+        combine(_feedData, _recommendedPopularArtists, favoriteArtists, exclusionManager.filter) {
+            feed, recommended, favs, filter ->
+            blendPopularAndRecommendedArtists(
+                recommendedArtists = recommended,
+                catalogPopularArtists = feed.popularArtists,
+                favoriteArtists = favs,
+                insightsEnabled = onlineSettings.enableLocalListeningInsights,
+                exclusionFilter = filter,
+            )
         }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val filteredTrendingTracks: StateFlow<List<OnlineTrack>> =
@@ -158,11 +324,8 @@ class HomeFeedViewModel @Inject constructor(
     val quickAccessItems: StateFlow<List<QuickAccessItem>> = _quickAccessItems.asStateFlow()
 
     private val _recentRecords = MutableStateFlow<List<PlaybackRecord>>(emptyList())
-
-    val favoriteArtists: StateFlow<List<OnlineArtistSummary>> =
-        favoriteArtistDao.observeFavoriteArtists()
-            .map { entities -> entities.map { it.toSummary() } }
-            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val _onlineFavoritedTracks = MutableStateFlow<List<OnlineTrack>>(emptyList())
+    private val _downloadedTracks = MutableStateFlow<List<OnlineTrack>>(emptyList())
 
     private val _becauseYouListenArtist = MutableStateFlow<String?>(null)
     val becauseYouListenArtist: StateFlow<String?> = _becauseYouListenArtist.asStateFlow()
@@ -187,8 +350,17 @@ class HomeFeedViewModel @Inject constructor(
 
     private val _artistRecommendedAlbums = MutableStateFlow<List<OnlineAlbumSummary>>(emptyList())
     private val _favoriteArtistTracks = MutableStateFlow<List<OnlineTrack>>(emptyList())
+    private val _heroTimeRadioTracks = MutableStateFlow<List<OnlineTrack>>(emptyList())
+    private val _multiSeedDiscoveryTracks = MutableStateFlow<List<OnlineTrack>>(emptyList())
+    private var sessionRotationCursor: Int = onlineSettings.seedRotationCursor
+    private var hasAdvancedRotationThisSession: Boolean = false
     private var lastLoadedSeedKey: String? = null
+    private var lastPersonalizationInsightsEnabled: Boolean? = null
+    private var lastPersonalizationTimeBucket: Pair<Int, Int>? = null
     private var becauseYouListenJob: Job? = null
+    private var quickAccessRebuildJob: Job? = null
+    private var personalizedSectionsRebuildJob: Job? = null
+    private val artworkLookupSemaphore = Semaphore(3)
     private val resolvedArtworkCache = ConcurrentHashMap<String, String>()
     private val artworkLookupAttempts = ArtworkLookupAttemptTracker()
     private val persistedArtworkKeys = ConcurrentHashMap.newKeySet<String>()
@@ -199,6 +371,12 @@ class HomeFeedViewModel @Inject constructor(
     private val _isLoading = MutableStateFlow(true)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
+    private val _isAwaitingInitialPersonalization = MutableStateFlow(false)
+    val isAwaitingInitialPersonalization: StateFlow<Boolean> = _isAwaitingInitialPersonalization.asStateFlow()
+
+    private val snapshotCache: HomeFeedSnapshotCache = HomeFeedSnapshotCache.forContext(context)
+    private val startupGateCoordinator = HomeStartupGateCoordinator(timeoutMs = INITIAL_PERSONALIZATION_TIMEOUT_MS)
+
     private val _isOffline = MutableStateFlow(false)
     val isOffline: StateFlow<Boolean> = _isOffline.asStateFlow()
 
@@ -207,6 +385,7 @@ class HomeFeedViewModel @Inject constructor(
 
     val activeDownloadsCount: StateFlow<Int> = downloadManager.activeCount
     val downloads: StateFlow<List<DownloadItem>> = downloadManager.downloads
+    val downloadStatuses: StateFlow<Map<String, DownloadStatus>> = downloadManager.downloadStatuses
 
     private val _loadingTrackId = MutableStateFlow<String?>(null)
     val loadingTrackId: StateFlow<String?> = _loadingTrackId.asStateFlow()
@@ -231,14 +410,92 @@ class HomeFeedViewModel @Inject constructor(
         observeNetworkChanges()
         observePlaybackRecords()
         observeFavoriteArtists()
+        observeSavedAlbums()
+        observeOnlinePlaylistTracks()
+        observeDownloadedTracks()
         observeExclusions()
+    }
+
+    private fun observeOnlinePlaylistTracks() {
+        viewModelScope.launch {
+            onlinePlaylistTrackDao.observeAll().collect { entities ->
+                _onlineFavoritedTracks.value = entities
+                    .filter { MusicViewModel.isFavoritesPlaylistName(context, it.playlistName) }
+                    .ifEmpty { entities }
+                    .distinctBy { it.trackId.ifBlank { it.songUid } }
+                    .map { entity ->
+                        OnlineTrack(
+                            id = entity.trackId,
+                            title = entity.title,
+                            artist = entity.artist,
+                            album = entity.album,
+                            durationMs = entity.durationMs,
+                            artworkUrl = entity.artworkUrl,
+                            isStudioTrack = OnDeviceAffinityEngine.isYoutubeVideoId(entity.trackId),
+                        )
+                    }
+                rebuildQuickAccess(_feedData.value, _recentRecords.value, debounceMs = REACTIVE_REBUILD_DEBOUNCE_MS)
+                refreshBecauseYouListen(_recentRecords.value)
+            }
+        }
+    }
+
+    private fun observeDownloadedTracks() {
+        viewModelScope.launch {
+            downloadManager.downloads.collect { items ->
+                _downloadedTracks.value = items
+                    .filter { it.status == DownloadStatus.COMPLETED && it.trackId.isNotBlank() }
+                    .map { item ->
+                        OnlineTrack(
+                            id = item.trackId,
+                            title = item.title,
+                            artist = item.artist,
+                            album = item.album,
+                            durationMs = item.durationMs,
+                            artworkUrl = item.artworkUrl,
+                            isStudioTrack = OnDeviceAffinityEngine.isYoutubeVideoId(item.trackId),
+                        )
+                    }
+                rebuildQuickAccess(_feedData.value, _recentRecords.value, debounceMs = REACTIVE_REBUILD_DEBOUNCE_MS)
+                refreshBecauseYouListen(_recentRecords.value)
+            }
+        }
+    }
+
+    private fun collectAllFavoritedTracks(): List<OnlineTrack> {
+        val onlineFavs = _onlineFavoritedTracks.value
+        val localFavs = try {
+            val lib = musicRepositoryProvider.get().library ?: return onlineFavs
+            lib.playlists
+                .filter { MusicViewModel.isFavoritesPlaylistName(context, it.name.resolve(context)) }
+                .flatMap { it.songs }
+                .map { song ->
+                    if (song is OnlineSong) {
+                        song.onlineTrack
+                    } else {
+                        OnlineTrack(
+                            id = song.uid.toString(),
+                            title = song.name.resolve(context),
+                            artist = song.artists.resolveNames(context),
+                            album = song.album.name.takeIf { it is Name.Known }?.resolve(context),
+                            durationMs = song.durationMs,
+                            artworkUrl = null,
+                        )
+                    }
+                }
+        } catch (_: Exception) {
+            emptyList()
+        }
+        return (onlineFavs + localFavs).distinctBy {
+            OnDeviceAffinityEngine.trackAffinityKey(it.title, it.artist)
+        }
     }
 
     private fun observeExclusions() {
         viewModelScope.launch {
             exclusionManager.filter.drop(1).collect {
                 lastLoadedSeedKey = null
-                rebuildQuickAccess(_feedData.value, _recentRecords.value)
+                rebuildQuickAccess(_feedData.value, _recentRecords.value, debounceMs = REACTIVE_REBUILD_DEBOUNCE_MS)
                 refreshBecauseYouListen(_recentRecords.value)
             }
         }
@@ -252,11 +509,19 @@ class HomeFeedViewModel @Inject constructor(
         }
     }
 
+    private fun observeSavedAlbums() {
+        viewModelScope.launch {
+            savedAlbumDao.observeAllAlbums().drop(1).collect {
+                refreshBecauseYouListen(_recentRecords.value)
+            }
+        }
+    }
+
     private fun observePlaybackRecords() {
         viewModelScope.launch {
-            playbackRecordDao.observeRecentRecords(300).collect { records ->
+            playbackRecordDao.observeRecentRecords(500).collect { records ->
                 _recentRecords.value = records
-                rebuildQuickAccess(_feedData.value, records)
+                rebuildQuickAccess(_feedData.value, records, debounceMs = REACTIVE_REBUILD_DEBOUNCE_MS)
                 refreshBecauseYouListen(records)
             }
         }
@@ -264,61 +529,66 @@ class HomeFeedViewModel @Inject constructor(
 
     /** Re-evaluates privacy-aware personalization widgets (e.g. after returning from Settings). */
     fun refreshPersonalizationState() {
+        val nowMs = System.currentTimeMillis()
+        lastPersonalizationInsightsEnabled = onlineSettings.enableLocalListeningInsights
+        lastPersonalizationTimeBucket = PlaybackRecord.currentContext(nowMs)
+        if (!onlineSettings.enableLocalListeningInsights) {
+            viewModelScope.launch(Dispatchers.IO) { snapshotCache.clear() }
+        }
         val records = _recentRecords.value
         rebuildQuickAccess(_feedData.value, records)
         refreshBecauseYouListen(records)
     }
 
-    private fun refreshBecauseYouListen(records: List<PlaybackRecord>) {
+    /**
+     * Skips unconditional [onResume] personalization rebuilds unless the privacy setting
+     * or current time-of-day / day-of-week bucket actually changed since the last render.
+     */
+    fun refreshPersonalizationStateIfNeeded() {
         val insightsEnabled = onlineSettings.enableLocalListeningInsights
-        val thirtyDaysAgoMs = System.currentTimeMillis() - THIRTY_DAYS_MS
+        val bucket = PlaybackRecord.currentContext(System.currentTimeMillis())
+        if (
+            insightsEnabled != lastPersonalizationInsightsEnabled ||
+                bucket != lastPersonalizationTimeBucket
+        ) {
+            refreshPersonalizationState()
+        }
+    }
+
+    private fun refreshBecauseYouListen(records: List<PlaybackRecord>) {
+        if (loadFeedJob?.isActive == true && _isAwaitingInitialPersonalization.value) {
+            return
+        }
+        val insightsEnabled = onlineSettings.enableLocalListeningInsights
+        val nowMs = System.currentTimeMillis()
         val exclusionFilter = exclusionManager.filter.value
+        val (currentTimeOfDay, currentDayOfWeek) = PlaybackRecord.currentContext(nowMs)
 
         viewModelScope.launch {
-            val favs = favoriteArtistDao.getAll().map { it.toSummary() }
-            val cached = streamingCacheManager.getPlayableCachedTracks()
-            val recents = recentArtistsDao.getRecentArtists().map { it.toSummary() }
+            val signals = loadLocalSignalInputs(records, collectAllFavoritedTracks(), _downloadedTracks.value)
+            val resolvedSeeds = resolveSeedPlan(signals, insightsEnabled, nowMs, exclusionFilter, currentTimeOfDay, currentDayOfWeek)
 
-            val topArtist = selectTopSeedArtist(
-                records = records,
-                sinceTimestampMs = thirtyDaysAgoMs,
-                insightsEnabled = insightsEnabled,
-                favoriteArtists = favs,
-                cachedTracks = cached,
-                recentArtists = recents,
-                exclusionFilter = exclusionFilter,
-            )
-            val seedArtists = selectSeedArtistsList(
-                records = records,
-                sinceTimestampMs = thirtyDaysAgoMs,
-                insightsEnabled = insightsEnabled,
-                minPlays = 2,
-                favoriteArtists = favs,
-                cachedTracks = cached,
-                recentArtists = recents,
-                maxArtists = 3,
-                exclusionFilter = exclusionFilter,
-            )
-
-            if (topArtist == null) {
+            if (resolvedSeeds.topArtist == null) {
                 _becauseYouListenArtist.value = null
                 _becauseYouListenTracks.value = emptyList()
             } else {
-                _becauseYouListenArtist.value = topArtist
+                _becauseYouListenArtist.value = resolvedSeeds.topArtist
             }
 
-            if (seedArtists.isEmpty()) {
+            if (resolvedSeeds.seedArtists.isEmpty()) {
                 becauseYouListenJob?.cancel()
                 lastLoadedSeedKey = null
                 _artistRecommendedAlbums.value = emptyList()
                 _favoriteArtistTracks.value = emptyList()
+                _heroTimeRadioTracks.value = emptyList()
+                _multiSeedDiscoveryTracks.value = emptyList()
+                _recommendedPopularArtists.value = emptyList()
                 rebuildPersonalizedFeedSections(_feedData.value, records)
                 return@launch
             }
 
-            val seedKey = "${topArtist.orEmpty()}|${seedArtists.joinToString(",")}"
-            if (seedKey == lastLoadedSeedKey &&
-                (_becauseYouListenTracks.value.isNotEmpty() || topArtist == null) &&
+            if (resolvedSeeds.seedKey == lastLoadedSeedKey &&
+                (_becauseYouListenTracks.value.isNotEmpty() || resolvedSeeds.topArtist == null) &&
                 _artistRecommendedAlbums.value.isNotEmpty()
             ) {
                 rebuildPersonalizedFeedSections(_feedData.value, records)
@@ -329,129 +599,431 @@ class HomeFeedViewModel @Inject constructor(
             becauseYouListenJob?.cancel()
             becauseYouListenJob = viewModelScope.launch {
                 try {
-                    val primaryArtist = topArtist ?: seedArtists.first()
-                    val normPrimary = SongMatcher.normalizeArtist(primaryArtist)
-                    fun isSeedArtistTrack(track: OnlineTrack): Boolean {
-                        val norm = SongMatcher.normalizeArtist(track.artist)
-                        return norm.isNotEmpty() && normPrimary.isNotEmpty() &&
-                            (norm == normPrimary || norm.contains(normPrimary) || norm.startsWith(normPrimary))
-                    }
-
-                    val artistSearch = repository.queryCategorized(primaryArtist)
-                    val radioSearch = try {
-                        repository.queryCategorized("$primaryArtist radio")
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        artistSearch
-                    }
-
-                    val collectedAlbums = mutableListOf<OnlineAlbumSummary>()
-                    val seedTracks = artistSearch.tracks.filter(::isSeedArtistTrack).toMutableList()
-                    val relatedTracks = mutableListOf<OnlineTrack>()
-
-                    fun findKnownArtistId(artistName: String): String? =
-                        (favs + recents)
-                            .firstOrNull { it.name.equals(artistName, ignoreCase = true) && it.id.isNotBlank() }
-                            ?.id
-
-                    val primaryArtistId = findKnownArtistId(primaryArtist)
-                        ?: artistSearch.artists.firstOrNull()?.id
-                    if (!primaryArtistId.isNullOrBlank()) {
-                        try {
-                            val detail = repository.browseArtist(primaryArtistId, recordRecent = false)
-                            val primaryAlbums = detail.albums.take(6).ifEmpty { detail.singles.take(4) }.map { album ->
-                                album.copy(
-                                    artistName = album.artistName?.takeIf { it.isNotBlank() } ?: detail.name.takeIf { it.isNotBlank() },
-                                    artistId = album.artistId?.takeIf { it.isNotBlank() } ?: detail.id.takeIf { it.isNotBlank() },
-                                )
-                            }
-                            collectedAlbums.addAll(primaryAlbums)
-                            seedTracks.addAll(detail.topSongs.filter(::isSeedArtistTrack))
-
-                            val relatedArtists = exclusionFilter.filterArtists(detail.relatedArtists).take(4)
-                            for (related in relatedArtists) {
-                                try {
-                                    val normRelated = SongMatcher.normalizeArtist(related.name)
-                                    val tracks = repository.queryCategorized(related.name).tracks.filter { t ->
-                                        val norm = SongMatcher.normalizeArtist(t.artist)
-                                        norm.isNotEmpty() && normRelated.isNotEmpty() &&
-                                            (norm == normRelated || norm.contains(normRelated) || norm.startsWith(normRelated))
-                                    }.take(4)
-                                    relatedTracks.addAll(tracks)
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (_: Exception) {
-                                }
-                            }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            L.w(e, "Failed to browse seed artist detail for %s", primaryArtist)
+                    val payload = executePersonalizationPass(resolvedSeeds, signals, exclusionFilter) ?: return@launch
+                    applyPersonalizationPayload(payload)
+                    rebuildPersonalizedFeedSections(_feedData.value, _recentRecords.value)
+                    if (onlineSettings.enableLocalListeningInsights && currentLoadedCategory == null) {
+                        val feedSnapshot = _feedData.value
+                        if (feedSnapshot.trendingTracks.isNotEmpty() || feedSnapshot.trendingAlbums.isNotEmpty()) {
+                            val snap = HomeFeedSnapshot(
+                                savedAtMs = System.currentTimeMillis(),
+                                locale = HomeFeedSnapshotCache.currentLocaleKey(),
+                                becauseYouListenArtist = payload.becauseYouListenArtist,
+                                becauseYouListenTracks = payload.becauseYouListenTracks,
+                                multiSeedDiscoveryTracks = payload.multiSeedDiscoveryTracks,
+                                favoriteArtistTracks = payload.favoriteArtistTracks,
+                                heroTimeRadioTracks = payload.heroTimeRadioTracks,
+                                artistRecommendedAlbums = payload.artistRecommendedAlbums,
+                                recommendedPopularArtists = payload.recommendedPopularArtists,
+                                feedData = feedSnapshot,
+                            )
+                            withContext(Dispatchers.IO) { snapshotCache.write(snap) }
                         }
-                    }
-
-                    for (extraArtist in seedArtists) {
-                        if (extraArtist.equals(primaryArtist, ignoreCase = true)) continue
-                        try {
-                            val knownId = findKnownArtistId(extraArtist)
-                            val extraSearch = repository.queryCategorized(extraArtist)
-                            val extraArtistId = knownId ?: extraSearch.artists.firstOrNull()?.id
-                            if (!extraArtistId.isNullOrBlank()) {
-                                val extraDetail = repository.browseArtist(extraArtistId, recordRecent = false)
-                                val extraAlbums = extraDetail.albums.take(4).ifEmpty { extraDetail.singles.take(3) }.map { album ->
-                                    album.copy(
-                                        artistName = album.artistName?.takeIf { it.isNotBlank() } ?: extraDetail.name.takeIf { it.isNotBlank() },
-                                        artistId = album.artistId?.takeIf { it.isNotBlank() } ?: extraDetail.id.takeIf { it.isNotBlank() },
-                                    )
-                                }
-                                collectedAlbums.addAll(extraAlbums)
-                            }
-                            val normExtra = SongMatcher.normalizeArtist(extraArtist)
-                            val extraTracks = extraSearch.tracks.filter { t ->
-                                val norm = SongMatcher.normalizeArtist(t.artist)
-                                norm.isNotEmpty() && normExtra.isNotEmpty() &&
-                                    (norm == normExtra || norm.contains(normExtra) || norm.startsWith(normExtra))
-                            }.take(4)
-                            relatedTracks.addAll(extraTracks)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                        }
-                    }
-
-                    val blendedTracks = blendSimilarArtistTracks(
-                        seedArtist = primaryArtist,
-                        seedTracks = seedTracks,
-                        similarTracks = radioSearch.tracks + relatedTracks,
-                        maxTracks = 18,
-                        exclusionFilter = exclusionFilter,
-                    )
-
-                    if (onlineSettings.enableLocalListeningInsights) {
-                        val activeFilter = exclusionManager.filter.value
-                        val filteredAlbums = activeFilter.filterAlbums(collectedAlbums)
-                        val filteredBlended = activeFilter.filterTracks(blendedTracks)
-                        lastLoadedSeedKey = seedKey
-                        _artistRecommendedAlbums.value = filteredAlbums
-                        _favoriteArtistTracks.value = filteredBlended
-                        if (topArtist != null) {
-                            _becauseYouListenTracks.value = filteredBlended
-                        }
-                        rebuildPersonalizedFeedSections(_feedData.value, _recentRecords.value)
                     }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    L.w(e, "Failed to load contextual recommendations for %s", topArtist ?: seedArtists.firstOrNull())
+                    L.w(e, "Failed to load contextual recommendations for %s", resolvedSeeds.topArtist ?: resolvedSeeds.seedArtists.firstOrNull())
                 }
             }
         }
     }
 
+    private data class LocalSignalInputs(
+        val records: List<PlaybackRecord>,
+        val favs: List<OnlineArtistSummary>,
+        val cached: List<CachedTrackEntity>,
+        val recents: List<OnlineArtistSummary>,
+        val favTracks: List<OnlineTrack>,
+        val dlTracks: List<OnlineTrack>,
+        val savedAlbums: List<OnlineAlbumSummary> = emptyList(),
+    ) {
+        val hasAnySignals: Boolean
+            get() = records.isNotEmpty() ||
+                favs.isNotEmpty() ||
+                cached.isNotEmpty() ||
+                recents.isNotEmpty() ||
+                favTracks.isNotEmpty() ||
+                dlTracks.isNotEmpty() ||
+                savedAlbums.isNotEmpty()
+    }
+
+    private data class ResolvedSeedPlan(
+        val eligibleSeeds: List<ArtistAffinity>,
+        val featuredSeed: ArtistAffinity?,
+        val topArtist: String?,
+        val seedArtists: List<String>,
+        val timeSeedTrack: OnlineTrack?,
+        val seedKey: String,
+    )
+
+    private suspend fun loadLocalSignalInputs(
+        records: List<PlaybackRecord>,
+        favTracks: List<OnlineTrack>,
+        dlTracks: List<OnlineTrack>,
+    ): LocalSignalInputs = withContext(Dispatchers.IO) {
+        val favs = favoriteArtistDao.getAll().map { it.toSummary() }
+        val cached = streamingCacheManager.getPlayableCachedTracks()
+        val recents = recentArtistsDao.getRecentArtists().map { it.toSummary() }
+        val savedAlbums = savedAlbumDao.getAllAlbums().map { it.toSummary() }
+        LocalSignalInputs(
+            records = records,
+            favs = favs,
+            cached = cached,
+            recents = recents,
+            favTracks = favTracks,
+            dlTracks = dlTracks,
+            savedAlbums = savedAlbums,
+        )
+    }
+
+    private fun resolveSeedPlan(
+        signals: LocalSignalInputs,
+        insightsEnabled: Boolean,
+        nowMs: Long,
+        exclusionFilter: RecommendationExclusionFilter,
+        currentTimeOfDay: Int,
+        currentDayOfWeek: Int,
+        allowAdvanceRotation: Boolean = true,
+    ): ResolvedSeedPlan {
+        val snapshot = OnDeviceAffinityEngine.buildSnapshot(
+            records = signals.records,
+            favoriteArtists = signals.favs,
+            favoritedTracks = signals.favTracks,
+            downloadedTracks = signals.dlTracks,
+            cachedTracks = signals.cached,
+            recentArtists = signals.recents,
+            savedAlbums = signals.savedAlbums,
+            nowMs = nowMs,
+            sinceTimestampMs = nowMs - THIRTY_DAYS_MS,
+            currentTimeOfDay = currentTimeOfDay,
+            currentDayOfWeek = currentDayOfWeek,
+            insightsEnabled = insightsEnabled,
+            exclusionFilter = exclusionFilter,
+        )
+        val eligibleSeeds = OnDeviceAffinityEngine.selectSeedArtists(
+            snapshot = snapshot,
+            minPlays = 2,
+            maxArtists = 4,
+        )
+        val eligibleTopSeeds = eligibleSeeds.filter {
+            it.isFavoriteArtist || it.hasNonRecordSignal || it.qualifyingPlayCount >= 3
+        }
+        val featuredSeed = OnDeviceAffinityEngine.selectFeaturedSeedArtist(
+            eligibleSeeds = eligibleTopSeeds,
+            rotationCursor = sessionRotationCursor,
+            recentRotatedNorms = onlineSettings.recentRotatedSeedArtists,
+        )
+        if (allowAdvanceRotation && featuredSeed != null && !hasAdvancedRotationThisSession && eligibleTopSeeds.size > 1) {
+            hasAdvancedRotationThisSession = true
+            onlineSettings.recordRotatedSeedArtist(featuredSeed.displayName)
+            onlineSettings.advanceSeedRotationCursor(minOf(5, eligibleTopSeeds.size))
+        }
+        val topArtist = featuredSeed?.displayName
+        val seedArtists = eligibleSeeds.map { it.displayName }
+        val timeSeedTrack = OnDeviceAffinityEngine.selectTopTimeBucketSeedTrack(snapshot, currentTimeOfDay)
+        val seedKey = "${topArtist.orEmpty()}|${seedArtists.joinToString(",")}|${timeSeedTrack?.id.orEmpty()}|$currentTimeOfDay"
+        return ResolvedSeedPlan(
+            eligibleSeeds = eligibleSeeds,
+            featuredSeed = featuredSeed,
+            topArtist = topArtist,
+            seedArtists = seedArtists,
+            timeSeedTrack = timeSeedTrack,
+            seedKey = seedKey,
+        )
+    }
+
+    private suspend fun executePersonalizationPass(
+        resolvedSeeds: ResolvedSeedPlan,
+        signals: LocalSignalInputs,
+        exclusionFilter: RecommendationExclusionFilter,
+    ): HomePersonalizationPayload? {
+        if (!onlineSettings.enableLocalListeningInsights || resolvedSeeds.seedArtists.isEmpty()) {
+            return null
+        }
+        return coroutineScope {
+            val primarySeed = resolvedSeeds.featuredSeed ?: resolvedSeeds.eligibleSeeds.first()
+            val primaryArtist = primarySeed.displayName
+            val normPrimary = SongMatcher.normalizeArtist(primaryArtist)
+            fun isSeedArtistTrack(track: OnlineTrack): Boolean {
+                val norm = SongMatcher.normalizeArtist(track.artist)
+                return norm.isNotEmpty() && normPrimary.isNotEmpty() &&
+                    (norm == normPrimary || norm.contains(normPrimary) || norm.startsWith(normPrimary))
+            }
+            fun findKnownArtistId(artistName: String, affinity: ArtistAffinity? = null): String? =
+                affinity?.artistId?.takeIf { it.isNotBlank() }
+                    ?: (signals.favs + signals.recents)
+                        .firstOrNull { it.name.equals(artistName, ignoreCase = true) && it.id.isNotBlank() }
+                        ?.id
+
+            val semaphore = Semaphore(6)
+            val secondarySeeds = resolvedSeeds.eligibleSeeds
+                .filterNot { it.displayName.equals(primaryArtist, ignoreCase = true) }
+                .take(3)
+            val primarySearchDeferred = async {
+                semaphore.withPermit { repository.queryQuickCategorized(primaryArtist) }
+            }
+            val primaryKnownId = findKnownArtistId(primaryArtist, primarySeed)
+            val primaryDetailDeferred = primaryKnownId?.let { id ->
+                async {
+                    semaphore.withPermit {
+                        try {
+                            repository.browseArtistOverview(id)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+                }
+            }
+            val preKnownPrimarySeed = primarySeed.topSeedTracks.firstOrNull {
+                OnDeviceAffinityEngine.isYoutubeVideoId(it.id)
+            } ?: primarySeed.topSeedTracks.firstOrNull()
+            val timeSeedTrack = resolvedSeeds.timeSeedTrack
+            val shouldLaunchTimeRadio = timeSeedTrack != null &&
+                timeSeedTrack.id != preKnownPrimarySeed?.id &&
+                !SongMatcher.matches(
+                    timeSeedTrack.title,
+                    timeSeedTrack.artist,
+                    preKnownPrimarySeed?.title.orEmpty(),
+                    preKnownPrimarySeed?.artist.orEmpty(),
+                )
+            val timeRadioDeferred = if (shouldLaunchTimeRadio && timeSeedTrack != null) {
+                async {
+                    semaphore.withPermit {
+                        repository.getTrackRadio(timeSeedTrack, maxTracks = 15, exclusionFilter = exclusionFilter)
+                    }
+                }
+            } else {
+                null
+            }
+            val extraSeedDeferred = secondarySeeds.map { extra ->
+                async {
+                    semaphore.withPermit {
+                        try {
+                            val knownId = findKnownArtistId(extra.displayName, extra)
+                            val searchFallback = if (knownId.isNullOrBlank()) {
+                                repository.queryQuickCategorized(extra.displayName)
+                            } else null
+                            val artistId = knownId ?: searchFallback?.artists?.firstOrNull()?.id
+                            val detail = if (!artistId.isNullOrBlank()) {
+                                repository.browseArtistOverview(artistId)
+                            } else null
+                            val seedTrack = extra.topSeedTracks.firstOrNull {
+                                OnDeviceAffinityEngine.isYoutubeVideoId(it.id)
+                            } ?: detail?.topSongs?.firstOrNull()
+                                ?: extra.topSeedTracks.firstOrNull()
+                            val radio = if (seedTrack != null) {
+                                repository.getTrackRadio(seedTrack, maxTracks = 12, exclusionFilter = exclusionFilter)
+                            } else emptyList()
+                            Triple(detail, radio, searchFallback?.tracks.orEmpty())
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            Triple(null, emptyList(), emptyList())
+                        }
+                    }
+                }
+            }
+
+            val primarySearch = primarySearchDeferred.await()
+            val resolvedPrimaryId = primaryKnownId ?: primarySearch.artists.firstOrNull()?.id
+            val primaryDetail = primaryDetailDeferred?.await()
+                ?: resolvedPrimaryId?.takeIf { it.isNotBlank() }?.let { id ->
+                    try {
+                        semaphore.withPermit { repository.browseArtistOverview(id) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        L.w(e, "Failed to browse seed artist overview for %s", primaryArtist)
+                        null
+                    }
+                }
+
+            val primarySeedTracks = (primaryDetail?.topSongs.orEmpty() +
+                primarySearch.tracks.filter(::isSeedArtistTrack) +
+                primarySeed.topSeedTracks.filter(::isSeedArtistTrack))
+                .distinctBy { it.id }
+
+            val primaryRadioSeed = primarySeedTracks.firstOrNull {
+                OnDeviceAffinityEngine.isYoutubeVideoId(it.id)
+            } ?: primarySeed.topSeedTracks.firstOrNull()
+                ?: primarySeedTracks.firstOrNull()
+
+            val relatedPeers = exclusionFilter.filterArtists(primaryDetail?.relatedArtists.orEmpty()).take(4)
+
+            val primaryRadioDeferred = async {
+                primaryRadioSeed?.let { seed ->
+                    semaphore.withPermit {
+                        repository.getTrackRadio(seed, maxTracks = 25, exclusionFilter = exclusionFilter)
+                    }
+                }.orEmpty()
+            }
+            val timeRadioDiffersFromPrimary = timeSeedTrack != null &&
+                timeSeedTrack.id != primaryRadioSeed?.id &&
+                !SongMatcher.matches(
+                    timeSeedTrack.title,
+                    timeSeedTrack.artist,
+                    primaryRadioSeed?.title.orEmpty(),
+                    primaryRadioSeed?.artist.orEmpty(),
+                )
+            if (!timeRadioDiffersFromPrimary) {
+                timeRadioDeferred?.cancel()
+            }
+
+            val relatedPeerResultsDeferred = relatedPeers.take(3).mapIndexed { index, related ->
+                async {
+                    semaphore.withPermit {
+                        try {
+                            val detail = related.id.takeIf { it.isNotBlank() }?.let { relId ->
+                                repository.browseArtistOverview(relId)
+                            }
+                            val peerTracks = detail?.topSongs?.takeIf { it.isNotEmpty() }?.take(4)
+                                ?: run {
+                                    val normRelated = SongMatcher.normalizeArtist(related.name)
+                                    repository.queryQuickCategorized(related.name).tracks.filter { t ->
+                                        val norm = SongMatcher.normalizeArtist(t.artist)
+                                        norm.isNotEmpty() && normRelated.isNotEmpty() &&
+                                            (norm == normRelated || norm.contains(normRelated) || norm.startsWith(normRelated))
+                                    }.take(4)
+                                }
+                            val peerAlbums = if (index < 2 && detail != null) {
+                                detail.albums.take(2).ifEmpty { detail.singles.take(2) }.map { album ->
+                                    album.copy(
+                                        artistName = album.artistName?.takeIf { it.isNotBlank() } ?: detail.name.takeIf { it.isNotBlank() },
+                                        artistId = album.artistId?.takeIf { it.isNotBlank() } ?: detail.id.takeIf { it.isNotBlank() },
+                                    )
+                                }
+                            } else {
+                                emptyList()
+                            }
+                            peerTracks to peerAlbums
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            emptyList<OnlineTrack>() to emptyList<OnlineAlbumSummary>()
+                        }
+                    }
+                }
+            }
+
+            val primaryRadio = primaryRadioDeferred.await()
+            val heroTimeRadio = if (timeRadioDiffersFromPrimary) {
+                timeRadioDeferred?.await() ?: timeSeedTrack?.let { seed ->
+                    semaphore.withPermit {
+                        repository.getTrackRadio(seed, maxTracks = 15, exclusionFilter = exclusionFilter)
+                    }
+                } ?: primaryRadio
+            } else {
+                primaryRadio
+            }
+            val extraSeedResults = extraSeedDeferred.awaitAll()
+            val relatedPeerResults = relatedPeerResultsDeferred.awaitAll()
+            val relatedPeerTracks = relatedPeerResults.flatMap { it.first }
+            val relatedPeerAlbumBuckets = relatedPeerResults.map { it.second }.filter { it.isNotEmpty() }
+
+            val albumBuckets = mutableListOf<List<OnlineAlbumSummary>>()
+            if (primaryDetail != null) {
+                val primaryAlbums = primaryDetail.albums.take(6)
+                    .ifEmpty { primaryDetail.singles.take(4) }
+                    .map { album ->
+                        album.copy(
+                            artistName = album.artistName?.takeIf { it.isNotBlank() } ?: primaryDetail.name.takeIf { it.isNotBlank() },
+                            artistId = album.artistId?.takeIf { it.isNotBlank() } ?: primaryDetail.id.takeIf { it.isNotBlank() },
+                        )
+                    }
+                if (primaryAlbums.isNotEmpty()) albumBuckets.add(primaryAlbums)
+            }
+
+            val secondaryArtistTracks = mutableListOf<OnlineTrack>()
+            val secondaryRadioTracks = mutableListOf<OnlineTrack>()
+            val collectedRelatedArtists = mutableListOf<OnlineArtistSummary>()
+            collectedRelatedArtists.addAll(primaryDetail?.relatedArtists.orEmpty())
+
+            for ((detail, radio, searchTracks) in extraSeedResults) {
+                if (detail != null) {
+                    val extraAlbums = detail.albums.take(4)
+                        .ifEmpty { detail.singles.take(3) }
+                        .map { album ->
+                            album.copy(
+                                artistName = album.artistName?.takeIf { it.isNotBlank() } ?: detail.name.takeIf { it.isNotBlank() },
+                                artistId = album.artistId?.takeIf { it.isNotBlank() } ?: detail.id.takeIf { it.isNotBlank() },
+                            )
+                        }
+                    if (extraAlbums.isNotEmpty()) albumBuckets.add(extraAlbums)
+                    secondaryArtistTracks.addAll(detail.topSongs.take(4))
+                    collectedRelatedArtists.addAll(detail.relatedArtists.take(4))
+                }
+                secondaryArtistTracks.addAll(searchTracks.take(3))
+                secondaryRadioTracks.addAll(radio)
+            }
+
+            for (relAlbums in relatedPeerAlbumBuckets) {
+                if (relAlbums.isNotEmpty()) albumBuckets.add(relAlbums)
+            }
+
+            val blendedTracks = blendSimilarArtistTracks(
+                seedArtist = primaryArtist,
+                seedTracks = primarySeedTracks,
+                similarTracks = primaryRadio + relatedPeerTracks,
+                maxTracks = 18,
+                exclusionFilter = exclusionFilter,
+            )
+
+            val discoveryPool = (primaryRadio + secondaryRadioTracks + relatedPeerTracks)
+                .filter(::isValidMusicTrack)
+                .filterNot(exclusionFilter::isTrackExcluded)
+                .distinctBy { it.id }
+
+            if (!onlineSettings.enableLocalListeningInsights) {
+                return@coroutineScope null
+            }
+
+            val activeFilter = exclusionManager.filter.value
+            val interleavedAlbums = interleaveRoundRobinAlbums(
+                albumBuckets = albumBuckets,
+                exclusionFilter = activeFilter,
+            )
+            val filteredBlended = activeFilter.filterTracks(blendedTracks)
+            val filteredHeroRadio = activeFilter.filterTracks(heroTimeRadio)
+            val filteredDiscovery = activeFilter.filterTracks(discoveryPool)
+            val filteredSecondaryStudio = activeFilter.filterTracks(secondaryArtistTracks.distinctBy { it.id })
+
+            HomePersonalizationPayload(
+                seedKey = resolvedSeeds.seedKey,
+                becauseYouListenArtist = resolvedSeeds.topArtist,
+                becauseYouListenTracks = filteredBlended,
+                multiSeedDiscoveryTracks = filteredDiscovery,
+                favoriteArtistTracks = filteredSecondaryStudio.ifEmpty { filteredBlended },
+                heroTimeRadioTracks = filteredHeroRadio,
+                artistRecommendedAlbums = interleavedAlbums,
+                recommendedPopularArtists = collectedRelatedArtists,
+            )
+        }
+    }
+
+    private fun applyPersonalizationPayload(payload: HomePersonalizationPayload) {
+        lastLoadedSeedKey = payload.seedKey
+        _becauseYouListenArtist.value = payload.becauseYouListenArtist
+        _artistRecommendedAlbums.value = payload.artistRecommendedAlbums
+        _heroTimeRadioTracks.value = payload.heroTimeRadioTracks
+        _multiSeedDiscoveryTracks.value = payload.multiSeedDiscoveryTracks
+        _favoriteArtistTracks.value = payload.favoriteArtistTracks
+        _recommendedPopularArtists.value = payload.recommendedPopularArtists
+        if (payload.becauseYouListenArtist != null) {
+            _becauseYouListenTracks.value = payload.becauseYouListenTracks
+        } else {
+            _becauseYouListenTracks.value = emptyList()
+        }
+    }
+
     private fun observeNetworkChanges() {
         viewModelScope.launch {
+            var isFirstEmission = true
             NetworkUtil.observeConnectivity(context).collect { connected ->
+                val wasFirst = isFirstEmission
+                isFirstEmission = false
                 if (!connected) {
                     _isOffline.value = true
                     _isLoading.value = false
@@ -461,11 +1033,23 @@ class HomeFeedViewModel @Inject constructor(
                     val hasExistingData = _feedData.value.trendingTracks.isNotEmpty() ||
                         _feedData.value.trendingAlbums.isNotEmpty() ||
                         _feedData.value.popularArtists.isNotEmpty()
-                    if (wasOffline || !hasExistingData) {
-                        loadFeed(force = !hasExistingData, category = null)
-                    }
-                    if (wasOffline) {
-                        refreshPersonalizationState()
+                    when (
+                        HomeConnectivityReloadPolicy.decideAction(
+                            isFirstEmission = wasFirst,
+                            connected = true,
+                            wasOffline = wasOffline,
+                            hasExistingData = hasExistingData,
+                            isLoadFeedActive = loadFeedJob?.isActive == true,
+                        )
+                    ) {
+                        HomeConnectivityAction.NO_OP -> Unit
+                        HomeConnectivityAction.RELOAD_ON_RECONNECT -> {
+                            loadFeed(force = true, category = null)
+                            refreshPersonalizationState()
+                        }
+                        HomeConnectivityAction.LOAD_SOFT -> {
+                            loadFeed(force = false, category = null)
+                        }
                     }
                 }
             }
@@ -509,6 +1093,7 @@ class HomeFeedViewModel @Inject constructor(
     }
 
     private var loadFeedJob: Job? = null
+    private var swrRefreshJob: Job? = null
     private var currentLoadedCategory: String? = null
 
     fun toggleTopChartsExpanded() {
@@ -526,14 +1111,26 @@ class HomeFeedViewModel @Inject constructor(
             return
         }
 
+        if (force) {
+            hasAdvancedRotationThisSession = false
+            sessionRotationCursor = onlineSettings.seedRotationCursor
+            lastLoadedSeedKey = null
+        }
+
         // Fast offline check: if device has no connection and no cached data, avoid 30s timeouts
         if (!NetworkUtil.isConnected(context)) {
             if (!hasExistingData) {
                 _isOffline.value = true
                 _isLoading.value = false
+                _isAwaitingInitialPersonalization.value = false
                 _error.value = null
                 return
             }
+        }
+
+        val insightsEnabled = onlineSettings.enableLocalListeningInsights
+        if (category == null && insightsEnabled && !hasExistingData) {
+            _isAwaitingInitialPersonalization.value = true
         }
 
         loadFeedJob?.cancel()
@@ -542,12 +1139,143 @@ class HomeFeedViewModel @Inject constructor(
             _isOffline.value = false
             _error.value = null
             try {
-                val feed = repository.getHomeFeed(category = category, forceRefresh = force)
-                currentLoadedCategory = category
-                _feedData.value = feed
-                rebuildQuickAccess(feed)
-                refreshBecauseYouListen(_recentRecords.value)
-                if (feed.trendingTracks.isEmpty() && feed.trendingAlbums.isEmpty() && feed.popularArtists.isEmpty()) {
+                if (!insightsEnabled) {
+                    withContext(Dispatchers.IO) { snapshotCache.clear() }
+                }
+
+                if (category != null) {
+                    _isAwaitingInitialPersonalization.value = false
+                    val feed = repository.getHomeFeed(category = category, forceRefresh = force)
+                    currentLoadedCategory = category
+                    _feedData.value = feed
+                    rebuildQuickAccess(feed)
+                    refreshBecauseYouListen(_recentRecords.value)
+                    if (feed.trendingTracks.isEmpty() && feed.trendingAlbums.isEmpty() && feed.popularArtists.isEmpty()) {
+                        if (!NetworkUtil.isConnected(context)) {
+                            _isOffline.value = true
+                        } else {
+                            _error.value = "No se pudieron cargar las tendencias"
+                        }
+                    }
+                    return@launch
+                }
+
+                val initialRecords = _recentRecords.value.ifEmpty {
+                    withContext(Dispatchers.IO) { playbackRecordDao.getRecentRecords(500) }
+                        .also { loaded ->
+                            if (_recentRecords.value.isEmpty() && loaded.isNotEmpty()) {
+                                _recentRecords.value = loaded
+                            }
+                        }
+                }
+                val initialOnlineFavs = _onlineFavoritedTracks.value.ifEmpty {
+                    withContext(Dispatchers.IO) {
+                        val entities = onlinePlaylistTrackDao.getAll()
+                        entities
+                            .filter { MusicViewModel.isFavoritesPlaylistName(context, it.playlistName) }
+                            .ifEmpty { entities }
+                            .distinctBy { it.trackId.ifBlank { it.songUid } }
+                            .map { entity ->
+                                OnlineTrack(
+                                    id = entity.trackId,
+                                    title = entity.title,
+                                    artist = entity.artist,
+                                    album = entity.album,
+                                    durationMs = entity.durationMs,
+                                    artworkUrl = entity.artworkUrl,
+                                    isStudioTrack = OnDeviceAffinityEngine.isYoutubeVideoId(entity.trackId),
+                                )
+                            }
+                    }.also { loaded ->
+                        if (_onlineFavoritedTracks.value.isEmpty() && loaded.isNotEmpty()) {
+                            _onlineFavoritedTracks.value = loaded
+                        }
+                    }
+                }
+                val signals = loadLocalSignalInputs(initialRecords, collectAllFavoritedTracks().ifEmpty { initialOnlineFavs }, _downloadedTracks.value)
+                val nowMs = System.currentTimeMillis()
+                val exclusionFilter = exclusionManager.filter.value
+                val (currentTimeOfDay, currentDayOfWeek) = PlaybackRecord.currentContext(nowMs)
+
+                startupGateCoordinator.executeStartupLoad(
+                    hasExistingData = hasExistingData,
+                    force = force,
+                    insightsEnabled = insightsEnabled,
+                    hasLocalSignals = signals.hasAnySignals,
+                    readFreshSnapshot = {
+                        withContext(Dispatchers.IO) { snapshotCache.readFresh() }
+                    },
+                    fetchCatalogFeed = {
+                        repository.getHomeFeed(category = null, forceRefresh = force)
+                    },
+                    fetchPersonalization = {
+                        val seedPlan = resolveSeedPlan(
+                            signals = signals,
+                            insightsEnabled = insightsEnabled,
+                            nowMs = nowMs,
+                            exclusionFilter = exclusionFilter,
+                            currentTimeOfDay = currentTimeOfDay,
+                            currentDayOfWeek = currentDayOfWeek,
+                            allowAdvanceRotation = true,
+                        )
+                        executePersonalizationPass(seedPlan, signals, exclusionFilter)
+                    },
+                    writeSnapshot = { snap ->
+                        withContext(Dispatchers.IO) { snapshotCache.write(snap) }
+                    },
+                    onAwaitingPersonalizationChanged = { awaiting ->
+                        _isAwaitingInitialPersonalization.value = awaiting
+                    },
+                    onHydratedFromSnapshot = { snapshot ->
+                        val activeFilter = exclusionManager.filter.value
+                        val liveSeedPlan = resolveSeedPlan(
+                            signals = signals,
+                            insightsEnabled = insightsEnabled,
+                            nowMs = nowMs,
+                            exclusionFilter = activeFilter,
+                            currentTimeOfDay = currentTimeOfDay,
+                            currentDayOfWeek = currentDayOfWeek,
+                            allowAdvanceRotation = false,
+                        )
+                        val hydratedPayload = HomePersonalizationPayload(
+                            seedKey = liveSeedPlan.seedKey,
+                            becauseYouListenArtist = snapshot.becauseYouListenArtist,
+                            becauseYouListenTracks = activeFilter.filterTracks(snapshot.becauseYouListenTracks),
+                            multiSeedDiscoveryTracks = activeFilter.filterTracks(snapshot.multiSeedDiscoveryTracks),
+                            favoriteArtistTracks = activeFilter.filterTracks(snapshot.favoriteArtistTracks),
+                            heroTimeRadioTracks = activeFilter.filterTracks(snapshot.heroTimeRadioTracks),
+                            artistRecommendedAlbums = activeFilter.filterAlbums(snapshot.artistRecommendedAlbums),
+                            recommendedPopularArtists = activeFilter.filterArtists(snapshot.recommendedPopularArtists),
+                        )
+                        applyPersonalizationPayload(hydratedPayload)
+                        currentLoadedCategory = null
+                        _feedData.value = snapshot.feedData
+                        rebuildQuickAccess(snapshot.feedData, signals.records)
+                    },
+                    onResolvedAtomic = { feed, personal ->
+                        if (personal != null) {
+                            applyPersonalizationPayload(personal)
+                        }
+                        currentLoadedCategory = null
+                        _feedData.value = feed
+                        rebuildQuickAccess(feed, signals.records)
+                        if (personal == null && !signals.hasAnySignals) {
+                            refreshBecauseYouListen(signals.records)
+                        }
+                    },
+                    onStaleWhileRevalidateRefresh = {
+                        launchSilentSnapshotRefresh(
+                            signals = signals,
+                            insightsEnabled = insightsEnabled,
+                            exclusionFilter = exclusionFilter,
+                            currentTimeOfDay = currentTimeOfDay,
+                            currentDayOfWeek = currentDayOfWeek,
+                        )
+                    },
+                )
+
+                val currentFeed = _feedData.value
+                if (currentFeed.trendingTracks.isEmpty() && currentFeed.trendingAlbums.isEmpty() && currentFeed.popularArtists.isEmpty() && _heroSpotlight.value == null) {
                     if (!NetworkUtil.isConnected(context)) {
                         _isOffline.value = true
                     } else {
@@ -564,108 +1292,382 @@ class HomeFeedViewModel @Inject constructor(
                     _error.value = e.message ?: "Error al cargar tendencias"
                 }
             } finally {
+                _isAwaitingInitialPersonalization.value = false
                 _isLoading.value = false
             }
         }
     }
 
+    private fun launchSilentSnapshotRefresh(
+        signals: LocalSignalInputs,
+        insightsEnabled: Boolean,
+        exclusionFilter: RecommendationExclusionFilter,
+        currentTimeOfDay: Int,
+        currentDayOfWeek: Int,
+    ) {
+        if (!insightsEnabled || !NetworkUtil.isConnected(context)) return
+        swrRefreshJob?.cancel()
+        swrRefreshJob = viewModelScope.launch {
+            try {
+                val nowMs = System.currentTimeMillis()
+                coroutineScope {
+                    val feedDeferred = async {
+                        repository.getHomeFeed(category = null, forceRefresh = true)
+                    }
+                    val personalDeferred = async {
+                        withTimeoutOrNull(HomeStartupGateCoordinator.DEFAULT_PERSONALIZATION_TIMEOUT_MS) {
+                            val seedPlan = resolveSeedPlan(
+                                signals = signals,
+                                insightsEnabled = true,
+                                nowMs = nowMs,
+                                exclusionFilter = exclusionFilter,
+                                currentTimeOfDay = currentTimeOfDay,
+                                currentDayOfWeek = currentDayOfWeek,
+                                allowAdvanceRotation = false,
+                            )
+                            executePersonalizationPass(seedPlan, signals, exclusionFilter)
+                        }
+                    }
+                    val feed = feedDeferred.await()
+                    val personal = personalDeferred.await()
+                    if (currentLoadedCategory != null) return@coroutineScope
+                    if (personal != null) {
+                        applyPersonalizationPayload(personal)
+                        val snapshot = HomeFeedSnapshot(
+                            savedAtMs = nowMs,
+                            locale = HomeFeedSnapshotCache.currentLocaleKey(),
+                            becauseYouListenArtist = personal.becauseYouListenArtist,
+                            becauseYouListenTracks = personal.becauseYouListenTracks,
+                            multiSeedDiscoveryTracks = personal.multiSeedDiscoveryTracks,
+                            favoriteArtistTracks = personal.favoriteArtistTracks,
+                            heroTimeRadioTracks = personal.heroTimeRadioTracks,
+                            artistRecommendedAlbums = personal.artistRecommendedAlbums,
+                            recommendedPopularArtists = personal.recommendedPopularArtists,
+                            feedData = feed,
+                        )
+                        if (snapshot.hasPersonalizedContent()) {
+                            withContext(Dispatchers.IO) { snapshotCache.write(snapshot) }
+                        }
+                    }
+                    if (feed.trendingTracks.isNotEmpty() || feed.trendingAlbums.isNotEmpty() || feed.popularArtists.isNotEmpty()) {
+                        _feedData.value = feed
+                        rebuildQuickAccess(feed, _recentRecords.value.ifEmpty { signals.records })
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                L.w(e, "Silent SWR snapshot refresh failed")
+            }
+        }
+    }
+
+    private data class PersonalizedSectionsResult(
+        val trendingAlbums: List<OnlineAlbumSummary>,
+        val heroSpotlight: HeroSpotlightState?,
+        val quickPicks: List<OnlineTrack>,
+        val personalTrends: List<OnlineTrack>,
+        val insightsEnabled: Boolean,
+        val missingArtwork: List<OnlineTrack>,
+    )
+
     private fun rebuildQuickAccess(
         feed: HomeFeedData,
         records: List<PlaybackRecord> = _recentRecords.value,
+        debounceMs: Long = 0L,
     ) {
-        val list = mutableListOf<QuickAccessItem>()
-
-        // 1. Favorites Card
-        list.add(
-            QuickAccessItem(
-                id = "quick_favorites",
-                title = context.getString(org.nov0caina.sounder.R.string.home_quick_favorites),
-                subtitle = context.getString(org.nov0caina.sounder.R.string.lbl_favorites_playlist),
-                iconRes = org.nov0caina.sounder.R.drawable.ic_favorite_24,
-                isFavorites = true
-            )
-        )
-
-        // 2..6. Up to 5 playable songs only (weighted by local time-of-day & day-of-week habits)
-        val (currentTimeOfDay, currentDayOfWeek) = PlaybackRecord.currentContext()
+        val favoritesHeaderTitle = context.getString(org.nov0caina.sounder.R.string.home_quick_favorites)
+        val favoritesHeaderSubtitle = context.getString(org.nov0caina.sounder.R.string.lbl_favorites_playlist)
+        val favTracks = collectAllFavoritedTracks()
+        val downloadedTracks = _downloadedTracks.value
+        val insightsEnabled = onlineSettings.enableLocalListeningInsights
         val exclusionFilter = exclusionManager.filter.value
-        val selectedTracks = scoreAndSelectQuickAccessTracks(
-            records = records,
-            feed = feed,
-            currentTimeOfDay = currentTimeOfDay,
-            currentDayOfWeek = currentDayOfWeek,
-            insightsEnabled = onlineSettings.enableLocalListeningInsights,
-            maxTracks = 5,
-            exclusionFilter = exclusionFilter,
-        ).map(::enrichTrackArtwork)
-        for (track in selectedTracks) {
-            list.add(
-                QuickAccessItem(
-                    id = "track_${track.id}",
-                    title = track.title,
-                    subtitle = track.artist,
-                    imageUrl = track.artworkUrl,
-                    track = track
-                )
-            )
-        }
+        val becauseYouListenTracks = _becauseYouListenTracks.value
+        val favoriteArtistTracks = _favoriteArtistTracks.value
+        val artistRecommendedAlbums = _artistRecommendedAlbums.value
+        val heroTimeRadioTracks = _heroTimeRadioTracks.value
+        val multiSeedDiscoveryTracks = _multiSeedDiscoveryTracks.value
 
-        _quickAccessItems.value = list
-        rebuildPersonalizedFeedSections(feed, records)
+        quickAccessRebuildJob?.cancel()
+        personalizedSectionsRebuildJob?.cancel()
+        quickAccessRebuildJob = viewModelScope.launch {
+            if (debounceMs > 0L) delay(debounceMs)
+            val nowMs = System.currentTimeMillis()
+            val (currentTimeOfDay, currentDayOfWeek) = PlaybackRecord.currentContext(nowMs)
+            lastPersonalizationInsightsEnabled = insightsEnabled
+            lastPersonalizationTimeBucket = currentTimeOfDay to currentDayOfWeek
+            val (quickAccessList, sections) = withContext(Dispatchers.Default) {
+                val combinedSnapshot =
+                    if (insightsEnabled && (records.isNotEmpty() || favTracks.isNotEmpty() || downloadedTracks.isNotEmpty())) {
+                        OnDeviceAffinityEngine.buildSnapshot(
+                            records = records,
+                            favoritedTracks = favTracks,
+                            downloadedTracks = downloadedTracks,
+                            nowMs = nowMs,
+                            currentTimeOfDay = currentTimeOfDay,
+                            currentDayOfWeek = currentDayOfWeek,
+                            insightsEnabled = true,
+                            exclusionFilter = exclusionFilter,
+                        )
+                    } else {
+                        null
+                    }
+                val recordsOnlySnapshot =
+                    if (insightsEnabled && records.isNotEmpty()) {
+                        OnDeviceAffinityEngine.buildSnapshot(
+                            records = records,
+                            nowMs = nowMs,
+                            currentTimeOfDay = currentTimeOfDay,
+                            currentDayOfWeek = currentDayOfWeek,
+                            insightsEnabled = true,
+                            exclusionFilter = exclusionFilter,
+                        )
+                    } else {
+                        null
+                    }
+
+                val qaList = buildList {
+                    add(
+                        QuickAccessItem(
+                            id = "quick_favorites",
+                            title = favoritesHeaderTitle,
+                            subtitle = favoritesHeaderSubtitle,
+                            iconRes = org.nov0caina.sounder.R.drawable.ic_favorite_24,
+                            isFavorites = true,
+                        )
+                    )
+                    val selectedTracks = scoreAndSelectQuickAccessTracks(
+                        records = records,
+                        feed = feed,
+                        currentTimeOfDay = currentTimeOfDay,
+                        currentDayOfWeek = currentDayOfWeek,
+                        insightsEnabled = insightsEnabled,
+                        maxTracks = 5,
+                        exclusionFilter = exclusionFilter,
+                        favoritedTracks = favTracks,
+                        downloadedTracks = downloadedTracks,
+                        nowMs = nowMs,
+                        precomputedSnapshot = combinedSnapshot,
+                    ).map(::enrichTrackArtwork)
+                    for (track in selectedTracks) {
+                        add(
+                            QuickAccessItem(
+                                id = "track_${track.id}",
+                                title = track.title,
+                                subtitle = track.artist,
+                                imageUrl = track.artworkUrl,
+                                track = track,
+                            )
+                        )
+                    }
+                }
+                val quickAccessTrackIds = qaList
+                    .mapNotNull { it.track?.id }
+                    .filter { it.isNotBlank() }
+                    .toSet()
+
+                val sections = computePersonalizedSectionsOffMain(
+                    feed = feed,
+                    records = records,
+                    quickAccessTracks = qaList.mapNotNull { it.track },
+                    quickAccessTrackIds = quickAccessTrackIds,
+                    becauseYouListenTracks = becauseYouListenTracks,
+                    favoriteArtistTracks = favoriteArtistTracks,
+                    artistRecommendedAlbums = artistRecommendedAlbums,
+                    heroTimeRadioTracks = heroTimeRadioTracks,
+                    multiSeedDiscoveryTracks = multiSeedDiscoveryTracks,
+                    favTracks = favTracks,
+                    downloadedTracks = downloadedTracks,
+                    insightsEnabled = insightsEnabled,
+                    exclusionFilter = exclusionFilter,
+                    currentTimeOfDay = currentTimeOfDay,
+                    currentDayOfWeek = currentDayOfWeek,
+                    nowMs = nowMs,
+                    recordsOnlySnapshot = recordsOnlySnapshot,
+                    combinedSnapshot = combinedSnapshot,
+                )
+                qaList to sections
+            }
+
+            _quickAccessItems.value = quickAccessList
+            applyPersonalizedSectionsResult(sections)
+        }
     }
 
     private fun rebuildPersonalizedFeedSections(
         feed: HomeFeedData = _feedData.value,
         records: List<PlaybackRecord> = _recentRecords.value,
+        debounceMs: Long = 0L,
     ) {
+        val quickAccessTracks = _quickAccessItems.value.mapNotNull { it.track }
+        val quickAccessTrackIds = quickAccessTracks
+            .map { it.id }
+            .filter { it.isNotBlank() }
+            .toSet()
+        val favTracks = collectAllFavoritedTracks()
+        val downloadedTracks = _downloadedTracks.value
         val insightsEnabled = onlineSettings.enableLocalListeningInsights
         val exclusionFilter = exclusionManager.filter.value
-        _personalizedTrendingAlbums.value = blendTrendingAlbums(
-            artistAlbums = _artistRecommendedAlbums.value,
+        val becauseYouListenTracks = _becauseYouListenTracks.value
+        val favoriteArtistTracks = _favoriteArtistTracks.value
+        val artistRecommendedAlbums = _artistRecommendedAlbums.value
+        val heroTimeRadioTracks = _heroTimeRadioTracks.value
+        val multiSeedDiscoveryTracks = _multiSeedDiscoveryTracks.value
+
+        personalizedSectionsRebuildJob?.cancel()
+        personalizedSectionsRebuildJob = viewModelScope.launch {
+            if (debounceMs > 0L) delay(debounceMs)
+            val nowMs = System.currentTimeMillis()
+            val (currentTimeOfDay, currentDayOfWeek) = PlaybackRecord.currentContext(nowMs)
+            val sections = withContext(Dispatchers.Default) {
+                val combinedSnapshot =
+                    if (insightsEnabled && (records.isNotEmpty() || favoriteArtistTracks.isNotEmpty() || becauseYouListenTracks.isNotEmpty() || multiSeedDiscoveryTracks.isNotEmpty() || favTracks.isNotEmpty() || downloadedTracks.isNotEmpty())) {
+                        OnDeviceAffinityEngine.buildSnapshot(
+                            records = records,
+                            favoritedTracks = favTracks,
+                            downloadedTracks = downloadedTracks,
+                            nowMs = nowMs,
+                            currentTimeOfDay = currentTimeOfDay,
+                            currentDayOfWeek = currentDayOfWeek,
+                            insightsEnabled = true,
+                            exclusionFilter = exclusionFilter,
+                        )
+                    } else {
+                        null
+                    }
+                val recordsOnlySnapshot =
+                    if (insightsEnabled && records.isNotEmpty()) {
+                        OnDeviceAffinityEngine.buildSnapshot(
+                            records = records,
+                            nowMs = nowMs,
+                            currentTimeOfDay = currentTimeOfDay,
+                            currentDayOfWeek = currentDayOfWeek,
+                            insightsEnabled = true,
+                            exclusionFilter = exclusionFilter,
+                        )
+                    } else {
+                        null
+                    }
+                computePersonalizedSectionsOffMain(
+                    feed = feed,
+                    records = records,
+                    quickAccessTracks = quickAccessTracks,
+                    quickAccessTrackIds = quickAccessTrackIds,
+                    becauseYouListenTracks = becauseYouListenTracks,
+                    favoriteArtistTracks = favoriteArtistTracks,
+                    artistRecommendedAlbums = artistRecommendedAlbums,
+                    heroTimeRadioTracks = heroTimeRadioTracks,
+                    multiSeedDiscoveryTracks = multiSeedDiscoveryTracks,
+                    favTracks = favTracks,
+                    downloadedTracks = downloadedTracks,
+                    insightsEnabled = insightsEnabled,
+                    exclusionFilter = exclusionFilter,
+                    currentTimeOfDay = currentTimeOfDay,
+                    currentDayOfWeek = currentDayOfWeek,
+                    nowMs = nowMs,
+                    recordsOnlySnapshot = recordsOnlySnapshot,
+                    combinedSnapshot = combinedSnapshot,
+                )
+            }
+            applyPersonalizedSectionsResult(sections)
+        }
+    }
+
+    private fun computePersonalizedSectionsOffMain(
+        feed: HomeFeedData,
+        records: List<PlaybackRecord>,
+        quickAccessTracks: List<OnlineTrack>,
+        quickAccessTrackIds: Set<String>,
+        becauseYouListenTracks: List<OnlineTrack>,
+        favoriteArtistTracks: List<OnlineTrack>,
+        artistRecommendedAlbums: List<OnlineAlbumSummary>,
+        heroTimeRadioTracks: List<OnlineTrack>,
+        multiSeedDiscoveryTracks: List<OnlineTrack>,
+        favTracks: List<OnlineTrack>,
+        downloadedTracks: List<OnlineTrack>,
+        insightsEnabled: Boolean,
+        exclusionFilter: RecommendationExclusionFilter,
+        currentTimeOfDay: Int,
+        currentDayOfWeek: Int,
+        nowMs: Long,
+        recordsOnlySnapshot: AffinitySnapshot?,
+        combinedSnapshot: AffinitySnapshot?,
+    ): PersonalizedSectionsResult {
+        val trendingAlbums = blendTrendingAlbums(
+            artistAlbums = artistRecommendedAlbums,
             catalogTrendingAlbums = feed.trendingAlbums,
             insightsEnabled = insightsEnabled,
             exclusionFilter = exclusionFilter,
         )
+
+        val heroState = selectHeroSpotlight(
+            records = records,
+            becauseYouListenTracks = becauseYouListenTracks,
+            favoriteArtistTracks = favoriteArtistTracks,
+            feed = feed,
+            currentTimeOfDay = currentTimeOfDay,
+            currentDayOfWeek = currentDayOfWeek,
+            insightsEnabled = insightsEnabled,
+            exclusionFilter = exclusionFilter,
+            timeBucketDiscoveryTracks = heroTimeRadioTracks,
+            quickAccessTrackIds = quickAccessTrackIds,
+            nowMs = nowMs,
+            precomputedSnapshot = recordsOnlySnapshot,
+        )?.let { state ->
+            state.copy(track = enrichTrackArtwork(state.track))
+        }
+
+        val excludedFromQuickPicks = buildSet {
+            addAll(quickAccessTrackIds)
+            heroState?.track?.id?.takeIf { it.isNotBlank() }?.let(::add)
+        }
         val picks = buildPersonalizedQuickPicks(
             records = records,
-            favoriteAndContextualTracks = _favoriteArtistTracks.value + _becauseYouListenTracks.value,
+            favoriteAndContextualTracks = favoriteArtistTracks + becauseYouListenTracks,
             catalogQuickPicks = feed.quickPicks,
             insightsEnabled = insightsEnabled,
             exclusionFilter = exclusionFilter,
+            discoveryTracks = multiSeedDiscoveryTracks,
+            excludeTrackIds = excludedFromQuickPicks,
+            maxPerArtist = 2,
+            favoritedTracks = favTracks,
+            downloadedTracks = downloadedTracks,
+            nowMs = nowMs,
+            precomputedSnapshot = combinedSnapshot,
         ).map(::enrichTrackArtwork)
-        _personalizedQuickPicks.value = picks
 
         val personalTrends = buildUserTopTrends(
             records = records,
             insightsEnabled = insightsEnabled,
             maxTracks = 20,
             exclusionFilter = exclusionFilter,
+            nowMs = nowMs,
+            precomputedSnapshot = recordsOnlySnapshot,
         ).map(::enrichTrackArtwork)
-        _userTopTrends.value = personalTrends
-        _isShowingPersonalTrends.value = insightsEnabled && personalTrends.isNotEmpty()
-
-        val (currentTimeOfDay, currentDayOfWeek) = PlaybackRecord.currentContext()
-        val heroState = selectHeroSpotlight(
-            records = records,
-            becauseYouListenTracks = _becauseYouListenTracks.value,
-            favoriteArtistTracks = _favoriteArtistTracks.value,
-            feed = feed,
-            currentTimeOfDay = currentTimeOfDay,
-            currentDayOfWeek = currentDayOfWeek,
-            insightsEnabled = insightsEnabled,
-            exclusionFilter = exclusionFilter,
-        )?.let { state ->
-            state.copy(track = enrichTrackArtwork(state.track))
-        }
-        _heroSpotlight.value = heroState
 
         val missingArtwork = collectTracksMissingArtwork(
-            quickAccess = _quickAccessItems.value.mapNotNull { it.track },
+            quickAccess = quickAccessTracks,
             quickPicks = picks,
             topTrends = personalTrends,
             heroTrack = heroState?.track,
         )
-        scheduleArtworkLookupIfMissing(missingArtwork)
+        return PersonalizedSectionsResult(
+            trendingAlbums = trendingAlbums,
+            heroSpotlight = heroState,
+            quickPicks = picks,
+            personalTrends = personalTrends,
+            insightsEnabled = insightsEnabled,
+            missingArtwork = missingArtwork,
+        )
+    }
+
+    private fun applyPersonalizedSectionsResult(result: PersonalizedSectionsResult) {
+        _personalizedTrendingAlbums.value = result.trendingAlbums
+        _heroSpotlight.value = result.heroSpotlight
+        _personalizedQuickPicks.value = result.quickPicks
+        _userTopTrends.value = result.personalTrends
+        _isShowingPersonalTrends.value = result.insightsEnabled && result.personalTrends.isNotEmpty()
+        scheduleArtworkLookupIfMissing(result.missingArtwork)
     }
 
     private fun enrichTrackArtwork(track: OnlineTrack): OnlineTrack {
@@ -763,9 +1765,11 @@ class HomeFeedViewModel @Inject constructor(
             viewModelScope.launch {
                 try {
                     val resolvedUrl = withContext(Dispatchers.IO) {
-                        val query = "${track.title} ${track.artist}".trim()
-                        val result = repository.queryCategorized(query)
-                        selectBestOnlineArtworkMatch(track, result.tracks)
+                        artworkLookupSemaphore.withPermit {
+                            val query = "${track.title} ${track.artist}".trim()
+                            val tracksResult = repository.querySongs(query)
+                            selectBestOnlineArtworkMatch(track, tracksResult)
+                        }
                     }
                     val resolved = !resolvedUrl.isNullOrBlank()
                     artworkLookupAttempts.onCompleted(
@@ -878,14 +1882,21 @@ class HomeFeedViewModel @Inject constructor(
         }
 
         // Personalized sections must NEVER inject national trendingTracks.
-        // Complement strictly with contextual radio or user's affine tracks.
+        // Complement strictly with native RDAMVM track radio or user's affine tracks.
         val seed = seedTrack ?: baseTracks.firstOrNull()
         if (seed != null && seed.artist.isNotBlank() && NetworkUtil.isConnected(context)) {
             try {
-                val radioSearch = repository.queryQuickCategorized("${seed.artist} radio")
+                val nativeRadio = repository.getTrackRadio(
+                    seedTrack = seed,
+                    maxTracks = 25,
+                    exclusionFilter = exclusionFilter,
+                )
+                val radioCandidates = nativeRadio.ifEmpty {
+                    repository.queryQuickCategorized("${seed.artist} radio").tracks
+                }
                 val filteredRadio = filterContextualRadioTracks(
                     seedTrack = seed,
-                    candidates = radioSearch.tracks,
+                    candidates = radioCandidates,
                     maxTracks = 25,
                     exclusionFilter = exclusionFilter,
                 )
@@ -902,7 +1913,7 @@ class HomeFeedViewModel @Inject constructor(
             }
         }
 
-        for (t in _favoriteArtistTracks.value + _becauseYouListenTracks.value + _personalizedQuickPicks.value) {
+        for (t in _multiSeedDiscoveryTracks.value + _favoriteArtistTracks.value + _becauseYouListenTracks.value + _personalizedQuickPicks.value) {
             if (isValidMusicTrack(t) && !exclusionFilter.isTrackExcluded(t) && seenIds.add(t.id)) {
                 result.add(t)
                 if (result.size >= 25) break
@@ -914,24 +1925,40 @@ class HomeFeedViewModel @Inject constructor(
     private suspend fun fetchContextualRadioTracks(seedTrack: OnlineTrack): List<OnlineTrack> {
         val collected = mutableListOf<OnlineTrack>()
         val seedArtist = seedTrack.artist.trim()
+        val exclusionFilter = exclusionManager.filter.value
 
-        if (NetworkUtil.isConnected(context) && seedArtist.isNotBlank()) {
+        if (NetworkUtil.isConnected(context) && (seedTrack.title.isNotBlank() || seedArtist.isNotBlank())) {
             try {
-                val radioResult = repository.queryQuickCategorized("$seedArtist radio")
-                collected.addAll(radioResult.tracks)
+                val nativeRadio = repository.getTrackRadio(
+                    seedTrack = seedTrack,
+                    maxTracks = 25,
+                    exclusionFilter = exclusionFilter,
+                )
+                collected.addAll(nativeRadio)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                L.w(e, "Radio search failed for %s", seedArtist)
+                L.w(e, "Watch-next RDAMVM radio failed for %s", seedTrack.title)
             }
 
-            if (collected.size < 15) {
+            if (collected.size < 15 && seedArtist.isNotBlank()) {
+                try {
+                    val radioResult = repository.queryQuickCategorized("$seedArtist radio")
+                    collected.addAll(radioResult.tracks)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    L.w(e, "Radio search fallback failed for %s", seedArtist)
+                }
+            }
+
+            if (collected.size < 15 && seedArtist.isNotBlank()) {
                 try {
                     val artistSearch = repository.queryQuickCategorized(seedArtist)
                     collected.addAll(artistSearch.tracks)
                     val artistId = artistSearch.artists.firstOrNull()?.id
                     if (collected.size < 15 && !artistId.isNullOrBlank()) {
-                        val detail = repository.browseArtist(artistId, recordRecent = false)
+                        val detail = repository.browseArtistOverview(artistId)
                         collected.addAll(detail.topSongs)
                         for (related in detail.relatedArtists.take(3)) {
                             if (collected.size >= 15) break
@@ -954,13 +1981,17 @@ class HomeFeedViewModel @Inject constructor(
 
         // Offline or sparse backfill: stay strictly within user's affinity pools, NEVER trendingTracks
         val normSeedArtist = SongMatcher.normalizeArtist(seedArtist)
-        val sameArtistLocal = (_becauseYouListenTracks.value + _favoriteArtistTracks.value + _personalizedQuickPicks.value)
-            .filter { cand ->
-                val normCand = SongMatcher.normalizeArtist(cand.artist)
-                normCand.isNotEmpty() && normSeedArtist.isNotEmpty() &&
-                    (normCand == normSeedArtist || normCand.contains(normSeedArtist))
-            }
+        val pool = _multiSeedDiscoveryTracks.value +
+            _becauseYouListenTracks.value +
+            _favoriteArtistTracks.value +
+            _personalizedQuickPicks.value
+        val sameArtistLocal = pool.filter { cand ->
+            val normCand = SongMatcher.normalizeArtist(cand.artist)
+            normCand.isNotEmpty() && normSeedArtist.isNotEmpty() &&
+                (normCand == normSeedArtist || normCand.contains(normSeedArtist))
+        }
         collected.addAll(sameArtistLocal)
+        collected.addAll(_multiSeedDiscoveryTracks.value)
         collected.addAll(_becauseYouListenTracks.value)
         collected.addAll(_favoriteArtistTracks.value)
         collected.addAll(_personalizedQuickPicks.value)
@@ -973,7 +2004,7 @@ class HomeFeedViewModel @Inject constructor(
         viewModelScope.launch {
             _loadingTrackId.value = track.id
             try {
-                val targetSong = resolveToPlayableSong(track)
+                val targetSong = withContext(Dispatchers.Default) { resolveToPlayableSong(track) }
                 playbackModel.play(targetSong, listOf(targetSong))
                 val targetUid = targetSong.uid.toString()
 
@@ -987,8 +2018,9 @@ class HomeFeedViewModel @Inject constructor(
                     )
                     val extraTracks = orderedTracks.filter { it.id != track.id }
                     if (extraTracks.isEmpty()) return@launchQueueEnrichment
+                    val extraSongs = withContext(Dispatchers.Default) { extraTracks.map { toSong(it) } }
                     if (isSameActiveTrack(playbackModel.song.value, track.id, targetUid)) {
-                        playbackModel.addToQueue(extraTracks.map { toSong(it) })
+                        playbackModel.addToQueue(extraSongs)
                         playbackJobCoordinator.scheduleTrackPrefetch(
                             scope = viewModelScope,
                             tracks = extraTracks,
@@ -1022,14 +2054,17 @@ class HomeFeedViewModel @Inject constructor(
         viewModelScope.launch {
             _loadingTrackId.value = track.id
             try {
-                val targetSong = resolveToPlayableSong(track)
-                val queue = sectionTracks.map { t ->
-                    if (t.id == track.id) targetSong else toSong(t)
-                }
-                val immediateQueue = if (queue.any { it.uid.toString() == targetSong.uid.toString() }) {
-                    queue
-                } else {
-                    listOf(targetSong) + queue
+                val (targetSong, immediateQueue) = withContext(Dispatchers.Default) {
+                    val resolved = resolveToPlayableSong(track)
+                    val queue = sectionTracks.map { t ->
+                        if (t.id == track.id) resolved else toSong(t)
+                    }
+                    val finalQueue = if (queue.any { it.uid.toString() == resolved.uid.toString() }) {
+                        queue
+                    } else {
+                        listOf(resolved) + queue
+                    }
+                    resolved to finalQueue
                 }
 
                 playbackModel.play(targetSong, immediateQueue)
@@ -1055,8 +2090,9 @@ class HomeFeedViewModel @Inject constructor(
                         )
                         val extraTracks = enrichedTracks.filter { it.id !in existingIds }
                         if (extraTracks.isEmpty()) return@launchQueueEnrichment
+                        val extraSongs = withContext(Dispatchers.Default) { extraTracks.map { toSong(it) } }
                         if (isSameActiveTrack(playbackModel.song.value, track.id, targetUid)) {
-                            playbackModel.addToQueue(extraTracks.map { toSong(it) })
+                            playbackModel.addToQueue(extraSongs)
                             if (selectUpcomingTracksForPrefetch(sectionTracks, track.id).isEmpty()) {
                                 playbackJobCoordinator.scheduleTrackPrefetch(
                                     scope = viewModelScope,
@@ -1241,6 +2277,8 @@ class HomeFeedViewModel @Inject constructor(
 
     companion object {
         private const val THIRTY_DAYS_MS = 30L * 24L * 60L * 60L * 1000L
+        internal const val INITIAL_PERSONALIZATION_TIMEOUT_MS = 4500L
+        private const val REACTIVE_REBUILD_DEBOUNCE_MS = 60L
 
         internal fun artworkLookupKey(track: OnlineTrack): String =
             "${SongMatcher.normalizeTitle(track.title)}|${SongMatcher.normalizeArtist(track.artist)}"
@@ -1371,9 +2409,35 @@ class HomeFeedViewModel @Inject constructor(
             return representative.toOnlineTrack()
         }
 
+        private fun primaryArtistKey(rawArtist: String): String {
+            val primary = OnDeviceAffinityEngine.splitArtistCredits(rawArtist)
+                .firstOrNull()?.first ?: rawArtist
+            return SongMatcher.normalizeArtist(primary).ifBlank { rawArtist.trim().lowercase() }
+        }
+
+        private fun addUniqueTrackWithArtistCap(
+            target: MutableList<OnlineTrack>,
+            seenIds: MutableSet<String>,
+            seenKeys: MutableSet<String>,
+            artistCounts: MutableMap<String, Int>,
+            maxPerArtist: Int,
+            track: OnlineTrack,
+        ): Boolean {
+            if (!isValidMusicTrack(track)) return false
+            val artistKey = primaryArtistKey(track.artist)
+            if (maxPerArtist > 0 && artistKey.isNotEmpty() && (artistCounts[artistKey] ?: 0) >= maxPerArtist) {
+                return false
+            }
+            if (!addUniqueTrack(target, seenIds, seenKeys, track)) return false
+            if (artistKey.isNotEmpty()) {
+                artistCounts[artistKey] = (artistCounts[artistKey] ?: 0) + 1
+            }
+            return true
+        }
+
         /**
-         * Scores recent local playback records by contextual affinity (all-time plays + time-of-day
-         * boost + day-of-week boost) and fills any remaining slots with editorial feed tracks.
+         * Scores familiar local playback records by 14-day exponential decay, completion ratio,
+         * and time-of-day/day-of-week habit boost, filling any remaining slots with editorial tracks.
          */
         internal fun scoreAndSelectQuickAccessTracks(
             records: List<PlaybackRecord>,
@@ -1383,28 +2447,30 @@ class HomeFeedViewModel @Inject constructor(
             insightsEnabled: Boolean = true,
             maxTracks: Int = 5,
             exclusionFilter: RecommendationExclusionFilter = RecommendationExclusionFilter.EMPTY,
+            favoritedTracks: List<OnlineTrack> = emptyList(),
+            downloadedTracks: List<OnlineTrack> = emptyList(),
+            nowMs: Long = records.maxOfOrNull { it.timestamp }?.coerceAtLeast(1L) ?: System.currentTimeMillis(),
+            precomputedSnapshot: AffinitySnapshot? = null,
         ): List<OnlineTrack> {
             val selected = mutableListOf<OnlineTrack>()
             val seenIds = mutableSetOf<String>()
             val seenKeys = mutableSetOf<String>()
 
-            if (insightsEnabled && records.isNotEmpty()) {
-                val ranked = groupValidPlaybackRecords(records).map { group ->
-                    val allTimePlays = group.size
-                    val timeOfDayPlays = group.count { it.timeOfDay == currentTimeOfDay }
-                    val dayOfWeekPlays = group.count { it.dayOfWeek == currentDayOfWeek }
-                    val score = (allTimePlays * 1.0) + (timeOfDayPlays * 2.5) + (dayOfWeekPlays * 1.5)
-                    val latestTs = group.maxOf { it.timestamp }
-                    Triple(pickRepresentativeTrack(group), score, latestTs)
-                }.sortedWith(
-                    compareByDescending<Triple<OnlineTrack, Double, Long>> { it.second }
-                        .thenByDescending { it.third }
+            if (insightsEnabled && (records.isNotEmpty() || favoritedTracks.isNotEmpty() || downloadedTracks.isNotEmpty())) {
+                val snapshot = precomputedSnapshot ?: OnDeviceAffinityEngine.buildSnapshot(
+                    records = records,
+                    favoritedTracks = favoritedTracks,
+                    downloadedTracks = downloadedTracks,
+                    nowMs = nowMs,
+                    currentTimeOfDay = currentTimeOfDay,
+                    currentDayOfWeek = currentDayOfWeek,
+                    insightsEnabled = true,
+                    exclusionFilter = exclusionFilter,
                 )
-
-                for ((track, _, _) in ranked) {
+                for (item in snapshot.contextualFamiliarTracks) {
                     if (selected.size >= maxTracks) break
-                    if (exclusionFilter.isTrackExcluded(track)) continue
-                    addUniqueTrack(selected, seenIds, seenKeys, track)
+                    if (exclusionFilter.isTrackExcluded(item.track)) continue
+                    addUniqueTrack(selected, seenIds, seenKeys, item.track)
                 }
             }
 
@@ -1419,11 +2485,9 @@ class HomeFeedViewModel @Inject constructor(
         }
 
         /**
-         * Returns the prioritized list of seed artists across 4 tiers:
-         * 1. Favorite artists
-         * 2. Verified playback records (>= [minPlays] since [sinceTimestampMs])
-         * 3. Cached streaming tracks
-         * 4. Recently explored artists
+         * Returns the prioritized list of seed artists using [OnDeviceAffinityEngine] across
+         * favorite artists, favorited/downloaded songs, time-decayed playback records, cached tracks,
+         * and recently explored artists without letting favorites starve active playback history.
          */
         internal fun selectSeedArtistsList(
             records: List<PlaybackRecord>,
@@ -1435,57 +2499,32 @@ class HomeFeedViewModel @Inject constructor(
             recentArtists: List<OnlineArtistSummary> = emptyList(),
             maxArtists: Int = 3,
             exclusionFilter: RecommendationExclusionFilter = RecommendationExclusionFilter.EMPTY,
+            favoritedTracks: List<OnlineTrack> = emptyList(),
+            downloadedTracks: List<OnlineTrack> = emptyList(),
+            nowMs: Long = maxOf(
+                records.maxOfOrNull { it.timestamp } ?: 0L,
+                cachedTracks.maxOfOrNull { it.lastPlayedMs } ?: 0L,
+                sinceTimestampMs,
+            ).coerceAtLeast(1L),
         ): List<String> {
             if (!insightsEnabled) return emptyList()
-            val result = mutableListOf<String>()
-            val seen = mutableSetOf<String>()
-
-            fun addArtist(name: String?, id: String? = null) {
-                val trimmed = name?.trim() ?: return
-                if (trimmed.isNotBlank() &&
-                    !exclusionFilter.isSeedArtistExcluded(trimmed, id) &&
-                    seen.add(trimmed.lowercase())
-                ) {
-                    result.add(trimmed)
-                }
-            }
-
-            // Tier 1: User's explicitly favorited artists
-            favoriteArtists.forEach { if (result.size < maxArtists) addArtist(it.name, it.id) }
-
-            // Tier 2: Verified playback records
-            if (result.size < maxArtists && records.isNotEmpty()) {
-                records
-                    .filter { it.timestamp >= sinceTimestampMs && it.artist.isNotBlank() }
-                    .groupBy { it.artist.trim() }
-                    .mapValues { (_, list) -> list.size to (list.maxOfOrNull { it.timestamp } ?: 0L) }
-                    .filter { it.value.first >= minPlays }
-                    .entries
-                    .sortedWith(
-                        compareByDescending<Map.Entry<String, Pair<Int, Long>>> { it.value.first }
-                            .thenByDescending { it.value.second }
-                    )
-                    .forEach { if (result.size < maxArtists) addArtist(it.key) }
-            }
-
-            // Tier 3: Cached streaming tracks
-            if (result.size < maxArtists && cachedTracks.isNotEmpty()) {
-                cachedTracks
-                    .filter { it.artist.isNotBlank() }
-                    .groupBy { it.artist.trim() }
-                    .mapValues { (_, list) -> list.sumOf { it.playCount } to (list.maxOfOrNull { it.lastPlayedMs } ?: 0L) }
-                    .entries
-                    .sortedWith(
-                        compareByDescending<Map.Entry<String, Pair<Int, Long>>> { it.value.first }
-                            .thenByDescending { it.value.second }
-                    )
-                    .forEach { if (result.size < maxArtists) addArtist(it.key) }
-            }
-
-            // Tier 4: Recently explored artists
-            recentArtists.forEach { if (result.size < maxArtists) addArtist(it.name, it.id) }
-
-            return result
+            val snapshot = OnDeviceAffinityEngine.buildSnapshot(
+                records = records,
+                favoriteArtists = favoriteArtists,
+                favoritedTracks = favoritedTracks,
+                downloadedTracks = downloadedTracks,
+                cachedTracks = cachedTracks,
+                recentArtists = recentArtists,
+                nowMs = nowMs,
+                sinceTimestampMs = sinceTimestampMs,
+                insightsEnabled = true,
+                exclusionFilter = exclusionFilter,
+            )
+            return OnDeviceAffinityEngine.selectSeedArtists(
+                snapshot = snapshot,
+                minPlays = minPlays,
+                maxArtists = maxArtists,
+            ).map { it.displayName }
         }
 
         /**
@@ -1511,6 +2550,80 @@ class HomeFeedViewModel @Inject constructor(
             maxArtists = 1,
             exclusionFilter = exclusionFilter,
         ).firstOrNull()
+
+        /**
+         * Interleaves album buckets in round-robin order across active seed artists and similar
+         * artists so no single artist monopolizes leading carousel slots.
+         */
+        internal fun interleaveRoundRobinAlbums(
+            albumBuckets: List<List<OnlineAlbumSummary>>,
+            maxAlbums: Int = 15,
+            exclusionFilter: RecommendationExclusionFilter = RecommendationExclusionFilter.EMPTY,
+        ): List<OnlineAlbumSummary> {
+            if (albumBuckets.isEmpty() || maxAlbums <= 0) return emptyList()
+            val result = mutableListOf<OnlineAlbumSummary>()
+            val seenIds = mutableSetOf<String>()
+            val seenTitles = mutableSetOf<String>()
+            val maxDepth = albumBuckets.maxOfOrNull { it.size } ?: 0
+
+            for (round in 0 until maxDepth) {
+                for (bucket in albumBuckets) {
+                    if (result.size >= maxAlbums) return result
+                    val album = bucket.getOrNull(round) ?: continue
+                    if (album.id.isBlank() || album.title.isBlank()) continue
+                    if (exclusionFilter.isAlbumExcluded(album)) continue
+                    val normTitle = album.title.trim().lowercase()
+                    if (seenIds.add(album.id) && seenTitles.add(normTitle)) {
+                        result.add(album)
+                    }
+                }
+            }
+            return result
+        }
+
+        /**
+         * Blends verified, non-excluded related artists from active user seeds ahead of catalog
+         * popular artists while omitting artists already saved in "Tus Artistas".
+         */
+        internal fun blendPopularAndRecommendedArtists(
+            recommendedArtists: List<OnlineArtistSummary>,
+            catalogPopularArtists: List<OnlineArtistSummary>,
+            favoriteArtists: List<OnlineArtistSummary> = emptyList(),
+            insightsEnabled: Boolean = true,
+            maxArtists: Int = 20,
+            exclusionFilter: RecommendationExclusionFilter = RecommendationExclusionFilter.EMPTY,
+        ): List<OnlineArtistSummary> {
+            val favIds = favoriteArtists.map { it.id.trim() }.filter { it.isNotEmpty() }.toSet()
+            val favNormNames = favoriteArtists.map { SongMatcher.normalizeArtist(it.name) }.filter { it.isNotEmpty() }.toSet()
+            val result = mutableListOf<OnlineArtistSummary>()
+            val seenIds = mutableSetOf<String>()
+            val seenNames = mutableSetOf<String>()
+
+            fun addIfEligible(artist: OnlineArtistSummary, skipFavorites: Boolean) {
+                if (result.size >= maxArtists) return
+                if (artist.id.isBlank() || artist.name.isBlank() || artist.avatarUrl.isNullOrBlank()) return
+                if (exclusionFilter.isArtistExcluded(artist.id, artist.name)) return
+                val normName = SongMatcher.normalizeArtist(artist.name)
+                if (skipFavorites && (artist.id.trim() in favIds || (normName.isNotEmpty() && normName in favNormNames))) {
+                    return
+                }
+                if (seenIds.add(artist.id) && seenNames.add(normName.ifEmpty { artist.name.trim().lowercase() })) {
+                    result.add(artist)
+                }
+            }
+
+            if (insightsEnabled) {
+                for (artist in recommendedArtists) {
+                    if (result.size >= maxArtists) break
+                    addIfEligible(artist, skipFavorites = true)
+                }
+            }
+            for (artist in catalogPopularArtists) {
+                if (result.size >= maxArtists) break
+                addIfEligible(artist, skipFavorites = false)
+            }
+            return result
+        }
 
         /**
          * Blends albums associated with the user's preferred artists ahead of catalog trending albums,
@@ -1616,8 +2729,9 @@ class HomeFeedViewModel @Inject constructor(
         }
 
         /**
-         * Builds "Quick Picks" prioritized from user playback history and favorite/contextual
-         * artist tracks, falling back to catalog quick picks when local activity is sparse.
+         * Builds "Quick Picks" blending ~70% multi-seed contextual discovery tracks with ~30%
+         * familiar tracks (disjoint from [excludeTrackIds] and capped at [maxPerArtist]),
+         * falling back to catalog quick picks when local activity is sparse.
          */
         internal fun buildPersonalizedQuickPicks(
             records: List<PlaybackRecord>,
@@ -1626,40 +2740,89 @@ class HomeFeedViewModel @Inject constructor(
             insightsEnabled: Boolean = true,
             maxTracks: Int = 24,
             exclusionFilter: RecommendationExclusionFilter = RecommendationExclusionFilter.EMPTY,
+            discoveryTracks: List<OnlineTrack> = emptyList(),
+            excludeTrackIds: Set<String> = emptySet(),
+            maxPerArtist: Int = 2,
+            favoritedTracks: List<OnlineTrack> = emptyList(),
+            downloadedTracks: List<OnlineTrack> = emptyList(),
+            nowMs: Long = records.maxOfOrNull { it.timestamp }?.coerceAtLeast(1L) ?: System.currentTimeMillis(),
+            precomputedSnapshot: AffinitySnapshot? = null,
         ): List<OnlineTrack> {
             val result = mutableListOf<OnlineTrack>()
             val seenIds = mutableSetOf<String>()
             val seenKeys = mutableSetOf<String>()
+            val artistCounts = mutableMapOf<String, Int>()
 
-            if (insightsEnabled && (records.isNotEmpty() || favoriteAndContextualTracks.isNotEmpty())) {
-                val rankedHistory = groupValidPlaybackRecords(records)
-                    .map { group ->
-                        Triple(pickRepresentativeTrack(group), group.size, group.maxOf { it.timestamp })
+            fun addPick(track: OnlineTrack): Boolean {
+                if (track.id in excludeTrackIds) return false
+                if (exclusionFilter.isTrackExcluded(track)) return false
+                return addUniqueTrackWithArtistCap(
+                    target = result,
+                    seenIds = seenIds,
+                    seenKeys = seenKeys,
+                    artistCounts = artistCounts,
+                    maxPerArtist = maxPerArtist,
+                    track = track,
+                )
+            }
+
+            if (insightsEnabled && (records.isNotEmpty() || favoriteAndContextualTracks.isNotEmpty() || discoveryTracks.isNotEmpty() || favoritedTracks.isNotEmpty() || downloadedTracks.isNotEmpty())) {
+                val snapshot = precomputedSnapshot ?: OnDeviceAffinityEngine.buildSnapshot(
+                    records = records,
+                    favoritedTracks = favoritedTracks,
+                    downloadedTracks = downloadedTracks,
+                    nowMs = nowMs,
+                    insightsEnabled = true,
+                    exclusionFilter = exclusionFilter,
+                )
+                val rankedFamiliar = snapshot.rankedFamiliarTracks
+                    .map { it.track }
+                    .filterNot { it.id in excludeTrackIds || exclusionFilter.isTrackExcluded(it) }
+
+                val validDiscovery = (discoveryTracks + favoriteAndContextualTracks)
+                    .filter(::isValidMusicTrack)
+                    .filterNot { it.id in excludeTrackIds || exclusionFilter.isTrackExcluded(it) }
+                    .distinctBy { it.id }
+
+                if (discoveryTracks.isNotEmpty()) {
+                    // ~70% discovery (2 discovery : 1 familiar)
+                    val familiarBudget = min(rankedFamiliar.size, maxOf(1, (maxTracks * 3) / 10))
+                    val cappedFamiliar = rankedFamiliar.take(familiarBudget)
+                    var dIdx = 0
+                    var fIdx = 0
+                    while (result.size < maxTracks && (dIdx < validDiscovery.size || fIdx < cappedFamiliar.size)) {
+                        var addedDiscovery = 0
+                        while (addedDiscovery < 2 && result.size < maxTracks && dIdx < validDiscovery.size) {
+                            if (addPick(validDiscovery[dIdx++])) addedDiscovery++
+                        }
+                        if (result.size < maxTracks && fIdx < cappedFamiliar.size) {
+                            addPick(cappedFamiliar[fIdx++])
+                        }
                     }
-                    .sortedWith(
-                        compareByDescending<Triple<OnlineTrack, Int, Long>> { it.second }
-                            .thenByDescending { it.third }
-                    )
-                    .map { it.first }
-                    .filterNot(exclusionFilter::isTrackExcluded)
-
-                val validContextual = favoriteAndContextualTracks.filterNot(exclusionFilter::isTrackExcluded)
-
-                var hIdx = 0
-                var cIdx = 0
-                while (result.size < maxTracks && (hIdx < rankedHistory.size || cIdx < validContextual.size)) {
-                    if (hIdx < rankedHistory.size) {
-                        addUniqueTrack(result, seenIds, seenKeys, rankedHistory[hIdx++])
+                    // Top up from remaining discovery or familiar tracks if artist cap skipped earlier items
+                    while (result.size < maxTracks && dIdx < validDiscovery.size) {
+                        addPick(validDiscovery[dIdx++])
                     }
-                    if (result.size < maxTracks && cIdx < validContextual.size) {
-                        addUniqueTrack(result, seenIds, seenKeys, validContextual[cIdx++])
+                    while (result.size < maxTracks && fIdx < rankedFamiliar.size) {
+                        addPick(rankedFamiliar[fIdx++])
+                    }
+                } else {
+                    var hIdx = 0
+                    var cIdx = 0
+                    while (result.size < maxTracks && (hIdx < rankedFamiliar.size || cIdx < validDiscovery.size)) {
+                        if (hIdx < rankedFamiliar.size) {
+                            addPick(rankedFamiliar[hIdx++])
+                        }
+                        if (result.size < maxTracks && cIdx < validDiscovery.size) {
+                            addPick(validDiscovery[cIdx++])
+                        }
                     }
                 }
             }
 
             for (track in catalogQuickPicks) {
                 if (result.size >= maxTracks) break
-                if (exclusionFilter.isTrackExcluded(track)) continue
+                if (track.id in excludeTrackIds || exclusionFilter.isTrackExcluded(track)) continue
                 addUniqueTrack(result, seenIds, seenKeys, track)
             }
 
@@ -1722,7 +2885,8 @@ class HomeFeedViewModel @Inject constructor(
         }
 
         /**
-         * Ranks the user's most played tracks from on-device playback records for personal Top Charts.
+         * Ranks the user's most played tracks from on-device playback records for personal Top Charts
+         * using 14-day exponential decay and completion ratio (100% familiar).
          * Returns empty list when history is absent or insights are disabled (triggering cold-start fallback).
          */
         internal fun buildUserTopTrends(
@@ -1730,26 +2894,24 @@ class HomeFeedViewModel @Inject constructor(
             insightsEnabled: Boolean = true,
             maxTracks: Int = 20,
             exclusionFilter: RecommendationExclusionFilter = RecommendationExclusionFilter.EMPTY,
+            nowMs: Long = records.maxOfOrNull { it.timestamp }?.coerceAtLeast(1L) ?: System.currentTimeMillis(),
+            precomputedSnapshot: AffinitySnapshot? = null,
         ): List<OnlineTrack> {
             if (!insightsEnabled || records.isEmpty()) return emptyList()
             val result = mutableListOf<OnlineTrack>()
             val seenIds = mutableSetOf<String>()
             val seenKeys = mutableSetOf<String>()
 
-            val ranked = groupValidPlaybackRecords(records)
-                .map { group ->
-                    Triple(pickRepresentativeTrack(group), group.size, group.maxOf { it.timestamp })
-                }
-                .sortedWith(
-                    compareByDescending<Triple<OnlineTrack, Int, Long>> { it.second }
-                        .thenByDescending { it.third }
-                )
-                .map { it.first }
-                .filterNot(exclusionFilter::isTrackExcluded)
+            val snapshot = precomputedSnapshot ?: OnDeviceAffinityEngine.buildSnapshot(
+                records = records,
+                nowMs = nowMs,
+                insightsEnabled = true,
+                exclusionFilter = exclusionFilter,
+            )
 
-            for (track in ranked) {
+            for (item in snapshot.rankedFamiliarTracks) {
                 if (result.size >= maxTracks) break
-                addUniqueTrack(result, seenIds, seenKeys, track)
+                addUniqueTrack(result, seenIds, seenKeys, item.track)
             }
             return result
         }
@@ -1757,7 +2919,9 @@ class HomeFeedViewModel @Inject constructor(
         /**
          * Selects the Hero Spotlight track dynamically:
          * - Cold-start (no playback history or insights disabled): national trending #1.
-         * - With listening history: personalized recommendation adapted to the time of day.
+         * - With listening history: personalized fresh discovery track from the active time-of-day
+         *   seed's contextual radio (disjoint from [quickAccessTrackIds]), falling back to a
+         *   time-matched familiar record when offline.
          */
         internal fun selectHeroSpotlight(
             records: List<PlaybackRecord>,
@@ -1768,6 +2932,10 @@ class HomeFeedViewModel @Inject constructor(
             currentDayOfWeek: Int,
             insightsEnabled: Boolean = true,
             exclusionFilter: RecommendationExclusionFilter = RecommendationExclusionFilter.EMPTY,
+            timeBucketDiscoveryTracks: List<OnlineTrack> = emptyList(),
+            quickAccessTrackIds: Set<String> = emptySet(),
+            nowMs: Long = records.maxOfOrNull { it.timestamp }?.coerceAtLeast(1L) ?: System.currentTimeMillis(),
+            precomputedSnapshot: AffinitySnapshot? = null,
         ): HeroSpotlightState? {
             val timeBadgeRes = when (currentTimeOfDay) {
                 PlaybackRecord.TIME_MORNING -> org.nov0caina.sounder.R.string.lbl_hero_spotlight_time_morning
@@ -1775,28 +2943,40 @@ class HomeFeedViewModel @Inject constructor(
                 else -> org.nov0caina.sounder.R.string.lbl_hero_spotlight_time_evening
             }
 
-            if (insightsEnabled && (records.isNotEmpty() || becauseYouListenTracks.isNotEmpty() || favoriteArtistTracks.isNotEmpty())) {
+            if (insightsEnabled && (records.isNotEmpty() || becauseYouListenTracks.isNotEmpty() || favoriteArtistTracks.isNotEmpty() || timeBucketDiscoveryTracks.isNotEmpty())) {
+                val validTimeDiscovery = timeBucketDiscoveryTracks
+                    .filter(::isValidMusicTrack)
+                    .filterNot(exclusionFilter::isTrackExcluded)
                 val validPersonalized = (becauseYouListenTracks + favoriteArtistTracks)
                     .filter(::isValidMusicTrack)
                     .filterNot(exclusionFilter::isTrackExcluded)
-                val timeMatchedRecord = groupValidPlaybackRecords(records)
-                    .map { group ->
-                        val timeMatches = group.count { it.timeOfDay == currentTimeOfDay }
-                        val dayMatches = group.count { it.dayOfWeek == currentDayOfWeek }
-                        val score = (group.size * 1.0) + (timeMatches * 3.0) + (dayMatches * 1.5)
-                        val latestTs = group.maxOf { it.timestamp }
-                        Triple(pickRepresentativeTrack(group), score, latestTs)
-                    }
-                    .sortedWith(
-                        compareByDescending<Triple<OnlineTrack, Double, Long>> { it.second }
-                            .thenByDescending { it.third }
-                    )
-                    .map { it.first }
+
+                val snapshot = precomputedSnapshot ?: OnDeviceAffinityEngine.buildSnapshot(
+                    records = records,
+                    nowMs = nowMs,
+                    currentTimeOfDay = currentTimeOfDay,
+                    currentDayOfWeek = currentDayOfWeek,
+                    insightsEnabled = true,
+                    exclusionFilter = exclusionFilter,
+                )
+                val playedKeys = snapshot.trackScoreByKey.keys
+                val timeMatchedRecord = snapshot.contextualFamiliarTracks
+                    .map { it.track }
                     .firstOrNull { !exclusionFilter.isTrackExcluded(it) }
 
-                val spotlightTrack = validPersonalized.firstOrNull { cand ->
-                    cand.id != timeMatchedRecord?.id
-                } ?: timeMatchedRecord ?: validPersonalized.firstOrNull()
+                val freshTimeRadioCandidate = validTimeDiscovery.firstOrNull { cand ->
+                    cand.id !in quickAccessTrackIds &&
+                        OnDeviceAffinityEngine.trackAffinityKey(cand.title, cand.artist) !in playedKeys
+                } ?: validTimeDiscovery.firstOrNull { cand ->
+                    cand.id !in quickAccessTrackIds && cand.id != timeMatchedRecord?.id
+                } ?: validTimeDiscovery.firstOrNull { it.id !in quickAccessTrackIds }
+
+                val spotlightTrack = freshTimeRadioCandidate
+                    ?: validPersonalized.firstOrNull { cand ->
+                        cand.id !in quickAccessTrackIds && cand.id != timeMatchedRecord?.id
+                    }
+                    ?: timeMatchedRecord
+                    ?: validPersonalized.firstOrNull()
 
                 if (spotlightTrack != null) {
                     return HeroSpotlightState(

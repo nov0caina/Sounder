@@ -37,11 +37,17 @@ class ArtistOfficialPhotoFetcher
 constructor(
     private val innerTubeClient: InnerTubeClient,
     private val artistCoverResolver: ArtistCoverResolver,
+    baseHttpClient: OkHttpClient? = null,
 ) {
+    internal constructor(
+        innerTubeClient: InnerTubeClient,
+        artistCoverResolver: ArtistCoverResolver,
+    ) : this(innerTubeClient, artistCoverResolver, null)
+
     internal var customHttpGet: (suspend (String) -> String?)? = null
 
     private val httpClient =
-        OkHttpClient.Builder()
+        (baseHttpClient?.newBuilder() ?: OkHttpClient.Builder())
             .connectTimeout(4, TimeUnit.SECONDS)
             .readTimeout(4, TimeUnit.SECONDS)
             .build()

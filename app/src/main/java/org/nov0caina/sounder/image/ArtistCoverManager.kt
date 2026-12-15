@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Looper
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -13,9 +14,17 @@ import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import timber.log.Timber as L
@@ -49,8 +58,11 @@ object ArtistCoverManager {
     private const val METADATA_FILE_NAME = "metadata.json"
     private const val MAX_COVER_DIMENSION = 640
     private const val JPEG_QUALITY = 90
+    private const val PERSIST_DEBOUNCE_MS = 250L
+    private const val MAX_NORMALIZED_KEY_CACHE = 4096
     const val NOT_FOUND_TTL_MS = 7L * 24L * 60L * 60L * 1000L
 
+    private val WHITESPACE_REGEX = Regex("\\s+")
     private val PLACEHOLDER_NAMES = setOf(
         "unknown",
         "unknown artist",
@@ -63,24 +75,72 @@ object ArtistCoverManager {
 
     private val revisionCounter = AtomicLong(0L)
     private val _coverChanges = MutableStateFlow(0L)
+    private val _bulkCoverChanges = MutableStateFlow(0L)
+    private val _coverUpdatedKeys = MutableSharedFlow<String>(extraBufferCapacity = 64)
 
     /** Emits an incremented revision token whenever any artist photo or fallback state changes. */
     val coverChanges: StateFlow<Long> = _coverChanges
 
+    /** Emits an incremented revision token only on bulk/warmup cover refreshes without a specific key. */
+    val bulkCoverChanges: StateFlow<Long> = _bulkCoverChanges
+
+    /** Emits normalized artist keys when their cached portrait/fallback state changes. */
+    val coverUpdatedKeys: SharedFlow<String> = _coverUpdatedKeys.asSharedFlow()
+
+    private val normalizedKeyCache = ConcurrentHashMap<String, String>()
     private val signatureCache = ConcurrentHashMap<String, Long>()
     private val metadataStores = ConcurrentHashMap<String, ConcurrentHashMap<String, ArtistCoverMetadata>>()
+    private val coverFileStores = ConcurrentHashMap<String, ConcurrentHashMap<String, File>>()
+    private val warmedStores = ConcurrentHashMap.newKeySet<String>()
+    private val warmingStores = ConcurrentHashMap.newKeySet<String>()
+    private val dirtyPersistDirs = ConcurrentHashMap<String, File>()
+    private val persistJobs = ConcurrentHashMap<String, Job>()
+    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val metadataLock = Any()
+
+    private fun isAndroidMainThread(): Boolean =
+        try {
+            Looper.getMainLooper()?.thread === Thread.currentThread()
+        } catch (_: Throwable) {
+            false
+        }
 
     fun normalizeArtistName(artistName: String): String =
         Normalizer.normalize(artistName.trim(), Normalizer.Form.NFKC)
             .lowercase(Locale.ROOT)
-            .replace(Regex("\\s+"), " ")
+            .replace(WHITESPACE_REGEX, " ")
             .trim()
 
     fun normalizeKey(artistName: String): String {
+        normalizedKeyCache[artistName]?.let { return it }
         val normalized = normalizeArtistName(artistName)
+        normalizedKeyCache[normalized]?.let {
+            if (normalizedKeyCache.size < MAX_NORMALIZED_KEY_CACHE) {
+                normalizedKeyCache[artistName] = it
+            }
+            return it
+        }
         val digest = MessageDigest.getInstance("SHA-256").digest(normalized.toByteArray(Charsets.UTF_8))
-        return digest.joinToString("") { "%02x".format(it) }
+        val key = digest.joinToString("") { "%02x".format(it) }
+        if (normalizedKeyCache.size >= MAX_NORMALIZED_KEY_CACHE) {
+            normalizedKeyCache.clear()
+        }
+        normalizedKeyCache[normalized] = key
+        normalizedKeyCache[artistName] = key
+        return key
+    }
+
+    fun preloadAsync(context: Context) {
+        val baseDir = context.filesDir
+        val storeKey = baseDir.absolutePath
+        if (storeKey in warmedStores || !warmingStores.add(storeKey)) return
+        ioScope.launch {
+            try {
+                warmStoreSync(baseDir)
+            } finally {
+                warmingStores.remove(storeKey)
+            }
+        }
     }
 
     fun isPlaceholderArtistName(artistName: String?): Boolean {
@@ -101,22 +161,22 @@ object ArtistCoverManager {
 
     fun getCoverFile(baseFilesDir: File, artistName: String): File? {
         if (isPlaceholderArtistName(artistName)) return null
+        val storeKey = baseFilesDir.absolutePath
+        if (storeKey !in warmedStores) {
+            if (isAndroidMainThread()) {
+                warmStoreAsync(baseFilesDir)
+                return null
+            }
+            warmStoreSync(baseFilesDir)
+        }
         val key = normalizeKey(artistName)
-        val metadata = getOrLoadMetadataMap(baseFilesDir)[key]
+        val metadata = metadataStores[storeKey]?.get(key)
         if (metadata?.source == ArtistCoverSource.LOCAL_FALLBACK ||
             metadata?.source == ArtistCoverSource.NOT_FOUND
         ) {
-            signatureCache.remove(key)
             return null
         }
-        val file = File(File(baseFilesDir, COVERS_DIR_NAME), "$key.jpg")
-        return if (file.exists() && file.isFile && file.length() > 0L) {
-            signatureCache[key] = file.lastModified()
-            file
-        } else {
-            signatureCache.remove(key)
-            null
-        }
+        return coverFileStores[storeKey]?.get(key)
     }
 
     fun getCoverSignature(artistName: String): Long {
@@ -130,12 +190,25 @@ object ArtistCoverManager {
     fun getCoverSignature(baseFilesDir: File, artistName: String): Long =
         getCoverFile(baseFilesDir, artistName)?.lastModified() ?: 0L
 
+    private fun peekMetadataMap(
+        baseFilesDir: File
+    ): ConcurrentHashMap<String, ArtistCoverMetadata>? {
+        val storeKey = baseFilesDir.absolutePath
+        metadataStores[storeKey]?.let { return it }
+        if (isAndroidMainThread()) {
+            warmStoreAsync(baseFilesDir)
+            return null
+        }
+        warmStoreSync(baseFilesDir)
+        return metadataStores[storeKey]
+    }
+
     fun getMetadata(context: Context, artistName: String): ArtistCoverMetadata? =
         getMetadata(context.filesDir, artistName)
 
     fun getMetadata(baseFilesDir: File, artistName: String): ArtistCoverMetadata? {
         if (isPlaceholderArtistName(artistName)) return null
-        return getOrLoadMetadataMap(baseFilesDir)[normalizeKey(artistName)]
+        return peekMetadataMap(baseFilesDir)?.get(normalizeKey(artistName))
     }
 
     fun canAutoUpdate(context: Context, artistName: String): Boolean =
@@ -143,7 +216,7 @@ object ArtistCoverManager {
 
     fun canAutoUpdate(baseFilesDir: File, artistName: String): Boolean {
         if (isPlaceholderArtistName(artistName)) return false
-        val metadata = getOrLoadMetadataMap(baseFilesDir)[normalizeKey(artistName)] ?: return true
+        val metadata = peekMetadataMap(baseFilesDir)?.get(normalizeKey(artistName)) ?: return true
         return metadata.source != ArtistCoverSource.MANUAL &&
             metadata.source != ArtistCoverSource.LOCAL_FALLBACK
     }
@@ -160,7 +233,7 @@ object ArtistCoverManager {
         nowMs: Long = System.currentTimeMillis(),
     ): Boolean {
         if (isPlaceholderArtistName(artistName)) return true
-        val metadata = getOrLoadMetadataMap(baseFilesDir)[normalizeKey(artistName)] ?: return false
+        val metadata = peekMetadataMap(baseFilesDir)?.get(normalizeKey(artistName)) ?: return false
         if (metadata.source != ArtistCoverSource.NOT_FOUND) return false
         val elapsed = nowMs - metadata.lastAttemptMs
         return elapsed in 0 until NOT_FOUND_TTL_MS
@@ -250,6 +323,9 @@ object ArtistCoverManager {
                 }
                 target.setLastModified(nowMs)
                 signatureCache[key] = target.lastModified()
+                coverFileStores
+                    .getOrPut(context.filesDir.absolutePath) { ConcurrentHashMap() }[key] = target
+                warmedStores.add(context.filesDir.absolutePath)
                 val existingYtmId = getOrLoadMetadataMap(context.filesDir)[key]?.ytmArtistId
                 updateMetadataEntry(
                     baseFilesDir = context.filesDir,
@@ -262,7 +338,7 @@ object ArtistCoverManager {
                             updatedAtMs = nowMs,
                         ),
                 )
-                notifyCoverChanged()
+                notifyCoverChanged(key)
                 target
             } catch (e: Exception) {
                 L.e(e, "Failed to save manual artist cover for %s from %s", artistName, uri)
@@ -318,12 +394,13 @@ object ArtistCoverManager {
         if (hadFile) {
             file.delete()
         }
+        coverFileStores[baseFilesDir.absolutePath]?.remove(key)
         signatureCache.remove(key)
 
         return when {
             existing?.source == ArtistCoverSource.MANUAL -> {
                 removeMetadataEntry(baseFilesDir, key)
-                notifyCoverChanged()
+                notifyCoverChanged(key)
                 ArtistCoverResetResult.REVERTED_TO_AUTO
             }
             existing?.source == ArtistCoverSource.AUTO || hadFile -> {
@@ -338,25 +415,51 @@ object ArtistCoverManager {
                             updatedAtMs = nowMs,
                         ),
                 )
-                notifyCoverChanged()
+                notifyCoverChanged(key)
                 ArtistCoverResetResult.SET_LOCAL_FALLBACK
             }
             existing?.source == ArtistCoverSource.LOCAL_FALLBACK -> {
                 removeMetadataEntry(baseFilesDir, key)
-                notifyCoverChanged()
+                notifyCoverChanged(key)
                 ArtistCoverResetResult.REVERTED_TO_AUTO
             }
             else -> ArtistCoverResetResult.NO_OP
         }
     }
 
-    fun notifyCoverChanged() {
+    fun notifyCoverChanged(key: String? = null) {
+        if (!key.isNullOrBlank()) {
+            _coverUpdatedKeys.tryEmit(key)
+        } else {
+            _bulkCoverChanges.value = revisionCounter.incrementAndGet()
+        }
         _coverChanges.value = revisionCounter.incrementAndGet()
     }
 
+    internal fun flushPendingMetadataPersistence() {
+        val entries = dirtyPersistDirs.entries.toList()
+        for ((storeKey, baseDir) in entries) {
+            persistJobs.remove(storeKey)?.cancel()
+            val snapshot =
+                synchronized(metadataLock) {
+                    dirtyPersistDirs.remove(storeKey)
+                    metadataStores[storeKey]?.toMap()
+                }
+            if (snapshot != null) {
+                persistMetadataMap(baseDir, snapshot)
+            }
+        }
+    }
+
     internal fun clearMemoryCacheForTests() {
+        flushPendingMetadataPersistence()
         signatureCache.clear()
         metadataStores.clear()
+        coverFileStores.clear()
+        warmedStores.clear()
+        warmingStores.clear()
+        normalizedKeyCache.clear()
+        dirtyPersistDirs.clear()
     }
 
     private fun writeCoverBytesInternal(
@@ -375,6 +478,8 @@ object ArtistCoverManager {
             target.writeBytes(processed)
             target.setLastModified(nowMs)
             signatureCache[key] = target.lastModified()
+            coverFileStores.getOrPut(baseFilesDir.absolutePath) { ConcurrentHashMap() }[key] = target
+            warmedStores.add(baseFilesDir.absolutePath)
             val previous = getOrLoadMetadataMap(baseFilesDir)[key]
             updateMetadataEntry(
                 baseFilesDir = baseFilesDir,
@@ -387,7 +492,7 @@ object ArtistCoverManager {
                         updatedAtMs = nowMs,
                     ),
             )
-            notifyCoverChanged()
+            notifyCoverChanged(key)
             target
         } catch (e: Exception) {
             L.e(e, "Failed to write artist cover bytes for %s", artistName)
@@ -481,6 +586,43 @@ object ArtistCoverManager {
         }
     }
 
+    private fun warmStoreAsync(baseFilesDir: File) {
+        val storeKey = baseFilesDir.absolutePath
+        if (storeKey in warmedStores || !warmingStores.add(storeKey)) return
+        ioScope.launch {
+            try {
+                val hadFiles = warmStoreSync(baseFilesDir)
+                if (hadFiles) {
+                    notifyCoverChanged()
+                }
+            } finally {
+                warmingStores.remove(storeKey)
+            }
+        }
+    }
+
+    private fun warmStoreSync(baseFilesDir: File): Boolean {
+        val storeKey = baseFilesDir.absolutePath
+        if (storeKey in warmedStores) {
+            return coverFileStores[storeKey]?.isNotEmpty() == true
+        }
+        getOrLoadMetadataMap(baseFilesDir)
+        val filesMap = coverFileStores.getOrPut(storeKey) { ConcurrentHashMap() }
+        val dir = File(baseFilesDir, COVERS_DIR_NAME)
+        if (dir.exists() && dir.isDirectory) {
+            dir.listFiles()?.forEach { file ->
+                val name = file.name
+                if (file.isFile && name.endsWith(".jpg", ignoreCase = true) && file.length() > 0L) {
+                    val key = name.removeSuffix(".jpg")
+                    filesMap[key] = file
+                    signatureCache[key] = file.lastModified()
+                }
+            }
+        }
+        warmedStores.add(storeKey)
+        return filesMap.isNotEmpty()
+    }
+
     private fun getOrLoadMetadataMap(
         baseFilesDir: File
     ): ConcurrentHashMap<String, ArtistCoverMetadata> {
@@ -530,20 +672,39 @@ object ArtistCoverManager {
         key: String,
         metadata: ArtistCoverMetadata,
     ) {
+        val storeKey = baseFilesDir.absolutePath
         synchronized(metadataLock) {
             val map = getOrLoadMetadataMap(baseFilesDir)
             map[key] = metadata
-            persistMetadataMap(baseFilesDir, map)
+            scheduleDebouncedPersist(storeKey, baseFilesDir)
         }
     }
 
     private fun removeMetadataEntry(baseFilesDir: File, key: String) {
+        val storeKey = baseFilesDir.absolutePath
         synchronized(metadataLock) {
             val map = getOrLoadMetadataMap(baseFilesDir)
             if (map.remove(key) != null) {
-                persistMetadataMap(baseFilesDir, map)
+                scheduleDebouncedPersist(storeKey, baseFilesDir)
             }
         }
+    }
+
+    private fun scheduleDebouncedPersist(storeKey: String, baseFilesDir: File) {
+        dirtyPersistDirs[storeKey] = baseFilesDir
+        persistJobs[storeKey]?.cancel()
+        persistJobs[storeKey] =
+            ioScope.launch {
+                delay(PERSIST_DEBOUNCE_MS)
+                val snapshot =
+                    synchronized(metadataLock) {
+                        dirtyPersistDirs.remove(storeKey)
+                        metadataStores[storeKey]?.toMap()
+                    }
+                if (snapshot != null) {
+                    persistMetadataMap(baseFilesDir, snapshot)
+                }
+            }
     }
 
     private fun persistMetadataMap(

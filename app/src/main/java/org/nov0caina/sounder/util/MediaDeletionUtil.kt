@@ -277,12 +277,22 @@ object MediaDeletionUtil {
         scanPaths(context, paths)
     }
 
-    fun deleteAlbumFiles(context: Context, album: Album): Int {
+    fun isSounderDownloadedSong(context: Context, song: Song): Boolean {
+        if (song is OnlineSong) return false
+        if (song.path.components.toString().contains("Sounder", ignoreCase = true)) return true
+        val resolved = resolveSongFile(context, song)
+        return resolved?.absolutePath?.contains("Sounder", ignoreCase = true) == true
+    }
+
+    fun deleteAlbumFiles(context: Context, album: Album): Int =
+        deleteSongFiles(context, album.songs)
+
+    fun deleteSongFiles(context: Context, songs: Collection<Song>): Int {
         var count = 0
         val deletedByDir = linkedMapOf<File, MutableList<Pair<File, String?>>>()
         val pathsToScan = mutableListOf<String>()
 
-        for (song in album.songs) {
+        for (song in songs) {
             if (song is OnlineSong) continue
             var fileDeleted = false
             var mediaStoreDeleted = false
@@ -340,7 +350,7 @@ object MediaDeletionUtil {
                     }
                 }
             } catch (t: Throwable) {
-                L.e(t, "Error cleaning up album directory: %s", dir.absolutePath)
+                L.e(t, "Error cleaning up directory: %s", dir.absolutePath)
             }
         }
 
