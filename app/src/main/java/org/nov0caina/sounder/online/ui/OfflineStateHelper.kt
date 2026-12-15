@@ -1,9 +1,15 @@
 package org.nov0caina.sounder.online.ui
 
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Context
+import android.view.View
+import android.view.ViewStub
+import android.view.animation.AccelerateDecelerateInterpolator
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.core.view.isVisible
 import com.google.android.material.navigation.NavigationBarView
 import com.google.android.material.snackbar.Snackbar
 import org.nov0caina.sounder.R
@@ -116,6 +122,33 @@ object OfflineStateHelper {
         return initialProposal
     }
 
+    /**
+     * Inflates [stub] on first offline display, wires listeners once via [setup] without double-advancing
+     * [proposal_index], or advances the proposal on subsequent offline transitions.
+     */
+    fun showOrInflate(
+        existingBinding: LayoutOfflineStateBinding?,
+        stub: ViewStub,
+        customError: String? = null,
+        onInflated: (LayoutOfflineStateBinding) -> Unit,
+        onRetry: () -> Unit,
+    ): LayoutOfflineStateBinding {
+        if (existingBinding == null) {
+            val inflated = LayoutOfflineStateBinding.bind(stub.inflate())
+            onInflated(inflated)
+            setup(binding = inflated, onRetry = onRetry, customError = customError)
+            inflated.root.isVisible = true
+            return inflated
+        }
+        existingBinding.root.isVisible = true
+        applyProposal(
+            binding = existingBinding,
+            proposal = getNextProposal(existingBinding.root.context),
+            customError = customError,
+        )
+        return existingBinding
+    }
+
     private fun findActivity(context: Context): Activity? {
         var ctx = context
         while (ctx is android.content.ContextWrapper) {
@@ -123,5 +156,45 @@ object OfflineStateHelper {
             ctx = ctx.baseContext
         }
         return null
+    }
+}
+
+/**
+ * Manages alpha pulsing for lazy skeleton views while scoping [View.LAYER_TYPE_HARDWARE] strictly
+ * to the active animation window and avoiding inflation when stopping/clearing.
+ */
+internal class SkeletonPulseController {
+    private var animator: ObjectAnimator? = null
+    private var animatedTarget: View? = null
+
+    fun start(target: View) {
+        target.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        if (animator == null || animatedTarget !== target) {
+            animator?.cancel()
+            animatedTarget = target
+            animator = ObjectAnimator.ofFloat(target, "alpha", 0.35f, 0.85f).apply {
+                duration = 900L
+                repeatMode = ValueAnimator.REVERSE
+                repeatCount = ValueAnimator.INFINITE
+                interpolator = AccelerateDecelerateInterpolator()
+            }
+        }
+        if (animator?.isStarted != true) {
+            animator?.start()
+        }
+    }
+
+    fun stop(target: View? = animatedTarget) {
+        animator?.cancel()
+        target?.let {
+            it.alpha = 1.0f
+            it.setLayerType(View.LAYER_TYPE_NONE, null)
+        }
+    }
+
+    fun release() {
+        stop(animatedTarget)
+        animator = null
+        animatedTarget = null
     }
 }

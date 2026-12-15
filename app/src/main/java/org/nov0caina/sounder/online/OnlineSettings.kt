@@ -41,6 +41,13 @@ interface OnlineSettings : Settings<OnlineSettings.Listener> {
         get() = streamingCacheSizeMb.toLong() * 1024L * 1024L
     fun setStreamingCacheSizeMb(sizeMb: Int)
 
+    val seedRotationCursor: Int
+        get() = 0
+    fun advanceSeedRotationCursor(poolSize: Int): Int = 0
+    val recentRotatedSeedArtists: List<String>
+        get() = emptyList()
+    fun recordRotatedSeedArtist(artistName: String) {}
+
     interface Listener {
         fun onAudioQualityChanged() {}
         fun onWifiOnlyDownloadsChanged() {}
@@ -60,6 +67,25 @@ class OnlineSettingsImpl @Inject constructor(
         const val MIN_STREAMING_CACHE_MB = 100
         const val MAX_STREAMING_CACHE_MB = 700
         const val DEFAULT_STREAMING_CACHE_MB = 300
+        private const val KEY_SEED_ROTATION_CURSOR = "internal_seed_rotation_cursor"
+        private const val KEY_RECENT_ROTATED_SEEDS = "internal_recent_rotated_seeds"
+        private const val MAX_ROTATED_SEEDS_HISTORY = 4
+
+        internal fun nextRotationCursor(current: Int, poolSize: Int): Int {
+            val safePool = poolSize.coerceAtLeast(1)
+            return (current + 1).mod(safePool)
+        }
+
+        internal fun appendRotatedSeedRing(
+            existing: List<String>,
+            artistName: String,
+            maxItems: Int = MAX_ROTATED_SEEDS_HISTORY,
+        ): List<String> {
+            val normalized = artistName.trim().lowercase()
+            if (normalized.isEmpty()) return existing
+            val updated = listOf(normalized) + existing.filterNot { it == normalized }
+            return updated.take(maxItems.coerceAtLeast(1))
+        }
     }
 
     override val audioQuality: AudioQuality
@@ -137,6 +163,27 @@ class OnlineSettingsImpl @Inject constructor(
         val key = context.getString(R.string.set_key_streaming_cache_size)
         val clamped = sizeMb.coerceIn(MIN_STREAMING_CACHE_MB, MAX_STREAMING_CACHE_MB)
         sharedPreferences.edit().putString(key, clamped.toString()).apply()
+    }
+
+    override val seedRotationCursor: Int
+        get() = sharedPreferences.getInt(KEY_SEED_ROTATION_CURSOR, 0).coerceAtLeast(0)
+
+    override fun advanceSeedRotationCursor(poolSize: Int): Int {
+        val next = nextRotationCursor(seedRotationCursor, poolSize)
+        sharedPreferences.edit().putInt(KEY_SEED_ROTATION_CURSOR, next).apply()
+        return next
+    }
+
+    override val recentRotatedSeedArtists: List<String>
+        get() = sharedPreferences.getString(KEY_RECENT_ROTATED_SEEDS, "")
+            .orEmpty()
+            .split("|")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+
+    override fun recordRotatedSeedArtist(artistName: String) {
+        val updated = appendRotatedSeedRing(recentRotatedSeedArtists, artistName)
+        sharedPreferences.edit().putString(KEY_RECENT_ROTATED_SEEDS, updated.joinToString("|")).apply()
     }
 
     override fun onSettingChanged(key: String, listener: OnlineSettings.Listener) {

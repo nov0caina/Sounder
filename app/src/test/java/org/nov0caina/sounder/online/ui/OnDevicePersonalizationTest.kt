@@ -614,4 +614,103 @@ class OnDevicePersonalizationTest {
         )
         assertEquals("s_excl", restoredHero?.track?.id)
     }
+
+    @Test
+    fun selectHeroSpotlight_prefersFreshTimeBucketDiscoveryDisjointFromQuickAccess() {
+        val records = listOf(
+            record("qa_1", "Morning Favorite", "Artist A", PlaybackRecord.TIME_MORNING, timestamp = 5_000L),
+        )
+        val timeRadio = listOf(
+            track("qa_1", "Morning Favorite", "Artist A"), // in Quick Access -> skip
+            track("played_2", "Morning Favorite", "Artist A"), // same title|artist -> skip
+            track("fresh_radio", "Fresh Discovery", "Similar Band"),
+        )
+        val hero = HomeFeedViewModel.selectHeroSpotlight(
+            records = records,
+            becauseYouListenTracks = listOf(track("byl_1", "Old BYL", "Artist A")),
+            favoriteArtistTracks = emptyList(),
+            feed = HomeFeedData(trendingTracks = listOf(track("nat_1", "National", "Pop"))),
+            currentTimeOfDay = PlaybackRecord.TIME_MORNING,
+            currentDayOfWeek = Calendar.MONDAY,
+            insightsEnabled = true,
+            timeBucketDiscoveryTracks = timeRadio,
+            quickAccessTrackIds = setOf("qa_1"),
+            nowMs = 6_000L,
+        )
+        assertEquals("fresh_radio", hero?.track?.id)
+        assertTrue(hero?.isPersonalized ?: false)
+        assertEquals(R.string.lbl_hero_spotlight_time_morning, hero?.badgeResId)
+    }
+
+    @Test
+    fun buildPersonalizedQuickPicks_blends70Discovery30FamiliarWithoutQuickAccessOrArtistFlood() {
+        val records = (1..6).map { i ->
+            record("fam_$i", "Familiar $i", "Fam Artist $i", PlaybackRecord.TIME_MORNING, timestamp = 10_000L - i)
+        }
+        val discovery = (1..20).map { i ->
+            // First 4 share Artist_X to test maxPerArtist=2 cap
+            val artist = if (i <= 4) "Artist_X" else "Discovery Artist $i"
+            track("disc_$i", "Discovery $i", artist)
+        }
+        val picks = HomeFeedViewModel.buildPersonalizedQuickPicks(
+            records = records,
+            favoriteAndContextualTracks = emptyList(),
+            catalogQuickPicks = listOf(track("cat_1", "Catalog", "Cat Artist")),
+            insightsEnabled = true,
+            maxTracks = 24,
+            discoveryTracks = discovery,
+            excludeTrackIds = setOf("fam_1", "disc_5"),
+            maxPerArtist = 2,
+            nowMs = 10_000L,
+        )
+
+        assertFalse("Must exclude Quick Access fam_1", picks.any { it.id == "fam_1" })
+        assertFalse("Must exclude Hero disc_5", picks.any { it.id == "disc_5" })
+        assertEquals(2, picks.count { it.artist == "Artist_X" })
+        val discoveryCount = picks.count { it.id.startsWith("disc_") }
+        val familiarCount = picks.count { it.id.startsWith("fam_") }
+        assertTrue("Expected ~70% discovery ($discoveryCount vs $familiarCount)", discoveryCount > familiarCount * 2)
+    }
+
+    @Test
+    fun interleaveRoundRobinAlbums_andBlendPopularArtists_avoidMonopoliesAndFavorites() {
+        val bucketA = listOf(
+            OnlineAlbumSummary("a1", "A1", "2024"),
+            OnlineAlbumSummary("a2", "A2", "2023"),
+            OnlineAlbumSummary("a3", "A3", "2022"),
+        )
+        val bucketB = listOf(
+            OnlineAlbumSummary("b1", "B1", "2024"),
+            OnlineAlbumSummary("b2", "B2", "2023"),
+        )
+        val bucketPeer = listOf(
+            OnlineAlbumSummary("p1", "P1", "2025"),
+        )
+        val interleaved = HomeFeedViewModel.interleaveRoundRobinAlbums(listOf(bucketA, bucketB, bucketPeer))
+        assertEquals(listOf("a1", "b1", "p1", "a2", "b2", "a3"), interleaved.map { it.id })
+
+        val favArtist = OnlineArtistSummary("UC_fav", "Favorite Band", "https://art/fav.jpg", "1M monthly audience")
+        val excludedArtist = OnlineArtistSummary("UC_excl", "Blocked Peer", "https://art/excl.jpg", "2M monthly audience")
+        val unfollowedPeer = OnlineArtistSummary("UC_peer", "Similar Peer", "https://art/peer.jpg", "900K monthly audience")
+        val catalogArtist = OnlineArtistSummary("UC_cat", "Catalog Star", "https://art/cat.jpg", "40M monthly audience")
+
+        val filter = RecommendationExclusionFilter(listOf(ExcludedRecommendationEntity.fromArtist(excludedArtist)))
+        val popular = HomeFeedViewModel.blendPopularAndRecommendedArtists(
+            recommendedArtists = listOf(favArtist, excludedArtist, unfollowedPeer),
+            catalogPopularArtists = listOf(catalogArtist),
+            favoriteArtists = listOf(favArtist),
+            insightsEnabled = true,
+            exclusionFilter = filter,
+        )
+        assertEquals(listOf("UC_peer", "UC_cat"), popular.map { it.id })
+
+        val coldStartPopular = HomeFeedViewModel.blendPopularAndRecommendedArtists(
+            recommendedArtists = listOf(unfollowedPeer),
+            catalogPopularArtists = listOf(catalogArtist),
+            favoriteArtists = emptyList(),
+            insightsEnabled = false,
+            exclusionFilter = filter,
+        )
+        assertEquals(listOf("UC_cat"), coldStartPopular.map { it.id })
+    }
 }

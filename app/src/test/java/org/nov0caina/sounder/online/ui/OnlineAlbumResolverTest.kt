@@ -41,8 +41,18 @@ class OnlineAlbumResolverTest {
         override suspend fun querySongs(query: String): List<OnlineTrack> =
             songs[query] ?: queries[query]?.tracks ?: emptyList()
         override suspend fun recordRecentArtist(artist: RecentArtist) {}
-        override suspend fun browseArtist(browseId: String): OnlineArtistDetail =
-            artists[browseId] ?: error("Unknown artist $browseId")
+        override suspend fun browseArtist(browseId: String): OnlineArtistDetail {
+            fullBrowseCalls += browseId
+            return artists[browseId] ?: error("Unknown artist $browseId")
+        }
+
+        val overviewBrowseCalls = mutableListOf<String>()
+        val fullBrowseCalls = mutableListOf<String>()
+
+        override suspend fun browseArtistOverview(browseId: String): OnlineArtistDetail {
+            overviewBrowseCalls += browseId
+            return artists[browseId] ?: error("Unknown artist $browseId")
+        }
         override suspend fun browseAlbum(browseId: String): OnlineAlbumDetail =
             albums[browseId] ?: error("Unknown album $browseId")
         override suspend fun getHomeFeed(forceRefresh: Boolean): HomeFeedData = HomeFeedData()
@@ -244,5 +254,39 @@ class OnlineAlbumResolverTest {
             fallbackTrackTitle = "Reise, Reise",
         )
         assertEquals("MPREb_reise_reise", titleTrackDetail?.id)
+    }
+
+    @Test
+    fun resolveOnlineAlbumDetail_blankBrowseId_usesBrowseArtistOverviewNotFullBrowse() = runTest {
+        val repo = StubOnlineMusicRepository(
+            queries = mapOf(
+                "Black Sabbath" to OnlineSearchResult(
+                    artists = listOf(OnlineArtistSummary("UC_official", "Black Sabbath", null))
+                )
+            ),
+            artists = mapOf(
+                "UC_official" to OnlineArtistDetail(
+                    id = "UC_official",
+                    name = "Black Sabbath",
+                    avatarUrl = null,
+                    description = null,
+                    albums = listOf(OnlineAlbumSummary("alb_exact", "Paranoid", "1970", null)),
+                )
+            ),
+            albums = mapOf(
+                "alb_exact" to OnlineAlbumDetail("alb_exact", "Paranoid", "Black Sabbath", "1970", null)
+            ),
+        )
+
+        val detail = resolveOnlineAlbumDetail(
+            repository = repo,
+            browseId = "",
+            albumTitle = "Paranoid",
+            artistName = "Black Sabbath",
+        )
+
+        assertEquals("alb_exact", detail?.id)
+        assertEquals(listOf("UC_official"), repo.overviewBrowseCalls)
+        assertEquals(emptyList<String>(), repo.fullBrowseCalls)
     }
 }

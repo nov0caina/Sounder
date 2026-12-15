@@ -2293,4 +2293,307 @@ class InnerTubeParserTest {
         assertEquals(223_000L, merged[0].durationMs)
         assertEquals(2004, merged[0].year)
     }
+
+    @Test
+    fun testParseWatchNextRadioExtractsAtvAndCounterpartsWhileRejectingVideosAndSeed() {
+        val watchNextJson = """
+        {
+          "contents": {
+            "singleColumnMusicWatchNextResultsRenderer": {
+              "tabbedRenderer": {
+                "watchNextTabbedResultsRenderer": {
+                  "tabs": [
+                    {
+                      "tabRenderer": {
+                        "content": {
+                          "musicQueueRenderer": {
+                            "content": {
+                              "playlistPanelRenderer": {
+                                "continuations": [
+                                  { "nextRadioContinuationData": { "continuation": "radio_cont_1" } }
+                                ],
+                                "contents": [
+                                  {
+                                    "playlistPanelVideoRenderer": {
+                                      "videoId": "seed_vid_11",
+                                      "title": { "runs": [{ "text": "Seed Track" }] },
+                                      "longBylineText": { "runs": [{ "text": "Seed Band", "navigationEndpoint": { "browseEndpoint": { "browseId": "UC_seed" } } }] },
+                                      "lengthText": { "runs": [{ "text": "3:45" }] },
+                                      "navigationEndpoint": { "watchEndpoint": { "videoId": "seed_vid_11", "watchEndpointMusicSupportedConfigs": { "watchEndpointMusicConfig": { "musicVideoType": "MUSIC_VIDEO_TYPE_ATV" } } } }
+                                    }
+                                  },
+                                  {
+                                    "playlistPanelVideoRenderer": {
+                                      "videoId": "omv_bad_123",
+                                      "title": { "runs": [{ "text": "Video Track (Official Video)" }] },
+                                      "longBylineText": { "runs": [{ "text": "Other Band" }] },
+                                      "lengthText": { "runs": [{ "text": "4:00" }] },
+                                      "navigationEndpoint": { "watchEndpoint": { "videoId": "omv_bad_123", "watchEndpointMusicSupportedConfigs": { "watchEndpointMusicConfig": { "musicVideoType": "MUSIC_VIDEO_TYPE_OMV" } } } }
+                                    }
+                                  },
+                                  {
+                                    "playlistPanelVideoWrapperRenderer": {
+                                      "primaryRenderer": {
+                                        "playlistPanelVideoRenderer": {
+                                          "videoId": "omv_wrapped",
+                                          "title": { "runs": [{ "text": "Wrapped Song" }] },
+                                          "longBylineText": { "runs": [{ "text": "Peer Band" }] },
+                                          "navigationEndpoint": { "watchEndpoint": { "videoId": "omv_wrapped", "watchEndpointMusicSupportedConfigs": { "watchEndpointMusicConfig": { "musicVideoType": "MUSIC_VIDEO_TYPE_OMV" } } } }
+                                        }
+                                      },
+                                      "counterpart": [
+                                        {
+                                          "counterpartRenderer": {
+                                            "playlistPanelVideoRenderer": {
+                                              "videoId": "atv_rescued",
+                                              "title": { "runs": [{ "text": "Wrapped Song" }] },
+                                              "longBylineText": {
+                                                "runs": [
+                                                  { "text": "Peer Band", "navigationEndpoint": { "browseEndpoint": { "browseId": "UC_peer" } } },
+                                                  { "text": " • " },
+                                                  { "text": "Peer Album", "navigationEndpoint": { "browseEndpoint": { "browseId": "MPREb_peer" } } },
+                                                  { "text": " • " },
+                                                  { "text": "2023" }
+                                                ]
+                                              },
+                                              "lengthText": { "runs": [{ "text": "4:12" }] },
+                                              "thumbnail": { "thumbnails": [{ "url": "https://lh3.googleusercontent.com/p=w120-h120-l90-rj", "width": 120, "height": 120 }] },
+                                              "navigationEndpoint": { "watchEndpoint": { "videoId": "atv_rescued", "watchEndpointMusicSupportedConfigs": { "watchEndpointMusicConfig": { "musicVideoType": "MUSIC_VIDEO_TYPE_ATV" } } } }
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+        """.trimIndent()
+
+        val (tracks, nextToken) = InnerTubeParser.parseWatchNextRadio(watchNextJson, excludeSeedVideoId = "seed_vid_11")
+        assertEquals("radio_cont_1", nextToken)
+        assertEquals(listOf("atv_rescued"), tracks.map { it.id })
+        assertEquals("Peer Band", tracks[0].artist)
+        assertEquals("UC_peer", tracks[0].artistId)
+        assertEquals("Peer Album", tracks[0].album)
+        assertEquals("MPREb_peer", tracks[0].albumId)
+        assertEquals(2023, tracks[0].year)
+        assertEquals(252_000L, tracks[0].durationMs)
+    }
+
+    @Test
+    fun testIsCategorySpamChannelRejectsBeatFarmsHomonymsAndMicroChannels() {
+        // Homonyms rejected in their matching category
+        assertTrue(InnerTubeParser.isCategorySpamChannel("Electronic", "152K monthly audience", "Electronic music artists"))
+        assertTrue(InnerTubeParser.isCategorySpamChannel("Focus", "172K monthly audience", "Focus"))
+
+        // Micro-channels and genre spam labels rejected in category mode even with subscriber counts
+        assertTrue(InnerTubeParser.isCategorySpamChannel("Electronic music explorer", "66 subscribers", "Electronic music artists"))
+        assertTrue(InnerTubeParser.isCategorySpamChannel("Electronic Work Music", "18 subscribers", "Electronic music artists"))
+        assertTrue(InnerTubeParser.isCategorySpamChannel("Electronic Music", "12 subscribers", "Electronic music artists"))
+
+        // Beat-farm / non-artist channels rejected EVEN WITH monthly audience
+        assertTrue(InnerTubeParser.isCategorySpamChannel("Hip hop beats", "103K monthly audience", "Hip Hop artists"))
+        assertTrue(InnerTubeParser.isCategorySpamChannel("Hip Hop Harry", "500K monthly audience", "Hip Hop artists"))
+
+        // Real iconic artists preserved
+        assertFalse(InnerTubeParser.isCategorySpamChannel("Daft Punk", "28M monthly audience", "Electronic music artists"))
+        assertFalse(InnerTubeParser.isCategorySpamChannel("2Pac", "40M monthly audience", "Hip Hop artists"))
+
+        // Allowlisted emerging artists (Abel Meza) preserved in category mode; un-spam emerging artists
+        // remain preserved in manual search (isLowQualityUserChannel)
+        assertTrue(InnerTubeParser.isCategorySpamChannel("Bedroom Producer", "1.2K subscribers", "Rock artists"))
+        assertFalse(
+            InnerTubeParser.isCategorySpamChannel(
+                "Abel Meza",
+                "1.2K subscribers",
+                "Christian worship artists",
+                allowlistedNormNames = setOf("abel meza"),
+            )
+        )
+        assertFalse(InnerTubeParser.isLowQualityUserChannel("Abel Meza", "1.2K subscribers"))
+    }
+
+    @Test
+    fun testParseMoodsAndGenresDirectoryCategoryPayloadAndPlaylistAtvTracks() {
+        val dirJson = """
+        {
+          "contents": {
+            "singleColumnBrowseResultsRenderer": {
+              "tabs": [{
+                "tabRenderer": {
+                  "content": {
+                    "sectionListRenderer": {
+                      "contents": [{
+                        "gridRenderer": {
+                          "items": [
+                            {
+                              "musicNavigationButtonRenderer": {
+                                "buttonText": { "runs": [{ "text": "Hip-Hop" }] },
+                                "clickCommand": {
+                                  "browseEndpoint": {
+                                    "browseId": "FEmusic_moods_and_genres_category",
+                                    "params": "ggMPOg1uX1l3SU4="
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "musicNavigationButtonRenderer": {
+                                "buttonText": { "runs": [{ "text": "Dance & Electronic" }] },
+                                "clickCommand": {
+                                  "browseEndpoint": {
+                                    "browseId": "FEmusic_moods_and_genres_category",
+                                    "params": "ggMPOg1uX1hZ"
+                                  }
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      }]
+                    }
+                  }
+                }
+              }]
+            }
+          }
+        }
+        """.trimIndent()
+
+        val dir = InnerTubeParser.parseMoodsAndGenresDirectory(dirJson)
+        assertEquals(2, dir.size)
+        assertEquals("Hip-Hop", dir[0].title)
+        assertEquals("FEmusic_moods_and_genres_category", dir[0].browseId)
+        assertEquals("ggMPOg1uX1l3SU4=", dir[0].params)
+
+        val categoryJson = """
+        {
+          "contents": {
+            "singleColumnBrowseResultsRenderer": {
+              "tabs": [{
+                "tabRenderer": {
+                  "content": {
+                    "sectionListRenderer": {
+                      "contents": [
+                        {
+                          "musicCarouselShelfRenderer": {
+                            "header": { "musicCarouselShelfBasicHeaderRenderer": { "title": { "runs": [{ "text": "Playlists" }] } } },
+                            "contents": [{
+                              "musicTwoRowItemRenderer": {
+                                "title": { "runs": [{ "text": "Hip-Hop Heavy Hitters" }] },
+                                "navigationEndpoint": {
+                                  "browseEndpoint": {
+                                    "browseId": "RDCLAK5uy_k_hiphop",
+                                    "browseEndpointContextSupportedConfigs": {
+                                      "browseEndpointContextMusicConfig": { "pageType": "MUSIC_PAGE_TYPE_PLAYLIST" }
+                                    }
+                                  }
+                                }
+                              }
+                            }]
+                          }
+                        },
+                        {
+                          "musicCarouselShelfRenderer": {
+                            "header": { "musicCarouselShelfBasicHeaderRenderer": { "title": { "runs": [{ "text": "Featured Artists" }] } } },
+                            "contents": [{
+                              "musicTwoRowItemRenderer": {
+                                "title": { "runs": [{ "text": "Kendrick Lamar" }] },
+                                "subtitle": { "runs": [{ "text": "65M monthly audience" }] },
+                                "thumbnailRenderer": { "musicThumbnailRenderer": { "thumbnail": { "thumbnails": [{ "url": "https://img/kl=w120-h120" }] } } },
+                                "navigationEndpoint": {
+                                  "browseEndpoint": {
+                                    "browseId": "UC_kendrick",
+                                    "browseEndpointContextSupportedConfigs": {
+                                      "browseEndpointContextMusicConfig": { "pageType": "MUSIC_PAGE_TYPE_ARTIST" }
+                                    }
+                                  }
+                                }
+                              }
+                            }]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }]
+            }
+          }
+        }
+        """.trimIndent()
+
+        val catPayload = InnerTubeParser.parseCategoryBrowsePayload(categoryJson)
+        assertEquals(listOf("VLRDCLAK5uy_k_hiphop"), catPayload.playlistBrowseIds)
+        assertEquals(listOf("UC_kendrick"), catPayload.artists.map { it.id })
+
+        val playlistJson = """
+        {
+          "contents": {
+            "twoColumnBrowseResultsRenderer": {
+              "secondaryContents": {
+                "sectionListRenderer": {
+                  "contents": [{
+                    "musicPlaylistShelfRenderer": {
+                      "contents": [
+                        {
+                          "musicResponsiveListItemRenderer": {
+                            "playlistItemData": { "videoId": "atv_2pac" },
+                            "doubleTapCommand": {
+                              "watchEndpoint": {
+                                "videoId": "atv_2pac",
+                                "watchEndpointMusicSupportedConfigs": {
+                                  "watchEndpointMusicConfig": { "musicVideoType": "MUSIC_VIDEO_TYPE_ATV" }
+                                }
+                              }
+                            },
+                            "flexColumns": [
+                              { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "All Eyez On Me" }] } } },
+                              { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "2Pac", "navigationEndpoint": { "browseEndpoint": { "browseId": "UC_2pac" } } }] } } }
+                            ]
+                          }
+                        },
+                        {
+                          "musicResponsiveListItemRenderer": {
+                            "playlistItemData": { "videoId": "omv_bad" },
+                            "doubleTapCommand": {
+                              "watchEndpoint": {
+                                "videoId": "omv_bad",
+                                "watchEndpointMusicSupportedConfigs": {
+                                  "watchEndpointMusicConfig": { "musicVideoType": "MUSIC_VIDEO_TYPE_OMV" }
+                                }
+                              }
+                            },
+                            "flexColumns": [
+                              { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Official Video" }] } } },
+                              { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "Other" }] } } }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }]
+                }
+              }
+            }
+          }
+        }
+        """.trimIndent()
+
+        val plTracks = InnerTubeParser.parsePlaylistBrowseTracks(playlistJson)
+        assertEquals(listOf("atv_2pac"), plTracks.map { it.id })
+        assertEquals("2Pac", plTracks[0].artist)
+        assertEquals("UC_2pac", plTracks[0].artistId)
+    }
 }

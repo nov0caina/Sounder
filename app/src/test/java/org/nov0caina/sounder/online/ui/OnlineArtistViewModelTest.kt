@@ -245,4 +245,39 @@ class OnlineArtistViewModelTest {
         }.toSet()
         assertTrue("Shuffle should pick more than one starting track across seeds", pickedIds.size > 1)
     }
+
+    @Test
+    fun mergeArtistOverviewWithFull_preservesRicherTopSongsAndMetadata() {
+        val overviewSongs = (1..22).map { idx ->
+            OnlineTrack("ov_$idx", "Song $idx", "TOOL", "Lateralus", 200_000L, null)
+        }
+        val overview = OnlineArtistDetail(
+            id = "UC_TOOL",
+            name = "TOOL",
+            avatarUrl = "https://img/overview.jpg",
+            description = "Overview bio",
+            subscribers = "7M",
+            topSongs = overviewSongs,
+        )
+        val full = OnlineArtistDetail(
+            id = "UC_TOOL",
+            name = "TOOL",
+            avatarUrl = null,
+            description = "Full detailed biography",
+            subscribers = null,
+            topSongs = overviewSongs.take(5),
+            albums = listOf(org.nov0caina.sounder.online.model.OnlineAlbumSummary("alb_1", "Lateralus", "2001", null)),
+            singles = listOf(org.nov0caina.sounder.online.model.OnlineAlbumSummary("sgl_1", "Fear Inoculum", "2019", null)),
+            relatedArtists = listOf(org.nov0caina.sounder.online.model.OnlineArtistSummary("UC_APC", "A Perfect Circle", null)),
+        )
+
+        val merged = OnlineArtistViewModel.mergeArtistOverviewWithFull(overview, full)
+        assertEquals("https://img/overview.jpg", merged.avatarUrl)
+        assertEquals("Full detailed biography", merged.description)
+        assertEquals("7M", merged.subscribers)
+        assertEquals(22, merged.topSongs.size)
+        assertEquals(1, merged.albums.size)
+        assertEquals(1, merged.singles.size)
+        assertEquals(1, merged.relatedArtists.size)
+    }
 }

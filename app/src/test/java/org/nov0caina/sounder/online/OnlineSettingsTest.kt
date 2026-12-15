@@ -35,5 +35,24 @@ class OnlineSettingsTest {
         assertEquals(700, clamp("700"))
         assertEquals(700, clamp("1024"))
     }
+
+    @Test
+    fun testSeedRotationCursorAndRingBuffer() {
+        assertEquals(1, OnlineSettingsImpl.nextRotationCursor(0, 4))
+        assertEquals(2, OnlineSettingsImpl.nextRotationCursor(1, 4))
+        assertEquals(0, OnlineSettingsImpl.nextRotationCursor(3, 4))
+        assertEquals(0, OnlineSettingsImpl.nextRotationCursor(5, 1))
+
+        val ring1 = OnlineSettingsImpl.appendRotatedSeedRing(emptyList(), " Tool ")
+        assertEquals(listOf("tool"), ring1)
+        val ring2 = OnlineSettingsImpl.appendRotatedSeedRing(ring1, "Deftones")
+        val ring3 = OnlineSettingsImpl.appendRotatedSeedRing(ring2, "Placebo")
+        val ring4 = OnlineSettingsImpl.appendRotatedSeedRing(ring3, "Opeth")
+        val ring5 = OnlineSettingsImpl.appendRotatedSeedRing(ring4, "Katatonia")
+        assertEquals(listOf("katatonia", "opeth", "placebo", "deftones"), ring5)
+        // Re-inserting moves item to front without duplicating
+        val ring6 = OnlineSettingsImpl.appendRotatedSeedRing(ring5, "Placebo")
+        assertEquals(listOf("placebo", "katatonia", "opeth", "deftones"), ring6)
+    }
 }
 
