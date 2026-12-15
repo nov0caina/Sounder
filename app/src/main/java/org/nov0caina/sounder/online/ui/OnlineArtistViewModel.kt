@@ -379,28 +379,54 @@ class OnlineArtistViewModel @Inject constructor(
         if (baseTracks.size >= 20) return baseTracks
         val key = artistName.trim().lowercase()
         while (true) {
+            currentCoroutineContext().ensureActive()
             inFlightEnrichments[key]?.let { existing ->
-                try {
-                    return existing.await()
-                } catch (_: CancellationException) {
-                    currentCoroutineContext().ensureActive()
+                if (existing.isCancelled) {
+                    inFlightEnrichments.remove(key, existing)
+                } else {
+                    try {
+                        return existing.await()
+                    } catch (_: CancellationException) {
+                        currentCoroutineContext().ensureActive()
+                        if (existing.isCancelled) {
+                            inFlightEnrichments.remove(key, existing)
+                        }
+                    }
                 }
+                continue
             }
             val created = CompletableDeferred<List<OnlineTrack>>()
-            if (inFlightEnrichments.putIfAbsent(key, created) == null) {
-                return try {
-                    val computed = computeEnrichedSongs(baseTracks, artistName)
-                    created.complete(computed)
-                    computed
-                } catch (e: CancellationException) {
-                    created.cancel(e)
-                    throw e
-                } catch (e: Throwable) {
-                    created.completeExceptionally(e)
-                    throw e
-                } finally {
-                    inFlightEnrichments.remove(key, created)
+            val racer = inFlightEnrichments.putIfAbsent(key, created)
+            if (racer != null) {
+                if (racer.isCancelled) {
+                    inFlightEnrichments.remove(key, racer)
+                    continue
                 }
+                try {
+                    return racer.await()
+                } catch (_: CancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    if (racer.isCancelled) {
+                        inFlightEnrichments.remove(key, racer)
+                    }
+                    continue
+                }
+            }
+            return try {
+                val computed = computeEnrichedSongs(baseTracks, artistName)
+                inFlightEnrichments.remove(key, created)
+                created.complete(computed)
+                computed
+            } catch (e: CancellationException) {
+                inFlightEnrichments.remove(key, created)
+                created.cancel(e)
+                throw e
+            } catch (e: Throwable) {
+                inFlightEnrichments.remove(key, created)
+                created.completeExceptionally(e)
+                throw e
+            } finally {
+                inFlightEnrichments.remove(key, created)
             }
         }
     }

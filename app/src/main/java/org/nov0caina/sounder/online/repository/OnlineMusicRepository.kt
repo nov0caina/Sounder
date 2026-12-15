@@ -183,31 +183,57 @@ class OnlineMusicRepositoryImpl @Inject constructor(
         block: suspend () -> V,
     ): V {
         while (true) {
+            currentCoroutineContext().ensureActive()
             val existing = inFlight[key]
             if (existing != null) {
+                if (existing.isCancelled) {
+                    inFlight.remove(key, existing)
+                    continue
+                }
                 try {
                     return existing.await()
                 } catch (_: CancellationException) {
                     currentCoroutineContext().ensureActive()
+                    if (existing.isCancelled) {
+                        inFlight.remove(key, existing)
+                    }
                     continue
                 }
             }
             val created = CompletableDeferred<V>()
             val racer = inFlight.putIfAbsent(key, created)
-            if (racer == null) {
-                return try {
-                    val result = block()
-                    created.complete(result)
-                    result
-                } catch (e: CancellationException) {
-                    created.cancel(e)
-                    throw e
-                } catch (e: Throwable) {
-                    created.completeExceptionally(e)
-                    throw e
-                } finally {
-                    inFlight.remove(key, created)
+            if (racer != null) {
+                if (racer.isCancelled) {
+                    inFlight.remove(key, racer)
+                    continue
                 }
+                try {
+                    return racer.await()
+                } catch (_: CancellationException) {
+                    currentCoroutineContext().ensureActive()
+                    if (racer.isCancelled) {
+                        inFlight.remove(key, racer)
+                    }
+                    continue
+                }
+            }
+            return try {
+                val result = block()
+                // Remove from inFlight BEFORE completing/cancelling so Dispatchers.Main.immediate
+                // waiters resumed inline cannot re-observe the finished/cancelled deferred and spin.
+                inFlight.remove(key, created)
+                created.complete(result)
+                result
+            } catch (e: CancellationException) {
+                inFlight.remove(key, created)
+                created.cancel(e)
+                throw e
+            } catch (e: Throwable) {
+                inFlight.remove(key, created)
+                created.completeExceptionally(e)
+                throw e
+            } finally {
+                inFlight.remove(key, created)
             }
         }
     }

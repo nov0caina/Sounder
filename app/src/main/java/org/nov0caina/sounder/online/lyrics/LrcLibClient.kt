@@ -105,10 +105,17 @@ open class LrcLibClient internal constructor(
             val myDeferred = CompletableDeferred<LyricsResult>()
             val existing = inFlightRequests.putIfAbsent(cacheKey, myDeferred)
             if (existing != null) {
+                if (existing.isCancelled) {
+                    inFlightRequests.remove(cacheKey, existing)
+                    continue
+                }
                 try {
                     return@withContext existing.await()
                 } catch (e: CancellationException) {
                     if (!currentCoroutineContext().isActive) throw e
+                    if (existing.isCancelled) {
+                        inFlightRequests.remove(cacheKey, existing)
+                    }
                     continue
                 }
             }
@@ -120,12 +127,15 @@ open class LrcLibClient internal constructor(
                     val expiresAt = if (result.isEmpty) clockMs() + MISS_TTL_MS else null
                     putCached(cacheKey, CacheEntry(result, expiresAt))
                 }
+                inFlightRequests.remove(cacheKey, myDeferred)
                 myDeferred.complete(result)
                 return@withContext result
             } catch (e: CancellationException) {
+                inFlightRequests.remove(cacheKey, myDeferred)
                 myDeferred.cancel(e)
                 throw e
             } catch (t: Throwable) {
+                inFlightRequests.remove(cacheKey, myDeferred)
                 myDeferred.completeExceptionally(t)
                 throw t
             } finally {
