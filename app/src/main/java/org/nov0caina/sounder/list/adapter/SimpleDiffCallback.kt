@@ -20,6 +20,7 @@ package org.nov0caina.sounder.list.adapter
 
 import androidx.recyclerview.widget.DiffUtil
 import org.nov0caina.sounder.list.Item
+import org.oxycblt.musikr.Music
 
 /**
  * A [DiffUtil.ItemCallback] that automatically implements the [areItemsTheSame] method. Use this
@@ -28,5 +29,10 @@ import org.nov0caina.sounder.list.Item
  * @author Alexander Capehart (OxygenCobalt)
  */
 abstract class SimpleDiffCallback<T : Item> : DiffUtil.ItemCallback<T>() {
-    final override fun areItemsTheSame(oldItem: T, newItem: T) = oldItem == newItem
+    final override fun areItemsTheSame(oldItem: T, newItem: T) =
+        if (oldItem is Music && newItem is Music) {
+            oldItem.uid == newItem.uid
+        } else {
+            oldItem == newItem
+        }
 }

@@ -199,30 +199,57 @@ constructor(
         return SongMatcher.deduplicateSongs(combined, context)
     }
 
+    private var favoritesJob: kotlinx.coroutines.Job? = null
+
     private fun updateFavorites(library: Library) {
-        val favPlaylist = findFavoritesPlaylist(library)
-        val playlistName = favPlaylist?.name?.resolve(context) ?: FAVORITES_NAME
-        val onlineFavs = musicRepository.getOnlineTracksForPlaylist(playlistName)
-        val allSongs = SongMatcher.deduplicateSongs((favPlaylist?.songs ?: emptyList()) + onlineFavs, context)
-        val allUids = allSongs.map { it.uid }.toMutableSet()
-        for (song in allSongs) {
-            if (song is OnlineSong) {
-                downloadManager.findSongInLibrary(song.onlineTrack)?.let { localSong ->
-                    allUids.add(localSong.uid)
-                }
-            } else {
-                val matchingOnline = onlineFavs.firstOrNull { online ->
-                    SongMatcher.matches(
-                        song.name.resolve(context),
-                        song.artists.resolveNames(context),
-                        online.name.resolve(context),
-                        online.artists.resolveNames(context)
+        favoritesJob?.cancel()
+        favoritesJob =
+            viewModelScope.launch(Dispatchers.Default) {
+                val favPlaylist = findFavoritesPlaylist(library)
+                val playlistName = favPlaylist?.name?.resolve(context) ?: FAVORITES_NAME
+                val onlineFavs = musicRepository.getOnlineTracksForPlaylist(playlistName)
+                val allSongs =
+                    SongMatcher.deduplicateSongs(
+                        (favPlaylist?.songs ?: emptyList()) + onlineFavs,
+                        context,
                     )
+                val allUids = HashSet<Music.UID>(allSongs.size * 2)
+                for (song in allSongs) {
+                    allUids.add(song.uid)
                 }
-                matchingOnline?.let { allUids.add(it.uid) }
+                val onlineByTitle = HashMap<String, MutableList<OnlineSong>>(onlineFavs.size)
+                for (online in onlineFavs) {
+                    val normTitle = SongMatcher.normalizeTitle(online.name.resolve(context))
+                    if (normTitle.isNotEmpty()) {
+                        onlineByTitle.getOrPut(normTitle) { ArrayList(1) }.add(online)
+                    }
+                }
+                for (song in allSongs) {
+                    if (song is OnlineSong) {
+                        downloadManager.findSongInLibrary(song.onlineTrack)?.let { localSong ->
+                            allUids.add(localSong.uid)
+                        }
+                    } else {
+                        val normTitle = SongMatcher.normalizeTitle(song.name.resolve(context))
+                        val candidates = if (normTitle.isNotEmpty()) onlineByTitle[normTitle] else null
+                        if (!candidates.isNullOrEmpty()) {
+                            val songTitle = song.name.resolve(context)
+                            val songArtist = song.artists.resolveNames(context)
+                            val matchingOnline =
+                                candidates.firstOrNull { online ->
+                                    SongMatcher.matches(
+                                        songTitle,
+                                        songArtist,
+                                        online.name.resolve(context),
+                                        online.artists.resolveNames(context),
+                                    )
+                                }
+                            matchingOnline?.let { allUids.add(it.uid) }
+                        }
+                    }
+                }
+                _favoriteSongUids.value = allUids
             }
-        }
-        _favoriteSongUids.value = allUids
     }
 
     fun isFavorite(song: Song): Boolean {

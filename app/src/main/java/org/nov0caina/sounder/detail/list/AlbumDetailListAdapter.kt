@@ -18,6 +18,7 @@
  
 package org.nov0caina.sounder.detail.list
 
+import android.util.TypedValue
 import android.view.ViewGroup
 import androidx.core.view.isGone
 import androidx.core.view.isInvisible
@@ -28,9 +29,6 @@ import org.nov0caina.sounder.IntegerTable
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.ItemAlbumSongBinding
 import org.nov0caina.sounder.databinding.ItemDiscHeaderBinding
-import org.nov0caina.sounder.detail.list.AlbumSongViewHolder.Companion.from
-import org.nov0caina.sounder.detail.list.DiscDividerViewHolder.Companion.from
-import org.nov0caina.sounder.detail.list.DiscHeaderViewHolder.Companion.from
 import org.nov0caina.sounder.list.Divider
 import org.nov0caina.sounder.list.Header
 import org.nov0caina.sounder.list.Item
@@ -54,8 +52,12 @@ import org.oxycblt.musikr.tag.Disc
  * @param listener A [DetailListAdapter.Listener] to bind interactions to.
  * @author Alexander Capehart (OxygenCobalt)
  */
-class AlbumDetailListAdapter(private val listener: Listener<Song>) :
+class AlbumDetailListAdapter(private val listener: Listener) :
     DetailListAdapter(listener, DIFF_CALLBACK) {
+    interface Listener : DetailListAdapter.Listener<Song> {
+        fun isSongDisabledOffline(song: Song): Boolean = false
+        fun onDisabledOfflineSongClick(song: Song) {}
+    }
     override fun getItemViewType(position: Int) =
         when (getItem(position)) {
             // Support sub-headers for each disc, and special album songs.
@@ -81,13 +83,36 @@ class AlbumDetailListAdapter(private val listener: Listener<Song>) :
         }
     }
 
-    private companion object {
+    override fun onBindViewHolder(
+        holder: RecyclerView.ViewHolder,
+        position: Int,
+        payloads: List<Any>,
+    ) {
+        super.onBindViewHolder(holder, position, payloads)
+        if (holder is AlbumSongViewHolder && PAYLOAD_OFFLINE_STATE_CHANGED in payloads) {
+            val song = getItem(position) as? Song ?: return
+            holder.updateOfflineState(song, listener)
+        }
+    }
+
+    fun notifyOfflineStateChanged() {
+        val list = currentList
+        for (i in list.indices) {
+            if (list[i] is Song) {
+                notifyItemChanged(i, PAYLOAD_OFFLINE_STATE_CHANGED)
+            }
+        }
+    }
+
+    internal companion object {
+        val PAYLOAD_OFFLINE_STATE_CHANGED = Any()
+
         /** A comparator that can be used with DiffUtil. */
         val DIFF_CALLBACK =
             object : SimpleDiffCallback<Item>() {
                 override fun areContentsTheSame(oldItem: Item, newItem: Item) =
                     when (oldItem) {
-                        is Disc if newItem is Disc ->
+                        is DiscHeader if newItem is DiscHeader ->
                             DiscHeaderViewHolder.DIFF_CALLBACK.areContentsTheSame(oldItem, newItem)
 
                         is DiscDivider if newItem is DiscDivider ->
@@ -152,9 +177,10 @@ private class DiscHeaderViewHolder(private val binding: ItemDiscHeaderBinding) :
 
         /** A comparator that can be used with DiffUtil. */
         val DIFF_CALLBACK =
-            object : SimpleDiffCallback<Disc>() {
-                override fun areContentsTheSame(oldItem: Disc, newItem: Disc) =
-                    oldItem.number == newItem.number && oldItem.name == newItem.name
+            object : SimpleDiffCallback<DiscHeader>() {
+                override fun areContentsTheSame(oldItem: DiscHeader, newItem: DiscHeader) =
+                    oldItem.inner?.number == newItem.inner?.number &&
+                        oldItem.inner?.name == newItem.inner?.name
             }
     }
 }
@@ -212,19 +238,62 @@ class DiscDividerViewHolder private constructor(divider: MaterialDivider) :
  */
 private class AlbumSongViewHolder private constructor(private val binding: ItemAlbumSongBinding) :
     SelectionIndicatorAdapter.ViewHolder(binding.root) {
+    private val minTrackTextSizePx =
+        binding.root.resources.getDimension(R.dimen.text_size_track_number_min)
+    private val maxTrackTextSizePx =
+        binding.root.resources.getDimension(R.dimen.text_size_track_number_max)
+    private var boundSong: Song? = null
+    private var boundListener: AlbumDetailListAdapter.Listener? = null
+    private var isDisabledOffline = false
+    private var isCompactTrackText = false
+
+    init {
+        binding.root.setOnClickListener {
+            val song = boundSong ?: return@setOnClickListener
+            val listener = boundListener ?: return@setOnClickListener
+            if (isDisabledOffline) {
+                listener.onDisabledOfflineSongClick(song)
+            } else {
+                listener.onClick(song, this)
+            }
+        }
+        binding.root.setOnLongClickListener {
+            val song = boundSong ?: return@setOnLongClickListener false
+            val listener = boundListener ?: return@setOnLongClickListener false
+            if (!listener.onItemLongClick(song)) {
+                listener.onSelect(song)
+            }
+            true
+        }
+        binding.songMenu.setOnClickListener {
+            val song = boundSong ?: return@setOnClickListener
+            boundListener?.onOpenMenu(song)
+        }
+    }
+
     /**
      * Bind new data to this instance.
      *
      * @param song The new [Song] to bind.
      * @param listener A [SelectableListListener] to bind interactions to.
      */
-    fun bind(song: Song, listener: SelectableListListener<Song>) {
-        listener.bind(song, this, menuButton = binding.songMenu)
+    fun bind(song: Song, listener: AlbumDetailListAdapter.Listener) {
+        boundSong = song
+        boundListener = listener
+        updateOfflineState(song, listener)
 
         val track = song.track
         if (track != null) {
             binding.songTrackCover.contentDescription =
                 binding.context.getString(R.string.desc_track_number, track)
+            val compact = track >= 100
+            if (compact != isCompactTrackText) {
+                isCompactTrackText = compact
+                binding.songTrackText.setTextSize(
+                    TypedValue.COMPLEX_UNIT_PX,
+                    if (compact) minTrackTextSizePx else maxTrackTextSizePx,
+                )
+            }
             binding.songTrackText.apply {
                 isVisible = true
                 text = context.getString(R.string.fmt_number, song.track)
@@ -258,6 +327,13 @@ private class AlbumSongViewHolder private constructor(private val binding: ItemA
             } else {
                 duration
             }
+    }
+
+    fun updateOfflineState(song: Song, listener: AlbumDetailListAdapter.Listener) {
+        boundSong = song
+        boundListener = listener
+        isDisabledOffline = listener.isSongDisabledOffline(song)
+        binding.root.alpha = if (isDisabledOffline) 0.4f else 1.0f
     }
 
     override fun updatePlayingIndicator(isActive: Boolean, isPlaying: Boolean) {

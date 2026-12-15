@@ -81,61 +81,67 @@ interface CoverStorage {
          * @return A [CoverStorage] instance.
          */
         suspend fun at(dir: File): CoverStorage {
-            withContext(Dispatchers.IO) {
-                check(dir.exists() && dir.isDirectory) { "Not a existent directory" }
-            }
-            return FSCoverStorage(dir)
+            val existing =
+                withContext(Dispatchers.IO) {
+                    check(dir.exists() && dir.isDirectory) { "Not a existent directory" }
+                    dir.list()?.toHashSet() ?: HashSet()
+                }
+            return FSCoverStorage(dir, existing)
         }
     }
 }
 
-private class FSCoverStorage(private val dir: File) : CoverStorage {
+private class FSCoverStorage(
+    private val dir: File,
+    private val indexedFiles: MutableSet<String>,
+) : CoverStorage {
     private val fileMutexes = mutableMapOf<String, Mutex>()
     private val mapMutex = Mutex()
+    private val indexLock = Any()
 
     private suspend fun getMutexForFile(file: String): Mutex {
         return mapMutex.withLock { fileMutexes.getOrPut(file) { Mutex() } }
     }
 
     override suspend fun find(name: String): FDCover? =
-        withContext(Dispatchers.IO) {
-            try {
-                File(dir, name).takeIf { it.exists() }?.let { FSStoredCover(it) }
-            } catch (e: IOException) {
-                null
-            }
+        synchronized(indexLock) {
+            if (name in indexedFiles) FSStoredCover(File(dir, name)) else null
         }
 
     override suspend fun write(name: String, block: suspend (OutputStream) -> Unit): FDCover {
         val fileMutex = getMutexForFile(name)
         return fileMutex.withLock {
             val targetFile = File(dir, name)
-            if (!targetFile.exists()) {
-                withContext(Dispatchers.IO) {
-                    val tempFile = File(dir, "$name.tmp")
+            if (synchronized(indexLock) { name in indexedFiles }) {
+                return@withLock FSStoredCover(targetFile)
+            }
+            withContext(Dispatchers.IO) {
+                val tempFile = File(dir, "$name.tmp")
 
-                    try {
-                        tempFile.outputStream().use { block(it) }
-                        tempFile.renameTo(targetFile)
-                        FSStoredCover(targetFile)
-                    } catch (e: IOException) {
-                        tempFile.delete()
-                        throw e
+                try {
+                    tempFile.outputStream().use { block(it) }
+                    if (!tempFile.renameTo(targetFile) && !targetFile.exists()) {
+                        throw IOException("Failed to commit cover file $name")
                     }
+                    synchronized(indexLock) { indexedFiles.add(name) }
+                    FSStoredCover(targetFile)
+                } catch (e: IOException) {
+                    tempFile.delete()
+                    throw e
                 }
-            } else {
-                FSStoredCover(targetFile)
             }
         }
     }
 
     override suspend fun ls(exclude: Set<String>): List<String> =
-        withContext(Dispatchers.IO) {
-            dir.listFiles { _, name -> !exclude.contains(name) }?.map { it.name } ?: emptyList()
-        }
+        synchronized(indexLock) { indexedFiles.filter { it !in exclude } }
 
     override suspend fun rm(name: String) {
-        withContext(Dispatchers.IO) { File(dir, name).deleteRecursively() }
+        val fileMutex = getMutexForFile(name)
+        fileMutex.withLock {
+            withContext(Dispatchers.IO) { File(dir, name).deleteRecursively() }
+            synchronized(indexLock) { indexedFiles.remove(name) }
+        }
     }
 }
 

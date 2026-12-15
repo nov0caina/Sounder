@@ -39,12 +39,80 @@ abstract class Naming {
     companion object {
         fun intelligent(): Naming = IntelligentNaming
 
+        internal fun intelligent(transliterator: LatinTransliterator): Naming =
+            CustomIntelligentNaming(transliterator)
+
         fun simple(): Naming = SimpleNaming
     }
 }
 
+internal interface LatinTransliterator {
+    fun transliterate(input: String): String
+}
+
+internal class ThreadLocalLatinTransliterator(
+    private val isSupported: () -> Boolean,
+    private val createInstance: () -> ((String) -> String)?,
+) : LatinTransliterator {
+    private val hasSupport: Boolean by lazy(LazyThreadSafetyMode.PUBLICATION) { isSupported() }
+    private val threadLocal = ThreadLocal<Any?>()
+
+    override fun transliterate(input: String): String {
+        if (!hasSupport) {
+            return input
+        }
+        val cached = threadLocal.get()
+        val fn =
+            if (cached != null) {
+                @Suppress("UNCHECKED_CAST")
+                cached as? ((String) -> String)
+            } else {
+                createInstance().also { threadLocal.set(it ?: UNAVAILABLE) }
+            }
+        return fn?.invoke(input) ?: input
+    }
+
+    private companion object {
+        val UNAVAILABLE = Any()
+    }
+}
+
+private val defaultLatinTransliterator: LatinTransliterator =
+    ThreadLocalLatinTransliterator(
+        isSupported = {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                false
+            } else {
+                var found = false
+                val ids = Transliterator.getAvailableIDs()
+                while (ids.hasMoreElements()) {
+                    if (ids.nextElement() == "Any-Latin") {
+                        found = true
+                        break
+                    }
+                }
+                found
+            }
+        },
+        createInstance = {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                null
+            } else {
+                runCatching { Transliterator.getInstance("Any-Latin;") }
+                    .getOrNull()
+                    ?.let { transliterator -> { text: String -> transliterator.transliterate(text) } }
+            }
+        },
+    )
+
 data object IntelligentNaming : Naming() {
-    override fun name(raw: String, sort: String?): Name.Known = IntelligentKnownName(raw, sort)
+    override fun name(raw: String, sort: String?): Name.Known =
+        IntelligentKnownName(raw, sort, defaultLatinTransliterator)
+}
+
+private class CustomIntelligentNaming(private val transliterator: LatinTransliterator) : Naming() {
+    override fun name(raw: String, sort: String?): Name.Known =
+        IntelligentKnownName(raw, sort, transliterator)
 }
 
 data object SimpleNaming : Naming() {
@@ -53,6 +121,15 @@ data object SimpleNaming : Naming() {
 
 private val collator: Collator = Collator.getInstance().apply { strength = Collator.PRIMARY }
 private val punctRegex by lazy { Regex("[\\p{Punct}+]") }
+
+private fun isAscii(value: String): Boolean {
+    for (i in 0 until value.length) {
+        if (value[i].code >= 128) {
+            return false
+        }
+    }
+    return true
+}
 
 // TODO: Consider how you want to handle whitespace and "gaps" in names.
 
@@ -79,13 +156,27 @@ private data class SimpleKnownName(override val raw: String, override val sort: 
  *
  * @author Alexander Capehart (OxygenCobalt)
  */
-private data class IntelligentKnownName(override val raw: String, override val sort: String?) :
-    Name.Known() {
-    override val tokens = parseTokens(sort ?: raw)
+private class IntelligentKnownName(
+    override val raw: String,
+    override val sort: String?,
+    transliterator: LatinTransliterator,
+) : Name.Known() {
+    override val tokens = parseTokens(sort ?: raw, transliterator)
 
-    private fun parseTokens(name: String): List<Token> {
-        // TODO: This routine is consuming much of the song building runtime, find a way to
-        //  optimize it
+    override fun equals(other: Any?): Boolean =
+        other is IntelligentKnownName &&
+            raw == other.raw &&
+            sort == other.sort &&
+            tokens == other.tokens
+
+    override fun hashCode(): Int {
+        var result = raw.hashCode()
+        result = 31 * result + (sort?.hashCode() ?: 0)
+        result = 31 * result + tokens.hashCode()
+        return result
+    }
+
+    private fun parseTokens(name: String, transliterator: LatinTransliterator): List<Token> {
         var stripped =
             name
                 // Replace punctuation with spaces to create token boundaries, improving
@@ -103,12 +194,9 @@ private data class IntelligentKnownName(override val raw: String, override val s
                     }
                 }
 
-        // Transliterate to latin if available
-        if (
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-                Transliterator.getAvailableIDs().toList().contains("Any-Latin")
-        ) {
-            stripped = Transliterator.getInstance("Any-Latin;").transliterate(stripped)
+        // Skip ICU transliteration completely when the stripped text is purely ASCII (< 128).
+        if (!isAscii(stripped)) {
+            stripped = transliterator.transliterate(stripped)
         }
 
         // To properly compare numeric components in names, we have to split them up into

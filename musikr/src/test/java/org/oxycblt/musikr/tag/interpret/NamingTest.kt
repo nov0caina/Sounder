@@ -18,12 +18,26 @@
  
 package org.oxycblt.musikr.tag.interpret
 
+import io.mockk.mockk
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.oxycblt.musikr.Interpretation
+import org.oxycblt.musikr.fs.AddedMs
+import org.oxycblt.musikr.fs.Components
+import org.oxycblt.musikr.fs.File
+import org.oxycblt.musikr.fs.Path
+import org.oxycblt.musikr.fs.Volume
+import org.oxycblt.musikr.metadata.Properties
+import org.oxycblt.musikr.pipeline.RawSong
 import org.oxycblt.musikr.tag.Name
 import org.oxycblt.musikr.tag.Placeholder
 import org.oxycblt.musikr.tag.Token
+import org.oxycblt.musikr.tag.parse.ParsedTags
 
 class NamingTest {
     @Test
@@ -428,5 +442,142 @@ class NamingTest {
         val a = Name.Unknown(Placeholder.ALBUM)
         val b = Naming.intelligent().name("A", null)
         assertEquals(-1, a.compareTo(b))
+    }
+
+    @Test
+    fun name_intelligent_asciiFastPath_skipsTransliterator() {
+        val calls = AtomicInteger(0)
+        val naming =
+            Naming.intelligent(
+                object : LatinTransliterator {
+                    override fun transliterate(input: String): String {
+                        calls.incrementAndGet()
+                        return input
+                    }
+                }
+            )
+
+        naming.name("The National Anthem 1999", null)
+        naming.name("15 Step", null)
+        assertEquals(0, calls.get())
+
+        val transliterated = naming.name("Café Бетховен", null)
+        assertEquals(1, calls.get())
+        assertTrue(transliterated.tokens.isNotEmpty())
+    }
+
+    @Test
+    fun threadLocalTransliterator_cachesSupportOnceAndIsolatesPerThread() {
+        val supportChecks = AtomicInteger(0)
+        val factoryCalls = AtomicInteger(0)
+        val provider =
+            ThreadLocalLatinTransliterator(
+                isSupported = {
+                    supportChecks.incrementAndGet()
+                    true
+                },
+                createInstance = {
+                    val id = factoryCalls.incrementAndGet()
+                    val fn: (String) -> String = { value -> "$value#$id" }
+                    fn
+                },
+            )
+
+        assertEquals("α#1", provider.transliterate("α"))
+        assertEquals("β#1", provider.transliterate("β"))
+
+        var workerResult = ""
+        var workerSecondResult = ""
+        val worker = thread {
+            workerResult = provider.transliterate("γ")
+            workerSecondResult = provider.transliterate("δ")
+        }
+        worker.join()
+
+        assertEquals("γ#2", workerResult)
+        assertEquals("δ#2", workerSecondResult)
+        assertEquals(1, supportChecks.get())
+        assertEquals(2, factoryCalls.get())
+    }
+
+    @Test
+    fun name_compareTo_tokenOrderingAndLengthTieBreak() {
+        val shortPrefix = Naming.intelligent().name("Track 2", null)
+        val longerSamePrefix = Naming.intelligent().name("Track 2 Beta", null)
+        val later = Naming.intelligent().name("Track 10", null)
+
+        assertTrue(shortPrefix < longerSamePrefix)
+        assertTrue(longerSamePrefix > shortPrefix)
+        assertTrue(shortPrefix < later)
+        assertEquals(0, shortPrefix.compareTo(Naming.intelligent().name("Track 2", null)))
+    }
+
+    @Test
+    fun tagInterpreter_memoizesRepeatedNamesWithinPass() {
+        val nameCalls = AtomicInteger(0)
+        val countingNaming =
+            object : Naming() {
+                private val delegate = Naming.intelligent()
+
+                override fun name(raw: String, sort: String?): Name.Known {
+                    nameCalls.incrementAndGet()
+                    return delegate.name(raw, sort)
+                }
+            }
+        val interpretation =
+            Interpretation(
+                naming = countingNaming,
+                separators = Separators.from(""),
+            )
+        val interpreter = TagInterpreter.new(interpretation)
+        val volume = mockk<Volume>(relaxed = true)
+        val addedMs = mockk<AddedMs>(relaxed = true)
+        val file1 =
+            File(
+                uri = mockk(relaxed = true),
+                path = Path(volume, Components.parseUnix("Music/Album/song1.mp3")),
+                addedMs = addedMs,
+                modifiedMs = 1L,
+                mimeType = "audio/mpeg",
+                size = 100L,
+                parent = null,
+            )
+        val file2 =
+            File(
+                uri = mockk(relaxed = true),
+                path = Path(volume, Components.parseUnix("Music/Album/song2.mp3")),
+                addedMs = addedMs,
+                modifiedMs = 2L,
+                mimeType = "audio/mpeg",
+                size = 100L,
+                parent = null,
+            )
+
+        val tags1 =
+            ParsedTags(
+                name = "Song 1",
+                durationMs = 180_000L,
+                albumName = "Shared Album",
+                artistNames = listOf("Shared Artist"),
+                genreNames = listOf("Rock"),
+            )
+        val tags2 =
+            ParsedTags(
+                name = "Song 2",
+                durationMs = 180_000L,
+                albumName = "Shared Album",
+                artistNames = listOf("Shared Artist"),
+                genreNames = listOf("Rock"),
+            )
+
+        val pre1 = interpreter.interpret(RawSong(file1, Properties("audio/mpeg", 1000L, 128, 44100), tags1, null, 1L))
+        val pre2 = interpreter.interpret(RawSong(file2, Properties("audio/mpeg", 1000L, 128, 44100), tags2, null, 2L))
+
+        assertSame(pre1.preAlbum.name, pre2.preAlbum.name)
+        assertSame(pre1.preArtists.single().name, pre2.preArtists.single().name)
+        assertSame(pre1.preGenres.single().name, pre2.preGenres.single().name)
+        // First song parses Song 1 + Shared Album + Shared Artist + Rock (4);
+        // Second song only parses Song 2 (1).
+        assertEquals(5, nameCalls.get())
     }
 }

@@ -50,6 +50,7 @@ internal data class ScannedAudioRow(
     val isNotification: Boolean = false,
     val isAlarm: Boolean = false,
     val durationMs: Long = MediaStoreAudioFilter.DEFAULT_MIN_DURATION_MS,
+    val rawDataPath: String? = null,
 )
 
 interface MusicFolderScanner {
@@ -118,25 +119,16 @@ private class MusicFolderScannerImpl(
 
                     while (cursor.moveToNext()) {
                         val filePath = pathInterpreter.extract() ?: continue
-                        val rawDataPath =
-                            if (dataIdx != -1) cursor.getStringOrNull(dataIdx) else null
-                        if (rawDataPath != null && !File(rawDataPath).exists()) {
-                            continue
-                        } else if (rawDataPath == null) {
-                            val volComp = filePath.volume.components?.toString()
-                            if (volComp != null && !File("/$volComp", filePath.components.toString()).exists()) {
-                                continue
-                            }
-                        }
-
                         val isMusic = isMusicIdx == -1 || cursor.getInt(isMusicIdx) != 0
                         val isRingtone = isRingtoneIdx != -1 && cursor.getInt(isRingtoneIdx) != 0
                         val isNotification = isNotifIdx != -1 && cursor.getInt(isNotifIdx) != 0
                         val isAlarm = isAlarmIdx != -1 && cursor.getInt(isAlarmIdx) != 0
                         val durationMs =
                             if (durationIdx != -1) cursor.getLong(durationIdx) else Long.MAX_VALUE
+                        val rawDataPath =
+                            if (dataIdx != -1) cursor.getStringOrNull(dataIdx) else null
 
-                        rows.add(
+                        val row =
                             ScannedAudioRow(
                                 filePath = filePath,
                                 isMusic = isMusic,
@@ -144,8 +136,23 @@ private class MusicFolderScannerImpl(
                                 isNotification = isNotification,
                                 isAlarm = isAlarm,
                                 durationMs = durationMs,
+                                rawDataPath = rawDataPath,
                             )
-                        )
+
+                        if (
+                            !shouldAcceptScannedRow(
+                                row = row,
+                                excludeNonMusic = excludeNonMusic,
+                                excludeVoiceNotes = excludeVoiceNotes,
+                                excludeShortAudio = excludeShortAudio,
+                                minDurationMs = minDurationMs,
+                                existsCheck = ::defaultPhysicalFileExists,
+                            )
+                        ) {
+                            continue
+                        }
+
+                        rows.add(row)
                     }
                 }
             } catch (_: SecurityException) {
@@ -161,6 +168,44 @@ private class MusicFolderScannerImpl(
                 volumeNameResolver = { volume -> volume.resolveName(context) },
             )
         }
+}
+
+internal fun shouldAcceptScannedRow(
+    row: ScannedAudioRow,
+    excludeNonMusic: Boolean,
+    excludeVoiceNotes: Boolean,
+    excludeShortAudio: Boolean,
+    minDurationMs: Long = MediaStoreAudioFilter.DEFAULT_MIN_DURATION_MS,
+    existsCheck: (Path, String?) -> Boolean = ::defaultPhysicalFileExists,
+): Boolean {
+    val dirPath = row.filePath.directory
+    val isSounder = MediaStoreAudioFilter.isSounderPath(dirPath.components)
+    if (
+        !isSounder &&
+            !MediaStoreAudioFilter.shouldIncludeAudio(
+                directoryComponents = dirPath.components,
+                isMusic = row.isMusic,
+                isRingtone = row.isRingtone,
+                isNotification = row.isNotification,
+                isAlarm = row.isAlarm,
+                durationMs = row.durationMs,
+                excludeNonMusic = excludeNonMusic,
+                excludeVoiceNotes = excludeVoiceNotes,
+                excludeShortAudio = excludeShortAudio,
+                minDurationMs = minDurationMs,
+            )
+    ) {
+        return false
+    }
+    return existsCheck(row.filePath, row.rawDataPath)
+}
+
+private fun defaultPhysicalFileExists(filePath: Path, rawDataPath: String?): Boolean {
+    if (rawDataPath != null) {
+        return File(rawDataPath).exists()
+    }
+    val volComp = filePath.volume.components?.toString() ?: return true
+    return File("/$volComp", filePath.components.toString()).exists()
 }
 
 internal fun aggregateDiscoveredFolders(

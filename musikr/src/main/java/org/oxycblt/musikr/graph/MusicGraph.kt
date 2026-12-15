@@ -20,6 +20,7 @@ package org.oxycblt.musikr.graph
 
 import android.content.Context
 import java.io.File
+import java.util.IdentityHashMap
 import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.playlist.SongPointer
 import org.oxycblt.musikr.playlist.interpret.PrePlaylist
@@ -108,11 +109,20 @@ internal data class MusicGraph(
             }
             appendLine()
 
+            val songIndices = IdentityHashMap<SongVertex, Int>(songVertex.size)
+            songVertex.forEachIndexed { index, vertex -> songIndices[vertex] = index }
+            val albumIndices = IdentityHashMap<AlbumVertex, Int>(albumVertex.size)
+            albumVertex.forEachIndexed { index, vertex -> albumIndices[vertex] = index }
+            val artistIndices = IdentityHashMap<ArtistVertex, Int>(artistVertex.size)
+            artistVertex.forEachIndexed { index, vertex -> artistIndices[vertex] = index }
+            val genreIndices = IdentityHashMap<GenreVertex, Int>(genreVertex.size)
+            genreVertex.forEachIndexed { index, vertex -> genreIndices[vertex] = index }
+
             // Create edges
             appendLine("  // Song -> Album edges")
             songVertex.forEachIndexed { songIndex, song ->
-                val albumIndex = albumVertex.indexOf(song.albumVertex)
-                if (albumIndex >= 0) {
+                val albumIndex = albumIndices[song.albumVertex]
+                if (albumIndex != null) {
                     appendLine("  song_$songIndex -> album_$albumIndex [color=blue];")
                 }
             }
@@ -121,8 +131,8 @@ internal data class MusicGraph(
             appendLine("  // Song -> Artist edges")
             songVertex.forEachIndexed { songIndex, song ->
                 song.artistVertices.forEach { artistVertex ->
-                    val artistIndex = this@MusicGraph.artistVertex.indexOf(artistVertex)
-                    if (artistIndex >= 0) {
+                    val artistIndex = artistIndices[artistVertex]
+                    if (artistIndex != null) {
                         appendLine("  song_$songIndex -> artist_$artistIndex [color=green];")
                     }
                 }
@@ -132,8 +142,8 @@ internal data class MusicGraph(
             appendLine("  // Song -> Genre edges")
             songVertex.forEachIndexed { songIndex, song ->
                 song.genreVertices.forEach { genreVertex ->
-                    val genreIndex = this@MusicGraph.genreVertex.indexOf(genreVertex)
-                    if (genreIndex >= 0) {
+                    val genreIndex = genreIndices[genreVertex]
+                    if (genreIndex != null) {
                         appendLine("  song_$songIndex -> genre_$genreIndex [color=red];")
                     }
                 }
@@ -143,8 +153,8 @@ internal data class MusicGraph(
             appendLine("  // Album -> Artist edges")
             albumVertex.forEachIndexed { albumIndex, album ->
                 album.artistVertices.forEach { artistVertex ->
-                    val artistIndex = this@MusicGraph.artistVertex.indexOf(artistVertex)
-                    if (artistIndex >= 0) {
+                    val artistIndex = artistIndices[artistVertex]
+                    if (artistIndex != null) {
                         appendLine("  album_$albumIndex -> artist_$artistIndex [color=purple];")
                     }
                 }
@@ -155,8 +165,8 @@ internal data class MusicGraph(
             playlistVertex.forEachIndexed { playlistIndex, playlist ->
                 playlist.songVertices.forEachIndexed { _, songVertex ->
                     songVertex?.let {
-                        val songIndex = this@MusicGraph.songVertex.indexOf(it)
-                        if (songIndex >= 0) {
+                        val songIndex = songIndices[it]
+                        if (songIndex != null) {
                             appendLine(
                                 "  playlist_$playlistIndex -> song_$songIndex [color=orange];"
                             )

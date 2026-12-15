@@ -150,17 +150,7 @@ class GenreDetailFragment : DetailFragment<Genre, Music>() {
         val name = genre.name.resolve(context)
         binding.detailNormalToolbar.title = name
         binding.detailCover.bind(genre)
-        if (genre.covers.covers.isNotEmpty()) {
-            bindHeaderGlow(
-                GalleryCoverCollection(
-                    genre.covers,
-                    genre.uid.toString().hashCode(),
-                    0f,
-                    Color.TRANSPARENT,
-                ),
-                genre.uid,
-            )
-        } else {
+        if (genre.covers.covers.isEmpty()) {
             clearHeaderGlow()
         }
         binding.detailType.text = context.getString(R.string.lbl_genre)

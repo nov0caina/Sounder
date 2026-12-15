@@ -58,6 +58,20 @@ class MediaStoreAudioFilterTest {
     }
 
     @Test
+    fun buildSqlSelection_withExemptClause_preservesExemptSubpathOrBranch() {
+        val sql =
+            MediaStoreAudioFilter.buildSqlSelection(
+                excludeNonMusic = true,
+                excludeShortAudio = true,
+                exemptSqlClause = "relative_path LIKE ?",
+            )
+        assertTrue(sql.startsWith("NOT ${AOSPMediaStore.Audio.Media.SIZE}=0 AND (("))
+        assertTrue(sql.contains("${AOSPMediaStore.Audio.AudioColumns.IS_MUSIC}=1"))
+        assertTrue(sql.contains("${AOSPMediaStore.Audio.AudioColumns.DURATION}>=30000"))
+        assertTrue(sql.endsWith(") OR (relative_path LIKE ?))"))
+    }
+
+    @Test
     fun isVoiceNoteOrRecorderPath_matchesMessagingAndRecorderFoldersOnly() {
         assertTrue(MediaStoreAudioFilter.isVoiceNoteOrRecorderPath("WhatsApp/Media/WhatsApp Audio"))
         assertTrue(MediaStoreAudioFilter.isVoiceNoteOrRecorderPath("Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Voice Notes"))

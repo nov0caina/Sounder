@@ -18,24 +18,41 @@
  
 package org.nov0caina.sounder.detail
 
+import android.net.Uri
 import android.os.Bundle
+import androidx.core.os.bundleOf
+import androidx.lifecycle.lifecycleScope
+import androidx.navigation.findNavController
 import androidx.navigation.fragment.findNavController
 import androidx.navigation.fragment.navArgs
 import androidx.recyclerview.widget.LinearSmoothScroller
 import androidx.recyclerview.widget.RecyclerView
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+import kotlinx.coroutines.launch
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.FragmentDetailBinding
 import org.nov0caina.sounder.detail.list.AlbumDetailListAdapter
 import org.nov0caina.sounder.list.Item
 import org.nov0caina.sounder.list.ListFragment
 import org.nov0caina.sounder.list.menu.Menu
+import org.nov0caina.sounder.music.MusicRepository
 import org.nov0caina.sounder.music.PlaylistDecision
 import org.nov0caina.sounder.music.PlaylistMessage
 import org.nov0caina.sounder.music.resolve
 import org.nov0caina.sounder.music.resolveNames
+import org.nov0caina.sounder.online.cache.StreamingCacheManager
+import org.nov0caina.sounder.online.download.DownloadManager
+import org.nov0caina.sounder.online.download.DownloadStatus
+import org.nov0caina.sounder.online.model.OnlineSong
+import org.nov0caina.sounder.online.model.onlineArtistId
+import org.nov0caina.sounder.online.repository.OnlineMusicRepository
 import org.nov0caina.sounder.playback.PlaybackDecision
 import org.nov0caina.sounder.playback.formatDurationMs
+import org.nov0caina.sounder.ui.BottomNavTabPolicy
+import org.nov0caina.sounder.ui.ExploreNavHostOwner
+import org.nov0caina.sounder.util.ConnectivityObserver
+import org.nov0caina.sounder.util.SongMatcher
 import org.nov0caina.sounder.util.collect
 import org.nov0caina.sounder.util.collectImmediately
 import org.nov0caina.sounder.util.getPlural
@@ -45,6 +62,7 @@ import org.oxycblt.musikr.Album
 import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.MusicParent
 import org.oxycblt.musikr.Song
+import org.oxycblt.musikr.tag.Name
 import timber.log.Timber as L
 
 /**
@@ -53,11 +71,20 @@ import timber.log.Timber as L
  * @author Alexander Capehart (OxygenCobalt)
  */
 @AndroidEntryPoint
-class AlbumDetailFragment : DetailFragment<Album, Song>() {
+class AlbumDetailFragment :
+    DetailFragment<Album, Song>(), AlbumDetailListAdapter.Listener {
     // Information about what album to display is initially within the navigation arguments
     // as a UID, as that is the only safe way to parcel an album.
     private val args: AlbumDetailFragmentArgs by navArgs()
     private val albumListAdapter = AlbumDetailListAdapter(this)
+    private var lastObservedConnected: Boolean? = null
+    private var lastObservedStatuses: Map<String, DownloadStatus>? = null
+
+    @Inject lateinit var downloadManager: DownloadManager
+    @Inject lateinit var streamingCacheManager: StreamingCacheManager
+    @Inject lateinit var onlineMusicRepository: OnlineMusicRepository
+    @Inject lateinit var musicRepository: MusicRepository
+    @Inject lateinit var connectivityObserver: ConnectivityObserver
 
     override fun getDetailListAdapter() = albumListAdapter
 
@@ -83,6 +110,34 @@ class AlbumDetailFragment : DetailFragment<Album, Song>() {
             ::updatePlayback,
         )
         collect(playbackModel.playbackDecision.flow, ::handlePlaybackDecision)
+        lastObservedConnected = connectivityObserver.currentConnection
+        lastObservedStatuses = downloadManager.downloadStatuses.value
+        collect(downloadManager.downloadStatuses) { statusMap ->
+            if (statusMap != lastObservedStatuses) {
+                lastObservedStatuses = statusMap
+                albumListAdapter.notifyOfflineStateChanged()
+            }
+        }
+        collect(connectivityObserver.isConnected) { connected ->
+            if (connected != lastObservedConnected) {
+                lastObservedConnected = connected
+                albumListAdapter.notifyOfflineStateChanged()
+            }
+        }
+    }
+
+    override fun isSongDisabledOffline(song: Song): Boolean {
+        return AlbumOfflinePlaybackPolicy.isSongDisabledOffline(
+            song = song,
+            isConnected = connectivityObserver.currentConnection,
+            isTrackAvailableOffline = { id ->
+                downloadManager.isDownloaded(id) || streamingCacheManager.isTrackFullyCached(id)
+            },
+        )
+    }
+
+    override fun onDisabledOfflineSongClick(song: Song) {
+        requireContext().showToast(R.string.error_offline_track_requires_connection)
     }
 
     override fun onDestroyBinding(binding: FragmentDetailBinding) {
@@ -93,14 +148,83 @@ class AlbumDetailFragment : DetailFragment<Album, Song>() {
     }
 
     override fun onPlayParent(parent: Album) {
-        playbackModel.play(parent)
+        playAlbumWithOfflineCheck(parent, shuffle = false)
     }
 
     override fun onShuffleParent(parent: Album) {
-        playbackModel.shuffle(parent)
+        playAlbumWithOfflineCheck(parent, shuffle = true)
+    }
+
+    private fun playAlbumWithOfflineCheck(album: Album, shuffle: Boolean) {
+        val ctx = context ?: return
+        val isOnline = connectivityObserver.currentConnection
+        if (!isOnline) {
+            val sortedSongs = detailModel.albumSongSort.songs(album.songs)
+            val playable = AlbumOfflinePlaybackPolicy.filterPlayableSongs(
+                songs = sortedSongs,
+                isConnected = false,
+                isTrackAvailableOffline = { id ->
+                    downloadManager.isDownloaded(id) || streamingCacheManager.isTrackFullyCached(id)
+                },
+            )
+            if (playable.isEmpty()) {
+                ctx.showToast(R.string.error_no_offline_tracks_in_album)
+                return
+            }
+            if (shuffle) {
+                playbackModel.shuffle(playable)
+            } else {
+                playbackModel.play(playable)
+            }
+            return
+        }
+
+        if (shuffle) {
+            playbackModel.shuffle(album)
+        } else {
+            playbackModel.play(album)
+        }
     }
 
     override fun onRealClick(item: Song) {
+        if (isSongDisabledOffline(item)) {
+            onDisabledOfflineSongClick(item)
+            return
+        }
+        if (item is OnlineSong && item.uri.toString().contains("watch?v=")) {
+            if (!connectivityObserver.currentConnection) {
+                requireContext().showToast(R.string.error_offline_track_requires_connection)
+                return
+            }
+            viewLifecycleOwner.lifecycleScope.launch {
+                try {
+                    val streamInfo = onlineMusicRepository.resolveStreamInfo(
+                        item.onlineTrack.id,
+                        title = item.onlineTrack.title,
+                        artist = item.onlineTrack.artist,
+                    )
+                    if (streamInfo != null && streamInfo.url.isNotBlank()) {
+                        val duration =
+                            if (item.onlineTrack.durationMs > 0) item.onlineTrack.durationMs
+                            else streamInfo.durationMs
+                        val resolvedSong = OnlineSong(
+                            onlineTrack = item.onlineTrack.copy(durationMs = duration),
+                            uri = Uri.parse(streamInfo.url),
+                            track = item.track,
+                            disc = item.disc,
+                            parentAlbumProvider = { item.album },
+                        )
+                        playbackModel.play(resolvedSong, detailModel.playInAlbumWith)
+                    } else {
+                        context?.showToast(R.string.error_offline_track_requires_connection)
+                    }
+                } catch (e: Exception) {
+                    L.e(e, "Failed to resolve online album track stream")
+                    context?.showToast(R.string.error_offline_track_requires_connection)
+                }
+            }
+            return
+        }
         playbackModel.play(item, detailModel.playInAlbumWith)
     }
 
@@ -136,12 +260,9 @@ class AlbumDetailFragment : DetailFragment<Album, Song>() {
 
         binding.detailNormalToolbar.title = name
         binding.detailCover.bind(album)
-        val dominantCover = album.covers.covers
-            .groupBy { it.id }
-            .maxByOrNull { it.value.size }
-            ?.value
-            ?.firstOrNull()
-        bindHeaderGlow(dominantCover, dominantCover?.id)
+        if (album.covers.covers.isEmpty()) {
+            clearHeaderGlow()
+        }
         // The type text depends on the release type (Album, EP, Single, etc.)
         binding.detailType.text = album.releaseType.resolve(context)
         binding.detailName.text = name
@@ -151,7 +272,7 @@ class AlbumDetailFragment : DetailFragment<Album, Song>() {
 
             // Add a QoL behavior where navigation to the artist will occur if the artist
             // name is pressed.
-            setOnClickListener { detailModel.showArtist(album) }
+            setOnClickListener { openAlbumArtist(album) }
         }
 
         // Date, song count, and duration map to the info text
@@ -163,13 +284,52 @@ class AlbumDetailFragment : DetailFragment<Album, Song>() {
             text = context.getString(R.string.fmt_three, date, songCount, duration)
         }
 
-        binding.detailPlayButton?.setOnClickListener { playbackModel.play(album) }
-        binding.detailShuffleButton?.setOnClickListener { playbackModel.shuffle(album) }
+        binding.detailPlayButton?.setOnClickListener { onPlayParent(album) }
+        binding.detailShuffleButton?.setOnClickListener { onShuffleParent(album) }
         setToolbarPlaybackButtonsEnabled(true)
         updatePlayback(
             playbackModel.song.value,
             playbackModel.parent.value,
             playbackModel.isPlaying.value,
+        )
+    }
+
+    private fun openAlbumArtist(album: Album) {
+        val ctx = context ?: return
+        val localArtists = musicRepository.library?.artists.orEmpty()
+        val albumArtistNames = album.artists.mapNotNull { (it.name as? Name.Known)?.raw }
+        val matchingLocalArtist = album.artists.firstOrNull { albumArtist ->
+            localArtists.any { it.uid == albumArtist.uid }
+        } ?: albumArtistNames.firstNotNullOfOrNull { targetName ->
+            val normTarget = SongMatcher.normalizeArtist(targetName)
+            localArtists.firstOrNull { local ->
+                val localRaw = (local.name as? Name.Known)?.raw ?: return@firstOrNull false
+                SongMatcher.normalizeArtist(localRaw) == normTarget
+            }
+        }
+
+        if (matchingLocalArtist != null) {
+            if (album.artists.size > 1 && album.artists.all { a -> localArtists.any { it.uid == a.uid } }) {
+                detailModel.showArtist(album)
+            } else {
+                detailModel.showArtist(matchingLocalArtist)
+            }
+            return
+        }
+
+        val artistName = albumArtistNames.firstOrNull()?.takeIf { it.isNotBlank() } ?: ""
+        val artistId = album.onlineArtistId?.takeIf { it.isNotBlank() } ?: ""
+        if (artistName.isBlank() && artistId.isBlank()) {
+            return
+        }
+        if (!connectivityObserver.currentConnection) {
+            ctx.showToast(R.string.home_offline_still_no_internet)
+            return
+        }
+        val navController = ExploreNavHostOwner.ensureOnlineNavController(this) ?: return
+        navController.navigate(
+            R.id.action_global_online_artist,
+            bundleOf("artistId" to artistId, "artistName" to artistName),
         )
     }
 

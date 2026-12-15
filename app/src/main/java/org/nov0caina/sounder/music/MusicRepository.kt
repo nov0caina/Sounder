@@ -22,12 +22,15 @@ import android.content.Context
 import android.net.Uri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import org.nov0caina.sounder.R
@@ -177,6 +180,17 @@ interface MusicRepository {
     fun getOnlineTracksForPlaylist(playlistName: String): List<OnlineSong>
 
     /**
+     * Convenience overload resolving [playlist]'s name to retrieve its recorded online tracks.
+     */
+    fun getOnlineTracksForPlaylist(playlist: Playlist): List<OnlineSong> = emptyList()
+
+    /**
+     * Ensures [songs] are recorded as online playlist tracks for [playlistName] without creating
+     * duplicates, used before deleting local downloaded files so tracks stay in the playlist.
+     */
+    suspend fun ensureOnlineTracksForPlaylist(playlistName: String, songs: List<OnlineSong>) {}
+
+    /**
      * Optimistically remove deleted [Song]s from the in-memory [library] and immediately notify
      * active listeners on the main thread before background re-indexing finishes.
      *
@@ -275,55 +289,111 @@ sealed interface IndexingState {
 }
 
 class MusicRepositoryImpl
-@Inject
-constructor(
-    @ApplicationContext private val context: Context,
+internal constructor(
+    private val context: Context?,
     private val cache: MutableCache,
-    private val storedPlaylists: StoredPlaylists,
+    private val storedPlaylists: StoredPlaylists?,
     private val settingCovers: SettingCovers,
     private val musicSettings: MusicSettings,
     private val onlinePlaylistTrackDao: OnlinePlaylistTrackDao,
+    autoLoadOnlineCache: Boolean,
 ) : MusicRepository {
-    private val onlineTracksCache = java.util.concurrent.ConcurrentHashMap<String, MutableList<OnlineSong>>()
-    private val updateListeners = mutableListOf<MusicRepository.UpdateListener>()
-    private val indexingListeners = mutableListOf<MusicRepository.IndexingListener>()
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        cache: MutableCache,
+        storedPlaylists: StoredPlaylists,
+        settingCovers: SettingCovers,
+        musicSettings: MusicSettings,
+        onlinePlaylistTrackDao: OnlinePlaylistTrackDao,
+    ) : this(
+        context = context,
+        cache = cache,
+        storedPlaylists = storedPlaylists,
+        settingCovers = settingCovers,
+        musicSettings = musicSettings,
+        onlinePlaylistTrackDao = onlinePlaylistTrackDao,
+        autoLoadOnlineCache = true,
+    )
+
+    @Volatile private var onlineTracksCache: Map<String, List<OnlineSong>> = emptyMap()
+    private val updateListeners = CopyOnWriteArrayList<MusicRepository.UpdateListener>()
+    private val indexingListeners = CopyOnWriteArrayList<MusicRepository.IndexingListener>()
+    private val workerLock = Any()
+    private val libraryLock = Any()
+    private val indexingStateLock = Any()
+    private val playlistMutex = Mutex()
     @Volatile private var indexingWorker: IndexingWorker? = null
 
     init {
-        CoroutineScope(Dispatchers.IO).launch {
-            loadOnlineTracksIntoCache()
+        if (autoLoadOnlineCache) {
+            CoroutineScope(Dispatchers.IO).launch {
+                loadOnlineTracksIntoCache()
+            }
         }
     }
 
-    private suspend fun loadOnlineTracksIntoCache() {
+    internal suspend fun loadOnlineTracksIntoCache(uriParser: (String) -> Uri = Uri::parse) {
         try {
             val onlineTracks = onlinePlaylistTrackDao.getAll()
             if (onlineTracks.isNotEmpty()) {
-                val tracksByPlaylist = onlineTracks.groupBy { it.playlistName }
-                for ((pName, tracks) in tracksByPlaylist) {
-                    val key = pName.lowercase(java.util.Locale.ROOT)
-                    val onlineSongs = tracks.map { track ->
-                        val onlineTrack = OnlineTrack(
-                            id = track.trackId,
-                            title = track.title,
-                            artist = track.artist,
-                            album = track.album,
-                            durationMs = track.durationMs,
-                            artworkUrl = track.artworkUrl
-                        )
-                        OnlineSong(
-                            onlineTrack,
-                            Uri.parse("https://www.youtube.com/watch?v=${track.trackId}")
-                        )
+                val rebuilt = buildOnlineTracksMap(onlineTracks, uriParser)
+                playlistMutex.withLock {
+                    if (onlineTracksCache.isEmpty()) {
+                        onlineTracksCache = rebuilt
+                    } else {
+                        val merged = HashMap(rebuilt)
+                        for ((k, v) in onlineTracksCache) {
+                            val existing = merged[k]
+                            if (existing != null) {
+                                val existingIds = existing.mapTo(HashSet(existing.size)) { it.onlineTrack.id }
+                                merged[k] = existing + v.filter { it.onlineTrack.id !in existingIds }
+                            } else {
+                                merged[k] = v
+                            }
+                        }
+                        onlineTracksCache = merged
                     }
-                    val cachedList = java.util.Collections.synchronizedList(mutableListOf<OnlineSong>())
-                    cachedList.addAll(onlineSongs)
-                    onlineTracksCache[key] = cachedList
                 }
             }
         } catch (e: Exception) {
             L.w(e, "Failed to load online tracks cache on startup")
         }
+    }
+
+    internal fun buildOnlineTracksMap(
+        onlineTracks: List<OnlinePlaylistTrackEntity>,
+        uriParser: (String) -> Uri = Uri::parse,
+    ): Map<String, List<OnlineSong>> {
+        if (onlineTracks.isEmpty()) return emptyMap()
+        val tracksByPlaylist = onlineTracks.groupBy { it.playlistName }
+        val result = HashMap<String, List<OnlineSong>>(tracksByPlaylist.size)
+        for ((pName, tracks) in tracksByPlaylist) {
+            val key = pName.lowercase(java.util.Locale.ROOT)
+            val onlineSongs = tracks.map { track ->
+                val onlineTrack = OnlineTrack(
+                    id = track.trackId,
+                    title = track.title,
+                    artist = track.artist,
+                    album = track.album,
+                    durationMs = track.durationMs,
+                    artworkUrl = track.artworkUrl
+                )
+                OnlineSong(
+                    onlineTrack,
+                    uriParser("https://www.youtube.com/watch?v=${track.trackId}")
+                )
+            }
+            val existing = result[key]
+            result[key] =
+                if (existing == null) {
+                    onlineSongs
+                } else {
+                    val seenIds = existing.mapTo(HashSet(existing.size)) { it.onlineTrack.id }
+                    existing + onlineSongs.filter { it.onlineTrack.id !in seenIds }
+                }
+        }
+        return result
     }
 
     @Volatile override var library: MutableLibrary? = null
@@ -333,14 +403,12 @@ constructor(
     override val indexingState: IndexingState?
         get() = currentIndexingState ?: previousCompletedState
 
-    @Synchronized
     override fun addUpdateListener(listener: MusicRepository.UpdateListener) {
         L.d("Adding $listener to update listeners")
         updateListeners.add(listener)
         listener.onMusicChanges(MusicRepository.Changes(deviceLibrary = true, userLibrary = true))
     }
 
-    @Synchronized
     override fun removeUpdateListener(listener: MusicRepository.UpdateListener) {
         L.d("Removing $listener to update listeners")
         if (!updateListeners.remove(listener)) {
@@ -348,14 +416,12 @@ constructor(
         }
     }
 
-    @Synchronized
     override fun addIndexingListener(listener: MusicRepository.IndexingListener) {
         L.d("Adding $listener to indexing listeners")
         indexingListeners.add(listener)
         listener.onIndexingStateChanged()
     }
 
-    @Synchronized
     override fun removeIndexingListener(listener: MusicRepository.IndexingListener) {
         L.d("Removing $listener from indexing listeners")
         if (!indexingListeners.remove(listener)) {
@@ -363,53 +429,71 @@ constructor(
         }
     }
 
-    @Synchronized
     override fun registerWorker(worker: IndexingWorker) {
-        if (indexingWorker != null) {
-            L.w("Worker is already registered")
-            return
+        synchronized(workerLock) {
+            if (indexingWorker != null) {
+                L.w("Worker is already registered")
+                return
+            }
+            L.d("Registering worker $worker")
+            indexingWorker = worker
         }
-        L.d("Registering worker $worker")
-        indexingWorker = worker
     }
 
-    @Synchronized
     override fun unregisterWorker(worker: IndexingWorker) {
-        if (indexingWorker !== worker) {
-            L.w("Given worker did not match current worker")
-            return
+        synchronized(workerLock) {
+            if (indexingWorker !== worker) {
+                L.w("Given worker did not match current worker")
+                return
+            }
+            L.d("Unregistering worker $worker")
+            indexingWorker = null
         }
-        L.d("Unregistering worker $worker")
-        indexingWorker = null
-        currentIndexingState = null
+        synchronized(indexingStateLock) { currentIndexingState = null }
     }
 
-    @Synchronized
-    override fun find(uid: Music.UID) =
-        (library?.run {
+    override fun find(uid: Music.UID): Music? {
+        val current = library ?: return null
+        return current.run {
             findSong(uid)
                 ?: findAlbum(uid)
                 ?: findArtist(uid)
                 ?: findGenre(uid)
                 ?: findPlaylist(uid)
-        })
+        }
+    }
+
+    private fun Playlist.resolveNameSafe(): String = context?.let { name.resolve(it) } ?: name.raw
+
+    override fun getOnlineTracksForPlaylist(playlist: Playlist): List<OnlineSong> =
+        getOnlineTracksForPlaylist(playlist.resolveNameSafe())
 
     override fun getOnlineTracksForPlaylist(playlistName: String): List<OnlineSong> {
         val keys = mutableSetOf(playlistName.lowercase(java.util.Locale.ROOT))
-        if (MusicViewModel.isFavoritesPlaylistName(context, playlistName)) {
+        val ctx = context
+        val isFav =
+            MusicViewModel.FAVORITES_ALIASES.contains(playlistName.trim().lowercase(java.util.Locale.ROOT)) ||
+                (ctx != null &&
+                    runCatching { MusicViewModel.isFavoritesPlaylistName(ctx, playlistName) }.getOrDefault(false))
+        if (isFav) {
             keys.addAll(MusicViewModel.FAVORITES_ALIASES)
-            keys.add(context.getString(R.string.lbl_favorites_playlist).lowercase(java.util.Locale.ROOT))
-            keys.add(context.getString(R.string.lbl_favorite).lowercase(java.util.Locale.ROOT))
+            if (ctx != null) {
+                runCatching { ctx.getString(R.string.lbl_favorites_playlist) }
+                    .getOrNull()
+                    ?.let { keys.add(it.lowercase(java.util.Locale.ROOT)) }
+                runCatching { ctx.getString(R.string.lbl_favorite) }
+                    .getOrNull()
+                    ?.let { keys.add(it.lowercase(java.util.Locale.ROOT)) }
+            }
         }
+        val snapshot = onlineTracksCache
         val result = mutableListOf<OnlineSong>()
         val seenIds = mutableSetOf<String>()
         for (k in keys) {
-            onlineTracksCache[k]?.let { list ->
-                synchronized(list) {
-                    for (song in list) {
-                        if (seenIds.add(song.onlineTrack.id)) {
-                            result.add(song)
-                        }
+            snapshot[k]?.let { list ->
+                for (song in list) {
+                    if (seenIds.add(song.onlineTrack.id)) {
+                        result.add(song)
                     }
                 }
             }
@@ -417,16 +501,19 @@ constructor(
         return result
     }
 
-    private suspend fun saveOnlineTracks(playlistName: String, songs: List<Song>) {
+    private suspend fun saveOnlineTracksLocked(playlistName: String, songs: List<Song>) {
         val key = playlistName.lowercase(java.util.Locale.ROOT)
-        val list = onlineTracksCache.getOrPut(key) { java.util.Collections.synchronizedList(mutableListOf()) }
+        val currentMap = onlineTracksCache
+        val existingList = currentMap[key].orEmpty()
+        val updatedList = existingList.toMutableList()
+        val existingIds = existingList.mapTo(HashSet(existingList.size)) { it.onlineTrack.id }
+        var changed = false
         try {
             for (song in songs) {
                 if (song is OnlineSong) {
-                    synchronized(list) {
-                        if (list.none { it.onlineTrack.id == song.onlineTrack.id }) {
-                            list.add(song)
-                        }
+                    if (existingIds.add(song.onlineTrack.id)) {
+                        updatedList.add(song)
+                        changed = true
                     }
                     val track = song.onlineTrack
                     onlinePlaylistTrackDao.insertOrUpdate(
@@ -443,104 +530,154 @@ constructor(
                     )
                 }
             }
+            if (changed) {
+                onlineTracksCache = HashMap(currentMap).apply { put(key, updatedList) }
+            }
         } catch (e: Exception) {
             L.w(e, "Failed to persist online track metadata")
         }
     }
 
+    override suspend fun ensureOnlineTracksForPlaylist(playlistName: String, songs: List<OnlineSong>) {
+        if (songs.isEmpty()) return
+        val added =
+            playlistMutex.withLock {
+                val key = playlistName.lowercase(java.util.Locale.ROOT)
+                val existingIds =
+                    onlineTracksCache[key].orEmpty().mapTo(HashSet()) { it.onlineTrack.id }
+                val missing = songs.filter { it.onlineTrack.id !in existingIds }
+                if (missing.isEmpty()) {
+                    false
+                } else {
+                    saveOnlineTracksLocked(playlistName, missing)
+                    true
+                }
+            }
+        if (added) {
+            withContext(Dispatchers.Main) { dispatchLibraryChange(device = false, user = true) }
+        }
+    }
+
     override suspend fun createPlaylist(name: String, songs: List<Song>) {
-        val library = synchronized(this) { library ?: return }
-        L.d("Creating playlist $name with ${songs.size} songs")
-        saveOnlineTracks(name, songs)
-        val newLibrary = library.createPlaylist(name, songs)
-        synchronized(this) { this.library = newLibrary }
-        withContext(Dispatchers.Main) { dispatchLibraryChange(device = false, user = true) }
+        val updated =
+            playlistMutex.withLock {
+                val currentLibrary = synchronized(libraryLock) { library ?: return }
+                L.d("Creating playlist $name with ${songs.size} songs")
+                saveOnlineTracksLocked(name, songs)
+                val newLibrary = currentLibrary.createPlaylist(name, songs)
+                synchronized(libraryLock) { this.library = newLibrary }
+                true
+            }
+        if (updated) {
+            withContext(Dispatchers.Main) { dispatchLibraryChange(device = false, user = true) }
+        }
     }
 
     override suspend fun renamePlaylist(playlist: Playlist, name: String) {
-        val library = synchronized(this) { library ?: return }
-        L.d("Renaming $playlist to $name")
-        val oldResolvedName = playlist.name.resolve(context)
-        val oldKey = oldResolvedName.lowercase(java.util.Locale.ROOT)
-        val newKey = name.lowercase(java.util.Locale.ROOT)
-        if (oldKey != newKey) {
-            onlineTracksCache.remove(oldKey)?.let {
-                onlineTracksCache[newKey] = it
+        playlistMutex.withLock {
+            val currentLibrary = synchronized(libraryLock) { library ?: return }
+            L.d("Renaming $playlist to $name")
+            val oldResolvedName = playlist.resolveNameSafe()
+            val oldKey = oldResolvedName.lowercase(java.util.Locale.ROOT)
+            val newKey = name.lowercase(java.util.Locale.ROOT)
+            if (oldKey != newKey) {
+                val currentMap = onlineTracksCache
+                currentMap[oldKey]?.let { moved ->
+                    onlineTracksCache =
+                        HashMap(currentMap).apply {
+                            remove(oldKey)
+                            put(newKey, moved)
+                        }
+                }
+                context?.let { PlaylistCoverManager.renameCover(it, oldResolvedName, name) }
             }
-            PlaylistCoverManager.renameCover(context, oldResolvedName, name)
-        }
-        if (oldResolvedName != name) {
-            val newLibrary = library.renamePlaylist(playlist, name)
-            synchronized(this) { this.library = newLibrary }
+            if (oldResolvedName != name) {
+                val newLibrary = currentLibrary.renamePlaylist(playlist, name)
+                synchronized(libraryLock) { this.library = newLibrary }
+            }
         }
         withContext(Dispatchers.Main) { dispatchLibraryChange(device = false, user = true) }
     }
 
     override suspend fun deletePlaylist(playlist: Playlist) {
-        val library = synchronized(this) { library ?: return }
-        L.d("Deleting $playlist")
-        val resolvedName = playlist.name.resolve(context)
-        val key = resolvedName.lowercase(java.util.Locale.ROOT)
-        onlineTracksCache.remove(key)
-        PlaylistCoverManager.deleteCover(context, resolvedName)
-        try {
-            onlinePlaylistTrackDao.deleteForPlaylist(resolvedName)
-        } catch (e: Exception) {
-            L.w(e, "Failed to clean up online playlist tracks for deleted playlist")
+        playlistMutex.withLock {
+            val currentLibrary = synchronized(libraryLock) { library ?: return }
+            L.d("Deleting $playlist")
+            val resolvedName = playlist.resolveNameSafe()
+            val key = resolvedName.lowercase(java.util.Locale.ROOT)
+            val currentMap = onlineTracksCache
+            if (key in currentMap) {
+                onlineTracksCache = HashMap(currentMap).apply { remove(key) }
+            }
+            context?.let { PlaylistCoverManager.deleteCover(it, resolvedName) }
+            try {
+                onlinePlaylistTrackDao.deleteForPlaylist(resolvedName)
+            } catch (e: Exception) {
+                L.w(e, "Failed to clean up online playlist tracks for deleted playlist")
+            }
+            val newLibrary = currentLibrary.deletePlaylist(playlist)
+            synchronized(libraryLock) { this.library = newLibrary }
         }
-        val newLibrary = library.deletePlaylist(playlist)
-        synchronized(this) { this.library = newLibrary }
         withContext(Dispatchers.Main) { dispatchLibraryChange(device = false, user = true) }
     }
 
     override suspend fun addToPlaylist(songs: List<Song>, playlist: Playlist) {
-        val library = synchronized(this) { library ?: return }
-        L.d("Adding ${songs.size} songs to $playlist")
-        saveOnlineTracks(playlist.name.resolve(context), songs)
-        val newLibrary = library.addToPlaylist(playlist, songs)
-        synchronized(this) { this.library = newLibrary }
+        playlistMutex.withLock {
+            val currentLibrary = synchronized(libraryLock) { library ?: return }
+            L.d("Adding ${songs.size} songs to $playlist")
+            saveOnlineTracksLocked(playlist.resolveNameSafe(), songs)
+            val newLibrary = currentLibrary.addToPlaylist(playlist, songs)
+            synchronized(libraryLock) { this.library = newLibrary }
+        }
         withContext(Dispatchers.Main) { dispatchLibraryChange(device = false, user = true) }
     }
 
     override suspend fun rewritePlaylist(playlist: Playlist, songs: List<Song>) {
-        val library = synchronized(this) { library ?: return }
-        L.d("Rewriting $playlist with ${songs.size} songs")
-        val playlistName = playlist.name.resolve(context)
-        val key = playlistName.lowercase(java.util.Locale.ROOT)
-        onlineTracksCache.remove(key)
-        try {
-            onlinePlaylistTrackDao.deleteForPlaylist(playlistName)
-            saveOnlineTracks(playlistName, songs)
-        } catch (e: Exception) {
-            L.w(e, "Failed to update online playlist tracks on rewrite")
+        playlistMutex.withLock {
+            val currentLibrary = synchronized(libraryLock) { library ?: return }
+            L.d("Rewriting $playlist with ${songs.size} songs")
+            val playlistName = playlist.resolveNameSafe()
+            val key = playlistName.lowercase(java.util.Locale.ROOT)
+            val currentMap = onlineTracksCache
+            if (key in currentMap) {
+                onlineTracksCache = HashMap(currentMap).apply { remove(key) }
+            }
+            try {
+                onlinePlaylistTrackDao.deleteForPlaylist(playlistName)
+                saveOnlineTracksLocked(playlistName, songs)
+            } catch (e: Exception) {
+                L.w(e, "Failed to update online playlist tracks on rewrite")
+            }
+            val newLibrary = currentLibrary.rewritePlaylist(playlist, songs)
+            synchronized(libraryLock) { this.library = newLibrary }
         }
-        val newLibrary = library.rewritePlaylist(playlist, songs)
-        synchronized(this) { this.library = newLibrary }
         withContext(Dispatchers.Main) { dispatchLibraryChange(device = false, user = true) }
     }
 
-    @Synchronized
     override fun pruneDeletedSongs(songUids: Set<Music.UID>) {
         if (songUids.isEmpty()) return
-        val current = library ?: return
-        val deviceChanged = current.songs.any { it.uid in songUids }
-        val userChanged = current.playlists.any { playlist -> playlist.songs.any { it.uid in songUids } }
-        if (!deviceChanged && !userChanged) return
-        L.d("Optimistically pruning ${songUids.size} deleted song(s) from library")
-        library = PrunedMutableLibrary.prune(current, songUids)
+        val deviceChanged: Boolean
+        val userChanged: Boolean
+        synchronized(libraryLock) {
+            val current = library ?: return
+            deviceChanged = current.songs.any { it.uid in songUids }
+            userChanged =
+                current.playlists.any { playlist -> playlist.songs.any { it.uid in songUids } }
+            if (!deviceChanged && !userChanged) return
+            L.d("Optimistically pruning ${songUids.size} deleted song(s) from library")
+            library = PrunedMutableLibrary.prune(current, songUids)
+        }
         dispatchLibraryChange(device = deviceChanged, user = userChanged)
     }
 
-    @Synchronized
     override fun requestIndex(withCache: Boolean) {
         L.d("Requesting index operation [cache=$withCache]")
-        indexingWorker?.requestIndex(withCache)
+        synchronized(workerLock) { indexingWorker }?.requestIndex(withCache)
     }
 
-    @Synchronized
     override fun requestDebouncedIndex(withCache: Boolean) {
         L.d("Requesting debounced index operation [cache=$withCache]")
-        indexingWorker?.requestDebouncedIndex(withCache)
+        synchronized(workerLock) { indexingWorker }?.requestDebouncedIndex(withCache)
     }
 
     override suspend fun index(worker: IndexingWorker, withCache: Boolean) {
@@ -576,17 +713,19 @@ constructor(
         L.d("Revisions: cur=$currentRevision, new=$newRevision")
         val cache = if (withCache) cache else WriteOnlyMutableCache(cache)
         L.d("Cache: $cache")
-        val covers = settingCovers.mutate(context, newRevision)
+        val appContext = requireNotNull(context) { "MusicRepositoryImpl requires Context for indexing" }
+        val playlistsStore = requireNotNull(storedPlaylists) { "MusicRepositoryImpl requires StoredPlaylists for indexing" }
+        val covers = settingCovers.mutate(appContext, newRevision)
         L.d("Covers: $covers")
-        val fs = SounderCompositeFS.from(context, musicSettings)
+        val fs = SounderCompositeFS.from(appContext, musicSettings)
         L.d("FS: $fs")
-        val storage = Storage(cache, covers, storedPlaylists)
+        val storage = Storage(cache, covers, playlistsStore)
         val interpretation = Interpretation(nameFactory, separators)
         val config = Config(fs, storage, interpretation)
         L.d("Running index...")
         lastProgressEmitNs = 0L
         val start = System.currentTimeMillis()
-        val result = Musikr.new(context, config).run(::emitIndexingProgress)
+        val result = Musikr.new(appContext, config).run(::emitIndexingProgress)
         L.d("Index finished in ${System.currentTimeMillis() - start}ms")
         // Music loading completed, update the revision right now so we re-use this work
         // later.
@@ -599,33 +738,16 @@ constructor(
         var initialLibrary = result.library
         try {
             val onlineTracks = onlinePlaylistTrackDao.getAll()
-            onlineTracksCache.clear()
+            val nextOnlineCache = buildOnlineTracksMap(onlineTracks)
             if (onlineTracks.isNotEmpty()) {
                 val tracksByPlaylist = onlineTracks.groupBy { it.playlistName }
-                for ((pName, tracks) in tracksByPlaylist) {
+                for ((pName, _) in tracksByPlaylist) {
                     val key = pName.lowercase(java.util.Locale.ROOT)
-                    val onlineSongs = tracks.map { track ->
-                        val onlineTrack = OnlineTrack(
-                            id = track.trackId,
-                            title = track.title,
-                            artist = track.artist,
-                            album = track.album,
-                            durationMs = track.durationMs,
-                            artworkUrl = track.artworkUrl
-                        )
-                        OnlineSong(
-                            onlineTrack,
-                            Uri.parse("https://www.youtube.com/watch?v=${track.trackId}")
-                        )
-                    }
-                    val cachedList = java.util.Collections.synchronizedList(mutableListOf<OnlineSong>())
-                    cachedList.addAll(onlineSongs)
-                    onlineTracksCache[key] = cachedList
-
-                    val isFav = MusicViewModel.isFavoritesPlaylistName(context, pName)
+                    val onlineSongs = nextOnlineCache[key].orEmpty()
+                    val isFav = MusicViewModel.isFavoritesPlaylistName(appContext, pName)
                     val matchingLibPlaylist = initialLibrary.playlists.find {
-                        (isFav && MusicViewModel.isFavoritesPlaylistName(context, it.name.resolve(context))) ||
-                        it.name.resolve(context).equals(pName, ignoreCase = true)
+                        (isFav && MusicViewModel.isFavoritesPlaylistName(appContext, it.name.resolve(appContext))) ||
+                        it.name.resolve(appContext).equals(pName, ignoreCase = true)
                     }
                     if (matchingLibPlaylist != null) {
                         val missingOnlineSongs = onlineSongs.filter { os ->
@@ -641,6 +763,7 @@ constructor(
                     }
                 }
             }
+            playlistMutex.withLock { onlineTracksCache = nextOnlineCache }
         } catch (e: Exception) {
             L.w(e, "Failed to restore online playlist tracks")
         }
@@ -665,26 +788,18 @@ constructor(
             }
             lastProgressEmitNs = nowNs
         }
-        synchronized(this) {
+        synchronized(indexingStateLock) {
             currentIndexingState = IndexingState.Indexing(progress)
-            for (listener in indexingListeners) {
-                listener.onIndexingStateChanged()
-            }
+        }
+        for (listener in indexingListeners) {
+            listener.onIndexingStateChanged()
         }
     }
 
     private suspend fun emitLibrary(newLibrary: MutableLibrary) {
         val deviceLibraryChanged: Boolean
         val userLibraryChanged: Boolean
-        // We want to make sure that all reads and writes are synchronized due to the sheer
-        // amount of consumers of MusicRepository.
-        synchronized(this) {
-            // It's possible that this reload might have changed nothing, so make sure that
-            // hasn't happened before dispatching a change to all consumers.
-
-            // This is an old compat shim back when device library and user library were different
-            // thinks. For the sake of avoiding drastic changes, it sticks around.
-            // TODO: Remove this once you start work on kindred.
+        synchronized(libraryLock) {
             val wasPruned = this.library is PrunedMutableLibrary
             deviceLibraryChanged =
                 this.library?.songs != newLibrary.songs ||
@@ -704,7 +819,7 @@ constructor(
         }
 
         // Consumers expect their updates to be on the main thread (notably PlaybackService),
-        // so switch to it.
+        // so switch to it outside any repository locks.
         withContext(Dispatchers.Main) {
             dispatchLibraryChange(deviceLibraryChanged, userLibraryChanged)
         }
@@ -713,17 +828,16 @@ constructor(
     private suspend fun emitIndexingCompletion(error: Exception?) {
         yield()
         lastProgressEmitNs = 0L
-        synchronized(this) {
+        synchronized(indexingStateLock) {
             previousCompletedState = IndexingState.Completed(error)
             currentIndexingState = null
             L.d("Dispatching completion state [error=$error]")
-            for (listener in indexingListeners) {
-                listener.onIndexingStateChanged()
-            }
+        }
+        for (listener in indexingListeners) {
+            listener.onIndexingStateChanged()
         }
     }
 
-    @Synchronized
     private fun dispatchLibraryChange(device: Boolean, user: Boolean) {
         val changes = MusicRepository.Changes(device, user)
         L.d("Dispatching library change [changes=$changes]")

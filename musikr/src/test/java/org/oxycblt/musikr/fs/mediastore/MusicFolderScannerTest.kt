@@ -168,4 +168,71 @@ class MusicFolderScannerTest {
         assertTrue(result.any { it.path.components.unixString == "WhatsApp" && it.songCount == 1 })
         assertTrue(result.any { it.path.components.unixString == "Download" && it.songCount == 1 })
     }
+
+    @Test
+    fun shouldAcceptScannedRow_filtersExcludedAudioBeforePhysicalExistenceCheck() {
+        var existsCalls = 0
+        val shortRow =
+            ScannedAudioRow(
+                filePath = Path(internal, Components.parseUnix("Download/sfx.mp3")),
+                durationMs = 5_000L,
+                rawDataPath = "/storage/emulated/0/Download/sfx.mp3",
+            )
+        val ringtoneRow =
+            ScannedAudioRow(
+                filePath = Path(internal, Components.parseUnix("Ringtones/tone.ogg")),
+                isMusic = false,
+                isRingtone = true,
+                durationMs = 40_000L,
+                rawDataPath = "/storage/emulated/0/Ringtones/tone.ogg",
+            )
+        val sounderShortRow =
+            ScannedAudioRow(
+                filePath = Path(internal, Components.parseUnix("Music/Sounder/intro.m4a")),
+                isMusic = false,
+                durationMs = 8_000L,
+                rawDataPath = "/storage/emulated/0/Music/Sounder/intro.m4a",
+            )
+
+        assertFalse(
+            shouldAcceptScannedRow(
+                row = shortRow,
+                excludeNonMusic = true,
+                excludeVoiceNotes = true,
+                excludeShortAudio = true,
+                existsCheck = { _, _ ->
+                    existsCalls++
+                    true
+                },
+            )
+        )
+        assertFalse(
+            shouldAcceptScannedRow(
+                row = ringtoneRow,
+                excludeNonMusic = true,
+                excludeVoiceNotes = true,
+                excludeShortAudio = true,
+                existsCheck = { _, _ ->
+                    existsCalls++
+                    true
+                },
+            )
+        )
+        assertEquals(0, existsCalls)
+
+        // Sounder-managed files still bypass audio filter exclusions and check disk existence once
+        assertTrue(
+            shouldAcceptScannedRow(
+                row = sounderShortRow,
+                excludeNonMusic = true,
+                excludeVoiceNotes = true,
+                excludeShortAudio = true,
+                existsCheck = { _, _ ->
+                    existsCalls++
+                    true
+                },
+            )
+        )
+        assertEquals(1, existsCalls)
+    }
 }

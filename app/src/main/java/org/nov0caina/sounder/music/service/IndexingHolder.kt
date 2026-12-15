@@ -21,6 +21,7 @@ package org.nov0caina.sounder.music.service
 import android.content.Context
 import android.os.PowerManager
 import coil3.ImageLoader
+import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -75,8 +76,12 @@ private constructor(
 
     private val indexJob = Job()
     private val indexScope = CoroutineScope(indexJob + Dispatchers.IO)
+    private val jobLock = Any()
     private var currentIndexJob: Job? = null
     private var pendingDebouncedIndexJob: Job? = null
+    private var pendingDebouncedWithCache: Boolean = true
+    private var lastClearedRevision: UUID? = musicSettings.revision
+    @Volatile private var forceClearRequested: Boolean = false
     private val indexingNotification = IndexingNotification(workerContext)
     private val observingNotification = ObservingNotification(workerContext)
     private val wakeLock =
@@ -133,40 +138,66 @@ private constructor(
     }
 
     override fun requestIndex(withCache: Boolean) {
-        pendingDebouncedIndexJob?.cancel()
-        pendingDebouncedIndexJob = null
-        L.d("Starting new indexing job (previous=${currentIndexJob?.hashCode()})")
-        // Cancel the previous music loading job.
-        currentIndexJob?.cancel()
-        // Start a new music loading job on a co-routine.
-        currentIndexJob = indexScope.launch {
-            musicRepository.index(this@IndexingHolder, withCache)
+        synchronized(jobLock) {
+            pendingDebouncedIndexJob?.cancel()
+            pendingDebouncedIndexJob = null
+            pendingDebouncedWithCache = true
+            if (!withCache) {
+                forceClearRequested = true
+            }
+            L.d("Starting new indexing job (previous=${currentIndexJob?.hashCode()})")
+            // Cancel the previous music loading job.
+            currentIndexJob?.cancel()
+            // Start a new music loading job on a co-routine.
+            currentIndexJob = indexScope.launch {
+                musicRepository.index(this@IndexingHolder, withCache)
+            }
         }
     }
 
     override fun requestDebouncedIndex(withCache: Boolean) {
-        pendingDebouncedIndexJob?.cancel()
-        pendingDebouncedIndexJob = indexScope.launch {
-            delay(FS_UPDATE_DEBOUNCE_MS)
-            requestIndex(withCache)
+        synchronized(jobLock) {
+            pendingDebouncedWithCache = pendingDebouncedWithCache && withCache
+            val effectiveWithCache = pendingDebouncedWithCache
+            pendingDebouncedIndexJob?.cancel()
+            pendingDebouncedIndexJob = indexScope.launch {
+                delay(FS_UPDATE_DEBOUNCE_MS)
+                requestIndex(effectiveWithCache)
+            }
         }
     }
 
     override fun onIndexingStateChanged() {
-        foregroundListener.updateForeground(ForegroundListener.Change.INDEXER)
-        val state = musicRepository.indexingState
-        if (state is IndexingState.Indexing) {
-            wakeLock.acquireSafe()
-        } else {
-            wakeLock.releaseSafe()
+        indexScope.launch(Dispatchers.Main.immediate) {
+            foregroundListener.updateForeground(ForegroundListener.Change.INDEXER)
+            val state = musicRepository.indexingState
+            if (state is IndexingState.Indexing) {
+                wakeLock.acquireSafe()
+            } else {
+                wakeLock.releaseSafe()
+            }
         }
     }
 
     override fun onMusicChanges(changes: MusicRepository.Changes) {
         val library = musicRepository.library ?: return
         L.d("Music changed, updating shared objects")
-        // Preserve bitmap cache across optimistic deletion prunes and playlist-only edits.
+        val currentRevision = musicSettings.revision
+        val shouldClear =
+            shouldClearMemoryCache(
+                deviceLibraryChanged = changes.deviceLibrary,
+                isPrunedLibrary = library is PrunedMutableLibrary,
+                currentRevision = currentRevision,
+                lastClearedRevision = lastClearedRevision,
+                forceClearRequested = forceClearRequested,
+            )
+        if (currentRevision != null) {
+            lastClearedRevision = currentRevision
+        }
         if (changes.deviceLibrary && library !is PrunedMutableLibrary) {
+            forceClearRequested = false
+        }
+        if (shouldClear) {
             imageLoader.memoryCache?.clear()
         }
         // Clear invalid models from PlaybackStateManager. This is not connected
@@ -205,8 +236,11 @@ private constructor(
     }
 
     private fun stopTracking() {
-        pendingDebouncedIndexJob?.cancel()
-        pendingDebouncedIndexJob = null
+        synchronized(jobLock) {
+            pendingDebouncedIndexJob?.cancel()
+            pendingDebouncedIndexJob = null
+            pendingDebouncedWithCache = true
+        }
         trackingJob?.cancel()
         trackingJob = null
     }
@@ -258,5 +292,18 @@ private constructor(
     companion object {
         const val WAKELOCK_TIMEOUT_MS = 60 * 1000L
         private const val FS_UPDATE_DEBOUNCE_MS = 1200L
+
+        internal fun shouldClearMemoryCache(
+            deviceLibraryChanged: Boolean,
+            isPrunedLibrary: Boolean,
+            currentRevision: UUID?,
+            lastClearedRevision: UUID?,
+            forceClearRequested: Boolean,
+        ): Boolean {
+            if (!deviceLibraryChanged || isPrunedLibrary) return false
+            if (forceClearRequested) return true
+            if (lastClearedRevision == null) return false
+            return currentRevision != lastClearedRevision
+        }
     }
 }

@@ -28,6 +28,7 @@ import org.nov0caina.sounder.list.sort.Sort
 import org.nov0caina.sounder.music.MusicRepository
 import org.nov0caina.sounder.music.MusicType
 import org.nov0caina.sounder.music.resolve
+import org.nov0caina.sounder.online.repository.SavedAlbumRepository
 import org.oxycblt.musikr.Album
 import org.oxycblt.musikr.Artist
 import org.oxycblt.musikr.Genre
@@ -68,11 +69,18 @@ class DetailGeneratorFactoryImpl
 constructor(
     @ApplicationContext private val context: Context,
     private val listSettings: ListSettings,
-    private val musicRepository: MusicRepository
+    private val musicRepository: MusicRepository,
+    private val savedAlbumRepository: SavedAlbumRepository,
 ) :
     DetailGenerator.Factory {
     override fun create(invalidator: DetailGenerator.Invalidator): DetailGenerator =
-        DetailGeneratorImpl(context, invalidator, listSettings, musicRepository)
+        DetailGeneratorImpl(
+            context,
+            invalidator,
+            listSettings,
+            musicRepository,
+            savedAlbumRepository,
+        )
 }
 
 private class DetailGeneratorImpl(
@@ -80,10 +88,20 @@ private class DetailGeneratorImpl(
     private val invalidator: DetailGenerator.Invalidator,
     private val listSettings: ListSettings,
     private val musicRepository: MusicRepository,
-) : DetailGenerator, MusicRepository.UpdateListener, ListSettings.Listener {
+    private val savedAlbumRepository: SavedAlbumRepository,
+) :
+    DetailGenerator,
+    MusicRepository.UpdateListener,
+    ListSettings.Listener,
+    SavedAlbumRepository.Listener {
     override fun attach() {
         listSettings.registerListener(this)
         musicRepository.addUpdateListener(this)
+        savedAlbumRepository.addListener(this)
+    }
+
+    override fun onSavedAlbumsChanged() {
+        invalidator.invalidate(MusicType.ALBUMS, null)
     }
 
     override fun onAlbumSongSortChanged() {
@@ -113,11 +131,13 @@ private class DetailGeneratorImpl(
     }
 
     override fun release() {
+        savedAlbumRepository.removeListener(this)
         listSettings.unregisterListener(this)
         musicRepository.removeUpdateListener(this)
     }
 
     override fun any(uid: Music.UID): Detail<out MusicParent>? {
+        savedAlbumRepository.findAlbum(uid)?.let { return album(uid) }
         val music = musicRepository.find(uid) ?: return null
         return when (music) {
             is Album -> album(uid)
@@ -129,7 +149,10 @@ private class DetailGeneratorImpl(
     }
 
     override fun album(uid: Music.UID): Detail<Album>? {
-        val album = musicRepository.library?.findAlbum(uid) ?: return null
+        val album =
+            savedAlbumRepository.findAlbum(uid)
+                ?: musicRepository.library?.findAlbum(uid)
+                ?: return null
         val songs = listSettings.albumSongSort.songs(album.songs)
         val discs = songs.groupBy { it.disc }
         val section =

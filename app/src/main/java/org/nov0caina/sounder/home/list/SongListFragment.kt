@@ -69,6 +69,7 @@ class SongListFragment :
     override val musicModel: MusicViewModel by activityViewModels()
     override val playbackModel: PlaybackViewModel by activityViewModels()
     private val songAdapter = SongAdapter(this)
+    private val dateAddedCalendar = Calendar.getInstance()
     private var touchHelper: ItemTouchHelper? = null
 
     override fun onCreateBinding(inflater: LayoutInflater) =
@@ -179,10 +180,9 @@ class SongListFragment :
 
             // Last added -> Use year
             is Sort.Mode.ByDateAdded -> {
-                val calendar = Calendar.getInstance()
-                calendar.timeInMillis = song.addedMs
+                dateAddedCalendar.timeInMillis = song.addedMs
                 FastScrollRecyclerView.PopupProvider.PopupData(
-                    getString(R.string.fmt_number, calendar.get(Calendar.YEAR))
+                    getString(R.string.fmt_number, dateAddedCalendar.get(Calendar.YEAR))
                 )
             }
 

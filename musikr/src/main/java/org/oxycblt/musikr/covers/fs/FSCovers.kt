@@ -22,6 +22,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.system.Os
 import androidx.core.net.toUri
 import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +37,25 @@ import org.oxycblt.musikr.metadata.Metadata
 import org.oxycblt.musikr.util.unlikelyToBeNull
 
 private const val PREFIX = "mcf:"
+
+private fun extractUriFromFolderCoverId(id: String): Uri {
+    val payload = id.substring(PREFIX.length)
+    val colonIdx = payload.indexOf(':')
+    val uriString =
+        if (colonIdx > 0 && payload.substring(0, colonIdx).all { it.isDigit() }) {
+            payload.substring(colonIdx + 1)
+        } else {
+            payload
+        }
+    return uriString.toUri()
+}
+
+private fun formatFolderCoverId(uri: Uri, versionSec: Long?): String =
+    if (versionSec != null && versionSec > 0L) {
+        "$PREFIX$versionSec:$uri"
+    } else {
+        "$PREFIX$uri"
+    }
 
 /**
  * A [Covers] implementation that obtains cover art from the filesystem, such as cover.jpg.
@@ -55,22 +75,34 @@ class FSCovers(private val context: Context) : Covers<FDCover> {
             return CoverResult.Miss()
         }
 
-        val uri = id.substring(PREFIX.length).toUri()
+        val uri = extractUriFromFolderCoverId(id)
 
-        // Check if the cover file still actually exists. Perhaps the file was deleted at some
-        // point or superceded by a new one.
-        val exists =
+        // Check if the cover file still actually exists and resolve its live mtime so edited
+        // folder artwork invalidates Coil cache keys selectively without global cache clears.
+        val statResult: Pair<Boolean, Long?> =
             withContext(Dispatchers.IO) {
                 try {
-                    context.contentResolver.openFileDescriptor(uri, "r")?.also { it.close() } !=
-                        null
+                    val pfd = context.contentResolver.openFileDescriptor(uri, "r")
+                    if (pfd != null) {
+                        val mtimeSec =
+                            try {
+                                Os.fstat(pfd.fileDescriptor).st_mtime
+                            } catch (_: Throwable) {
+                                null
+                            } finally {
+                                pfd.close()
+                            }
+                        true to mtimeSec
+                    } else {
+                        false to null
+                    }
                 } catch (e: Exception) {
-                    false
+                    false to null
                 }
             }
 
-        return if (exists) {
-            CoverResult.Hit(FolderCoverImpl(context, uri))
+        return if (statResult.first) {
+            CoverResult.Hit(FolderCoverImpl(context, uri, statResult.second))
         } else {
             CoverResult.Miss()
         }
@@ -100,7 +132,8 @@ class MutableFSCovers(private val context: Context) : MutableCovers<FDCover> {
         val parent = (file.parent ?: return CoverResult.Miss()).await()
         val bestCover = parent.children.map { it to coverArtScore(it) }.maxBy { it.second }
         if (bestCover.second > 0) {
-            return CoverResult.Hit(FolderCoverImpl(context, bestCover.first.uri))
+            val coverFile = bestCover.first
+            return CoverResult.Hit(FolderCoverImpl(context, coverFile.uri, coverFile.modifiedMs / 1000L))
         }
         // No useful cover art was found.
         // Well, technically we might have found a cover image, but it might be some unrelated
@@ -145,8 +178,12 @@ class MutableFSCovers(private val context: Context) : MutableCovers<FDCover> {
     }
 }
 
-private class FolderCoverImpl(private val context: Context, private val uri: Uri) : FDCover {
-    override val id = PREFIX + uri.toString()
+private class FolderCoverImpl(
+    private val context: Context,
+    private val uri: Uri,
+    versionSec: Long? = null,
+) : FDCover {
+    override val id = formatFolderCoverId(uri, versionSec)
 
     // Implies that client will manage freeing the resources themselves.
 

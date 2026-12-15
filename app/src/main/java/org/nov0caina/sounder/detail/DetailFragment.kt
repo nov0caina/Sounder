@@ -145,6 +145,7 @@ abstract class DetailFragment<P : MusicParent, C : Music> :
             adapter = getDetailListAdapter()
             listener = this@DetailFragment
         }
+        binding.detailCover.setPairedGlow(binding.detailAmbientGlow)
         scrollToTopController =
             ScrollToTopPillController(binding.scrollToTopPill.root) { scrollToTop() }.apply {
                 attachRecyclerView(binding.detailRecycler)
@@ -220,6 +221,9 @@ abstract class DetailFragment<P : MusicParent, C : Music> :
     override fun onOffsetChanged(appBarLayout: AppBarLayout, verticalOffset: Int) {
         val binding = requireBinding()
         val range = appBarLayout.totalScrollRange
+        if (range <= 0) {
+            return
+        }
         val ratio = abs(verticalOffset.toFloat()) / range.toFloat()
 
         val outRatio = min(ratio * 2, 1f)
@@ -296,7 +300,7 @@ abstract class DetailFragment<P : MusicParent, C : Music> :
         if (ratio <= 0f) {
             view.alpha = 0f
             view.translationY = spacingSmall.toFloat()
-            view.visibility = View.GONE
+            view.visibility = View.INVISIBLE
             return
         }
 

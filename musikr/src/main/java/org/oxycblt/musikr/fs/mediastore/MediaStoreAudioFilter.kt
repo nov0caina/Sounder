@@ -54,24 +54,34 @@ object MediaStoreAudioFilter {
         excludeNonMusic: Boolean,
         excludeShortAudio: Boolean,
         minDurationMs: Long = DEFAULT_MIN_DURATION_MS,
+        exemptSqlClause: String? = null,
     ): String {
-        val parts = mutableListOf("NOT ${AOSPMediaStore.Audio.Media.SIZE}=0")
+        val base = "NOT ${AOSPMediaStore.Audio.Media.SIZE}=0"
+        val filterParts = mutableListOf<String>()
         if (excludeNonMusic) {
-            parts.add("${AOSPMediaStore.Audio.AudioColumns.IS_MUSIC}=1")
-            parts.add(
+            filterParts.add("${AOSPMediaStore.Audio.AudioColumns.IS_MUSIC}=1")
+            filterParts.add(
                 "(${AOSPMediaStore.Audio.AudioColumns.IS_RINGTONE}=0 OR ${AOSPMediaStore.Audio.AudioColumns.IS_RINGTONE} IS NULL)"
             )
-            parts.add(
+            filterParts.add(
                 "(${AOSPMediaStore.Audio.AudioColumns.IS_NOTIFICATION}=0 OR ${AOSPMediaStore.Audio.AudioColumns.IS_NOTIFICATION} IS NULL)"
             )
-            parts.add(
+            filterParts.add(
                 "(${AOSPMediaStore.Audio.AudioColumns.IS_ALARM}=0 OR ${AOSPMediaStore.Audio.AudioColumns.IS_ALARM} IS NULL)"
             )
         }
         if (excludeShortAudio && minDurationMs > 0) {
-            parts.add("${AOSPMediaStore.Audio.AudioColumns.DURATION}>=$minDurationMs")
+            filterParts.add("${AOSPMediaStore.Audio.AudioColumns.DURATION}>=$minDurationMs")
         }
-        return parts.joinToString(" AND ")
+        if (filterParts.isEmpty()) {
+            return base
+        }
+        val filterSql = filterParts.joinToString(" AND ")
+        return if (!exemptSqlClause.isNullOrBlank()) {
+            "$base AND (($filterSql) OR ($exemptSqlClause))"
+        } else {
+            "$base AND $filterSql"
+        }
     }
 
     fun isSounderPath(components: Components): Boolean {

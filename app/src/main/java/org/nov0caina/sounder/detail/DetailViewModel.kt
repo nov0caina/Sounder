@@ -21,8 +21,15 @@ package org.nov0caina.sounder.detail
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Dispatchers
+import java.util.EnumMap
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -63,13 +70,26 @@ import timber.log.Timber as L
  */
 @HiltViewModel
 class DetailViewModel
-@Inject
-constructor(
+internal constructor(
     private val listSettings: ListSettings,
     private val musicRepository: MusicRepository,
     private val playbackSettings: PlaybackSettings,
     detailGeneratorFactory: DetailGenerator.Factory,
+    computeDispatcher: CoroutineDispatcher,
 ) : ViewModel(), DetailGenerator.Invalidator {
+    @Inject
+    constructor(
+        listSettings: ListSettings,
+        musicRepository: MusicRepository,
+        playbackSettings: PlaybackSettings,
+        detailGeneratorFactory: DetailGenerator.Factory,
+    ) : this(
+        listSettings = listSettings,
+        musicRepository = musicRepository,
+        playbackSettings = playbackSettings,
+        detailGeneratorFactory = detailGeneratorFactory,
+        computeDispatcher = Dispatchers.Default,
+    )
     /**
      * A [Show] command that is awaiting a view capable of responding to it. Null if none currently.
      */
@@ -183,6 +203,14 @@ constructor(
                 ?: PlaySong.FromPlaylist(unlikelyToBeNull(currentPlaylist.value))
 
     private val detailGenerator = detailGeneratorFactory.create(this)
+    private val computeScope = CoroutineScope(SupervisorJob() + computeDispatcher)
+    private val computeJobs = EnumMap<MusicType, Job>(MusicType::class.java)
+    private val computeLock = Any()
+
+    @Volatile private var activeAlbumUid: Music.UID? = null
+    @Volatile private var activeArtistUid: Music.UID? = null
+    @Volatile private var activeGenreUid: Music.UID? = null
+    @Volatile private var activePlaylistUid: Music.UID? = null
 
     init {
         detailGenerator.attach()
@@ -190,30 +218,49 @@ constructor(
 
     override fun onCleared() {
         detailGenerator.release()
+        computeScope.cancel()
+    }
+
+    private fun launchDetailCompute(type: MusicType, block: () -> Unit) {
+        val job = computeScope.launch {
+            ensureActive()
+            block()
+        }
+        synchronized(computeLock) { computeJobs.put(type, job)?.cancel() }
     }
 
     override fun invalidate(type: MusicType, replace: Int?) {
         when (type) {
             MusicType.ALBUMS -> {
-                val album = detailGenerator.album(currentAlbum.value?.uid ?: return)
-                refreshDetail(album, currentAlbum, albumSongList, albumSongInstructions, replace)
+                val uid = activeAlbumUid ?: currentAlbum.value?.uid ?: return
+                launchDetailCompute(MusicType.ALBUMS) {
+                    val album = detailGenerator.album(uid)
+                    refreshDetail(album, currentAlbum, albumSongList, albumSongInstructions, replace)
+                }
             }
             MusicType.ARTISTS -> {
-                val artist = detailGenerator.artist(currentArtist.value?.uid ?: return)
-                refreshDetail(
-                    artist,
-                    currentArtist,
-                    _artistSongList,
-                    artistSongInstructions,
-                    replace,
-                )
+                val uid = activeArtistUid ?: currentArtist.value?.uid ?: return
+                launchDetailCompute(MusicType.ARTISTS) {
+                    val artist = detailGenerator.artist(uid)
+                    refreshDetail(
+                        artist,
+                        currentArtist,
+                        _artistSongList,
+                        artistSongInstructions,
+                        replace,
+                    )
+                }
             }
             MusicType.GENRES -> {
-                val genre = detailGenerator.genre(currentGenre.value?.uid ?: return)
-                refreshDetail(genre, currentGenre, _genreSongList, genreSongInstructions, replace)
+                val uid = activeGenreUid ?: currentGenre.value?.uid ?: return
+                launchDetailCompute(MusicType.GENRES) {
+                    val genre = detailGenerator.genre(uid)
+                    refreshDetail(genre, currentGenre, _genreSongList, genreSongInstructions, replace)
+                }
             }
             MusicType.PLAYLISTS -> {
-                refreshPlaylist(currentPlaylist.value?.uid ?: return)
+                val uid = activePlaylistUid ?: currentPlaylist.value?.uid ?: return
+                launchDetailCompute(MusicType.PLAYLISTS) { refreshPlaylist(uid) }
             }
             else -> error("Unexpected music type $type")
         }
@@ -331,13 +378,16 @@ constructor(
      */
     fun setAlbum(uid: Music.UID) {
         L.d("Opening album $uid")
-        if (uid === currentAlbum.value?.uid) {
+        if (uid == (activeAlbumUid ?: currentAlbum.value?.uid)) {
             return
         }
-        val album = detailGenerator.album(uid)
-        refreshDetail(album, currentAlbum, albumSongList, albumSongInstructions, null)
-        if (currentAlbum.value == null) {
-            L.w("Given album UID was invalid")
+        activeAlbumUid = uid
+        launchDetailCompute(MusicType.ALBUMS) {
+            val album = detailGenerator.album(uid)
+            refreshDetail(album, currentAlbum, albumSongList, albumSongInstructions, null)
+            if (currentAlbum.value == null) {
+                L.w("Given album UID was invalid")
+            }
         }
     }
 
@@ -346,8 +396,10 @@ constructor(
      * allowing [AlbumDetailFragment] to navigate back without waiting for re-indexing.
      */
     fun onAlbumDeleted(albumUid: Music.UID) {
-        if (currentAlbum.value?.uid == albumUid) {
+        if (currentAlbum.value?.uid == albumUid || activeAlbumUid == albumUid) {
             L.d("Current album $albumUid deleted, clearing detail state")
+            activeAlbumUid = null
+            synchronized(computeLock) { computeJobs.remove(MusicType.ALBUMS)?.cancel() }
             currentAlbum.value = null
             albumSongList.value = emptyList()
         }
@@ -370,11 +422,14 @@ constructor(
      */
     fun setArtist(uid: Music.UID) {
         L.d("Opening artist $uid")
-        if (uid === currentArtist.value?.uid) {
+        if (uid == (activeArtistUid ?: currentArtist.value?.uid)) {
             return
         }
-        val artist = detailGenerator.artist(uid)
-        refreshDetail(artist, currentArtist, _artistSongList, artistSongInstructions, null)
+        activeArtistUid = uid
+        launchDetailCompute(MusicType.ARTISTS) {
+            val artist = detailGenerator.artist(uid)
+            refreshDetail(artist, currentArtist, _artistSongList, artistSongInstructions, null)
+        }
     }
 
     /**
@@ -394,11 +449,14 @@ constructor(
      */
     fun setGenre(uid: Music.UID) {
         L.d("Opening genre $uid")
-        if (uid === currentGenre.value?.uid) {
+        if (uid == (activeGenreUid ?: currentGenre.value?.uid)) {
             return
         }
-        val genre = detailGenerator.genre(uid)
-        refreshDetail(genre, currentGenre, _genreSongList, genreSongInstructions, null)
+        activeGenreUid = uid
+        launchDetailCompute(MusicType.GENRES) {
+            val genre = detailGenerator.genre(uid)
+            refreshDetail(genre, currentGenre, _genreSongList, genreSongInstructions, null)
+        }
     }
 
     /**
@@ -418,10 +476,11 @@ constructor(
      */
     fun setPlaylist(uid: Music.UID) {
         L.d("Opening playlist $uid")
-        if (uid === currentPlaylist.value?.uid) {
+        if (uid == (activePlaylistUid ?: currentPlaylist.value?.uid)) {
             return
         }
-        refreshPlaylist(uid)
+        activePlaylistUid = uid
+        launchDetailCompute(MusicType.PLAYLISTS) { refreshPlaylist(uid) }
     }
 
     /** Start a playlist editing session. Does nothing if a playlist is not being shown. */
@@ -438,14 +497,11 @@ constructor(
      */
     fun savePlaylistEdit() {
         val playlist = currentPlaylist.value ?: return
-        val editedPlaylist = editedPlaylist.value ?: return
+        val edited = editedPlaylist.value ?: return
         L.d("Committing playlist edits")
+        editedPlaylist.value = null
         viewModelScope.launch(Dispatchers.IO) {
-            musicRepository.rewritePlaylist(playlist, editedPlaylist)
-            // TODO: The user could probably press some kind of button if they were fast enough.
-            //  Think of a better way to handle this state.
-            this@DetailViewModel.editedPlaylist.value = null
-            refreshPlaylist(playlist.uid)
+            musicRepository.rewritePlaylist(playlist, edited)
         }
     }
 

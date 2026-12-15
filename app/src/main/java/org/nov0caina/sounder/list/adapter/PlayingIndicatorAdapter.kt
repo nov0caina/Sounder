@@ -21,7 +21,106 @@ package org.nov0caina.sounder.list.adapter
 import android.view.View
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
+import org.oxycblt.musikr.Music
 import timber.log.Timber as L
+
+/** Pure-Kotlin UID/position helper shared by indicator adapters and JVM unit tests. */
+internal object IndicatorDiffHelper {
+    val EMPTY_POSITIONS = IntArray(0)
+
+    fun itemKey(item: Any?): Any? = (item as? Music)?.uid ?: item
+
+    fun areSameItem(a: Any?, b: Any?): Boolean {
+        if (a === b) return true
+        if (a == null || b == null) return false
+        return if (a is Music && b is Music) a.uid == b.uid else a == b
+    }
+
+    fun findMatchingPositions(list: List<*>, key: Any?): IntArray {
+        if (key == null || list.isEmpty()) return EMPTY_POSITIONS
+        var first = -1
+        var extra: MutableList<Int>? = null
+        for (i in list.indices) {
+            if (itemKey(list[i]) == key) {
+                if (first < 0) {
+                    first = i
+                } else {
+                    if (extra == null) {
+                        extra = ArrayList<Int>(4).apply { add(first) }
+                    }
+                    extra.add(i)
+                }
+            }
+        }
+        return when {
+            extra != null -> extra.toIntArray()
+            first >= 0 -> intArrayOf(first)
+            else -> EMPTY_POSITIONS
+        }
+    }
+
+    fun positionsStillMatchKey(list: List<*>, positions: IntArray, key: Any?): Boolean {
+        if (key == null || positions.isEmpty()) return false
+        for (pos in positions) {
+            if (pos !in list.indices || itemKey(list[pos]) != key) {
+                return false
+            }
+        }
+        return true
+    }
+
+    fun buildSelectionKeys(items: Collection<*>): Pair<Set<Music.UID>, Set<Any>> {
+        if (items.isEmpty()) return emptySet<Music.UID>() to emptySet()
+        val uids = HashSet<Music.UID>(items.size * 2)
+        var nonMusic: HashSet<Any>? = null
+        for (item in items) {
+            if (item == null) continue
+            if (item is Music) {
+                uids.add(item.uid)
+            } else {
+                if (nonMusic == null) nonMusic = HashSet()
+                nonMusic.add(item)
+            }
+        }
+        return uids to (nonMusic ?: emptySet())
+    }
+
+    fun findToggledSelectionPositions(
+        list: List<*>,
+        oldUids: Set<Music.UID>,
+        newUids: Set<Music.UID>,
+    ): List<Int> {
+        if (list.isEmpty() || (oldUids.isEmpty() && newUids.isEmpty())) return emptyList()
+        if (oldUids == newUids) return emptyList()
+
+        // Zero-allocation fast path when only one UID changed (common single-tap selection)
+        val singleUid: Music.UID? = when {
+            oldUids.isEmpty() && newUids.size == 1 -> newUids.first()
+            newUids.isEmpty() && oldUids.size == 1 -> oldUids.first()
+            else -> null
+        }
+
+        val changed = ArrayList<Int>(maxOf(1, kotlin.math.abs(oldUids.size - newUids.size)))
+        if (singleUid != null) {
+            for (i in list.indices) {
+                val music = list[i] as? Music ?: continue
+                if (music.uid == singleUid) {
+                    changed.add(i)
+                }
+            }
+            return changed
+        }
+
+        for (i in list.indices) {
+            val music = list[i] as? Music ?: continue
+            val uid = music.uid
+            if ((uid in oldUids) xor (uid in newUids)) {
+                changed.add(i)
+            }
+        }
+        return changed
+    }
+}
 
 /**
  * A [RecyclerView.Adapter] that supports indicating the playback status of a particular item.
@@ -37,12 +136,16 @@ abstract class PlayingIndicatorAdapter<T, VH : RecyclerView.ViewHolder>(
     // - Whether playback is ongoing, which corresponds to whether the item's ImageGroup is
     // marked as "playing" or not.
     private var currentItem: T? = null
+    private var currentItemKey: Any? = null
     private var isPlaying = false
+    private var lastListRef: List<T>? = null
+    private var currentPositions: IntArray = IndicatorDiffHelper.EMPTY_POSITIONS
 
     override fun onBindViewHolder(holder: VH, position: Int, payloads: List<Any>) {
         // Only try to update the playing indicator if the ViewHolder supports it
         if (holder is ViewHolder) {
-            holder.updatePlayingIndicator(getItem(position) == currentItem, isPlaying)
+            val isActive = IndicatorDiffHelper.itemKey(getItem(position)) == currentItemKey && currentItemKey != null
+            holder.updatePlayingIndicator(isActive, isActive && isPlaying)
         }
 
         if (payloads.isEmpty()) {
@@ -59,31 +162,40 @@ abstract class PlayingIndicatorAdapter<T, VH : RecyclerView.ViewHolder>(
      * @param isPlaying Whether playback is ongoing or paused.
      */
     fun setPlaying(item: T?, isPlaying: Boolean) {
+        val list = currentList
+        val newKey = IndicatorDiffHelper.itemKey(item)
+        val sameItem = currentItemKey == newKey &&
+            (currentItemKey != null || currentItem == item)
+        if (sameItem && this.isPlaying == isPlaying) {
+            return
+        }
+
         L.d("Updating playing item [old: $currentItem new: $item]")
 
         var updatedItem = false
-        if (currentItem != item) {
-            val oldItem = currentItem
-            currentItem = item
-
-            // Remove the playing indicator from the old item
-            if (oldItem != null) {
-                val pos = currentList.indexOfFirst { it == oldItem }
-                if (pos > -1) {
-                    notifyItemChanged(pos, PAYLOAD_PLAYING_INDICATOR_CHANGED)
+        if (!sameItem) {
+            val oldKey = currentItemKey
+            val oldPositions =
+                if (lastListRef === list && IndicatorDiffHelper.positionsStillMatchKey(list, currentPositions, oldKey)) {
+                    currentPositions
                 } else {
-                    L.w("oldItem was not in adapter data")
+                    IndicatorDiffHelper.findMatchingPositions(list, oldKey)
                 }
+
+            currentItem = item
+            currentItemKey = newKey
+
+            // Remove the playing indicator from the old item(s)
+            for (pos in oldPositions) {
+                notifyItemChanged(pos, PAYLOAD_PLAYING_INDICATOR_CHANGED)
             }
 
-            // Enable the playing indicator on the new item
-            if (item != null) {
-                val pos = currentList.indexOfFirst { it == item }
-                if (pos > -1) {
-                    notifyItemChanged(pos, PAYLOAD_PLAYING_INDICATOR_CHANGED)
-                } else {
-                    L.w("newItem was not in adapter data")
-                }
+            // Enable the playing indicator on the new item(s)
+            val newPositions = IndicatorDiffHelper.findMatchingPositions(list, newKey)
+            lastListRef = list
+            currentPositions = newPositions
+            for (pos in newPositions) {
+                notifyItemChanged(pos, PAYLOAD_PLAYING_INDICATOR_CHANGED)
             }
 
             updatedItem = true
@@ -95,12 +207,18 @@ abstract class PlayingIndicatorAdapter<T, VH : RecyclerView.ViewHolder>(
             // We may have already called notifyItemChanged before when checking
             // if the item was being played, so in that case we don't need to
             // update again here.
-            if (!updatedItem && item != null) {
-                val pos = currentList.indexOfFirst { it == item }
-                if (pos > -1) {
+            if (!updatedItem && newKey != null) {
+                val positions =
+                    if (lastListRef === list && IndicatorDiffHelper.positionsStillMatchKey(list, currentPositions, newKey)) {
+                        currentPositions
+                    } else {
+                        IndicatorDiffHelper.findMatchingPositions(list, newKey).also {
+                            lastListRef = list
+                            currentPositions = it
+                        }
+                    }
+                for (pos in positions) {
                     notifyItemChanged(pos, PAYLOAD_PLAYING_INDICATOR_CHANGED)
-                } else {
-                    L.w("newItem was not in adapter data")
                 }
             }
         }

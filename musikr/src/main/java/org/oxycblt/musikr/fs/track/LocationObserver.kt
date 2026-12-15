@@ -24,12 +24,18 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 
-internal class LocationObserver(
+internal class LocationObserver
+private constructor(
     private val context: Context,
     uri: Uri,
+    private val handler: Handler,
     private val onUpdate: () -> Unit,
-) : ContentObserver(Handler(Looper.getMainLooper())), Runnable {
-    private val handler = Handler(Looper.getMainLooper())
+) : ContentObserver(handler), Runnable {
+    constructor(
+        context: Context,
+        uri: Uri,
+        onUpdate: () -> Unit,
+    ) : this(context, uri, Handler(Looper.getMainLooper()), onUpdate)
 
     init {
         context.applicationContext.contentResolver.registerContentObserver(uri, true, this)

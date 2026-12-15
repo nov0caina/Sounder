@@ -104,6 +104,12 @@ sealed interface UpdateInstructions {
      * @param size The amount of items to add.
      */
     data class Remove(val at: Int, val size: Int) : UpdateInstructions
+
+    /**
+     * Synchronize [currentList] in place without dispatching RecyclerView item notifications,
+     * used when local adapter mutations have already updated visuals prior to backing sync.
+     */
+    data object Silent : UpdateInstructions
 }
 
 /**
@@ -158,6 +164,10 @@ private class FlexibleListDiffer<T>(
             is UpdateInstructions.Remove -> {
                 currentList = newList
                 updateCallback.onRemoved(instructions.at, instructions.size)
+                callback?.invoke()
+            }
+            is UpdateInstructions.Silent -> {
+                currentList = newList
                 callback?.invoke()
             }
             is UpdateInstructions.Diff,

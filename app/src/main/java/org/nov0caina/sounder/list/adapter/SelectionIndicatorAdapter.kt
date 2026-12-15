@@ -34,12 +34,20 @@ import timber.log.Timber as L
 abstract class SelectionIndicatorAdapter<T, VH : RecyclerView.ViewHolder>(
     diffCallback: DiffUtil.ItemCallback<T>
 ) : PlayingIndicatorAdapter<T, VH>(diffCallback) {
-    private var selectedItems = setOf<T>()
+    private var selectedUids: Set<Music.UID> = emptySet()
+    private var selectedNonMusic: Set<Any> = emptySet()
 
     override fun onBindViewHolder(holder: VH, position: Int, payloads: List<Any>) {
         super.onBindViewHolder(holder, position, payloads)
         if (holder is ViewHolder) {
-            holder.updateSelectionIndicator(selectedItems.contains(currentList[position]))
+            val item = currentList[position]
+            val isSelected =
+                if (item is Music) {
+                    item.uid in selectedUids
+                } else {
+                    item != null && item in selectedNonMusic
+                }
+            holder.updateSelectionIndicator(isSelected)
         }
     }
 
@@ -49,28 +57,27 @@ abstract class SelectionIndicatorAdapter<T, VH : RecyclerView.ViewHolder>(
      * @param items A set of selected [T] items.
      */
     fun setSelected(items: Set<T>) {
-        val oldSelectedItems = selectedItems
-        val newSelectedItems = items.toSet()
-        if (newSelectedItems == oldSelectedItems) {
+        if (items.isEmpty() && selectedUids.isEmpty() && selectedNonMusic.isEmpty()) {
+            return
+        }
+        val oldSelectedUids = selectedUids
+        val oldNonMusic = selectedNonMusic
+        val (newSelectedUids, newNonMusic) = IndicatorDiffHelper.buildSelectionKeys(items)
+        if (newSelectedUids == oldSelectedUids && newNonMusic == oldNonMusic) {
             // Nothing to do.
             return
         }
-        L.d("Updating selection [old=${oldSelectedItems.size} new=${newSelectedItems.size}")
+        L.d("Updating selection [old=${oldSelectedUids.size} new=${newSelectedUids.size}]")
 
-        selectedItems = newSelectedItems
-        for (i in currentList.indices) {
-            // TODO: Perhaps add an optimization that allows me to avoid the O(n) iteration
-            //  assuming all list items are unique?
-            val item = currentList[i]
-            if (item !is Music) {
-                // Not applicable.
-                continue
-            }
-
-            // Only update items that were added or removed from the list.
-            if (oldSelectedItems.contains(item) xor newSelectedItems.contains(item)) {
-                notifyItemChanged(i, PAYLOAD_SELECTION_INDICATOR_CHANGED)
-            }
+        selectedUids = newSelectedUids
+        selectedNonMusic = newNonMusic
+        val toggled = IndicatorDiffHelper.findToggledSelectionPositions(
+            currentList,
+            oldSelectedUids,
+            newSelectedUids,
+        )
+        for (pos in toggled) {
+            notifyItemChanged(pos, PAYLOAD_SELECTION_INDICATOR_CHANGED)
         }
     }
 

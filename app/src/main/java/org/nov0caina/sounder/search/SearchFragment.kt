@@ -30,6 +30,9 @@ import androidx.core.view.postDelayed
 import androidx.core.widget.addTextChangedListener
 import androidx.fragment.app.activityViewModels
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ItemTouchHelper
@@ -37,6 +40,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.transition.MaterialSharedAxis
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.launch
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.databinding.FragmentSearchBinding
 import org.nov0caina.sounder.detail.DetailViewModel
@@ -92,7 +96,7 @@ class SearchFragment : ListFragment<Music, FragmentSearchBinding>(), ScrollableT
     override val playbackModel: PlaybackViewModel by activityViewModels()
     override val musicModel: MusicViewModel by activityViewModels()
     @Inject lateinit var artistCoverResolver: ArtistCoverResolver
-    private var lastObservedCoverRev = 0L
+    private var lastObservedBulkCoverRev = 0L
     private val searchAdapter = SearchAdapter(this)
     private var touchHelper: ItemTouchHelper? = null
     private var getContentLauncher: ActivityResultLauncher<String>? = null
@@ -237,7 +241,7 @@ class SearchFragment : ListFragment<Music, FragmentSearchBinding>(), ScrollableT
 
         // --- VIEWMODEL SETUP ---
 
-        lastObservedCoverRev = ArtistCoverManager.coverChanges.value
+        lastObservedBulkCoverRev = ArtistCoverManager.bulkCoverChanges.value
         collectImmediately(searchModel.searchResults, ::updateSearchResults)
         collectImmediately(listModel.selected, ::updateSelection)
         collect(listModel.menu.flow, ::handleMenu)
@@ -251,11 +255,29 @@ class SearchFragment : ListFragment<Music, FragmentSearchBinding>(), ScrollableT
         )
         collect(playbackModel.playbackDecision.flow, ::handlePlaybackDecision)
         collect(detailModel.toShow.flow, ::handleShow)
-        collect(ArtistCoverManager.coverChanges) { rev ->
-            if (rev != lastObservedCoverRev) {
-                lastObservedCoverRev = rev
-                if (searchAdapter.itemCount > 0) {
-                    searchAdapter.notifyItemRangeChanged(0, searchAdapter.itemCount)
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                ArtistCoverManager.coverUpdatedKeys.collect { updatedKey ->
+                    val list = searchAdapter.currentList
+                    for (i in list.indices) {
+                        val artist = list[i] as? Artist ?: continue
+                        val rawName =
+                            (artist.name as? org.oxycblt.musikr.tag.Name.Known)?.raw ?: continue
+                        if (ArtistCoverManager.normalizeKey(rawName) == updatedKey) {
+                            searchAdapter.notifyItemChanged(i)
+                        }
+                    }
+                }
+            }
+        }
+        collect(ArtistCoverManager.bulkCoverChanges) { rev ->
+            if (rev != lastObservedBulkCoverRev) {
+                lastObservedBulkCoverRev = rev
+                val list = searchAdapter.currentList
+                for (i in list.indices) {
+                    if (list[i] is Artist) {
+                        searchAdapter.notifyItemChanged(i)
+                    }
                 }
             }
         }
@@ -306,7 +328,7 @@ class SearchFragment : ListFragment<Music, FragmentSearchBinding>(), ScrollableT
         // are no results.
         binding.searchRecycler.isInvisible = results.isEmpty()
         scrollToTopController?.setSuppressed(results.isEmpty())
-        searchAdapter.update(results.toMutableList(), null) {
+        searchAdapter.update(results, null) {
             val b = this@SearchFragment.binding ?: return@update
             val currentGen = searchModel.queryGeneration.value
             val savedState = searchModel.savedLayoutManagerState
@@ -368,7 +390,7 @@ class SearchFragment : ListFragment<Music, FragmentSearchBinding>(), ScrollableT
                 findNavController()
                     .navigateSafe(SearchFragmentDirections.showPlaylist(show.playlist.uid))
             }
-            null -> {}
+            null -> return
         }
 
         // Keyboard is no longer needed.

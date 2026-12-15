@@ -37,13 +37,15 @@ import org.oxycblt.musikr.tag.parse.ParsedTags
  * Create an instance with [from].
  */
 class DBCache private constructor(private val readDao: CacheReadDao) : Cache {
-    private var mapping: Map<Uri, CachedFileData>? = null
+    @Volatile private var mapping: Map<Uri, CachedFileData>? = null
     private val mappingLock = Mutex()
 
     override suspend fun read(file: File): CacheResult {
-        val currentMapping = mappingLock.withLock {
-            mapping ?: readDao.selectAllSongs().associateBy { it.uri }.also { mapping = it }
-        }
+        val currentMapping =
+            mapping
+                ?: mappingLock.withLock {
+                    mapping ?: readDao.selectAllSongs().associateBy { it.uri }.also { mapping = it }
+                }
         val dbSong = currentMapping[file.uri] ?: return CacheResult.Miss(file)
         if (dbSong.modifiedMs != file.modifiedMs) {
             return CacheResult.Stale(file, dbSong.addedMs)
@@ -90,6 +92,37 @@ class DBCache private constructor(private val readDao: CacheReadDao) : Cache {
         return CacheResult.Hit(song)
     }
 
+    internal suspend fun updateEntry(data: CachedFileData) {
+        mappingLock.withLock {
+            val current = mapping ?: return
+            mapping = HashMap(current).apply { put(data.uri, data) }
+        }
+    }
+
+    internal suspend fun updateEntries(entries: List<CachedFileData>) {
+        if (entries.isEmpty()) return
+        mappingLock.withLock {
+            val current = mapping ?: return
+            val next = HashMap<Uri, CachedFileData>(current.size + entries.size)
+            next.putAll(current)
+            for (entry in entries) {
+                next[entry.uri] = entry
+            }
+            mapping = next
+        }
+    }
+
+    internal suspend fun retainUris(survivingUris: Set<Uri>) {
+        mappingLock.withLock {
+            val current = mapping ?: return
+            val next = HashMap<Uri, CachedFileData>(minOf(current.size, survivingUris.size))
+            for (uri in survivingUris) {
+                current[uri]?.let { next[uri] = it }
+            }
+            mapping = next
+        }
+    }
+
     companion object {
         /**
          * Create a new instance of [DBCache] from the given [context].
@@ -116,20 +149,36 @@ class DBCache private constructor(private val readDao: CacheReadDao) : Cache {
 class MutableDBCache
 private constructor(private val inner: DBCache, private val writeDao: CacheWriteDao) :
     MutableCache {
+    private val writeLock = Mutex()
+
     override suspend fun read(file: File) = inner.read(file)
 
     override suspend fun write(cachedFile: CachedFile) {
-        writeDao.updateSong(cachedFile.toDbData())
+        val dbData = cachedFile.toDbData()
+        writeLock.withLock {
+            writeDao.updateSong(dbData)
+            inner.updateEntry(dbData)
+        }
     }
 
     override suspend fun writeAll(cachedFiles: List<CachedFile>) {
-        for (chunk in cachedFiles.chunked(BATCH_SIZE)) {
-            writeDao.updateSongs(chunk.map { it.toDbData() })
+        if (cachedFiles.isEmpty()) return
+        val entries = cachedFiles.map { it.toDbData() }
+        writeLock.withLock {
+            for (chunk in entries.chunked(BATCH_SIZE)) {
+                writeDao.updateSongs(chunk)
+            }
+            inner.updateEntries(entries)
         }
     }
 
     override suspend fun cleanup(excluding: List<CachedFile>) {
-        writeDao.deleteExcludingUris(excluding.mapTo(mutableSetOf()) { it.file.uri.toString() })
+        val excludedStrings = excluding.mapTo(mutableSetOf()) { it.file.uri.toString() }
+        val survivingUris = excluding.mapTo(HashSet(excluding.size)) { it.file.uri }
+        writeLock.withLock {
+            writeDao.deleteExcludingUris(excludedStrings)
+            inner.retainUris(survivingUris)
+        }
     }
 
     companion object {

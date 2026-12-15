@@ -25,7 +25,9 @@ import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.nov0caina.sounder.list.menu.Menu
+import org.nov0caina.sounder.list.menu.MenuViewModel
 import org.nov0caina.sounder.music.MusicRepository
+import org.nov0caina.sounder.online.model.OnlineSong
 import org.nov0caina.sounder.playback.PlaySong
 import org.nov0caina.sounder.util.Event
 import org.nov0caina.sounder.util.MutableEvent
@@ -69,7 +71,7 @@ constructor(private val listSettings: ListSettings, private val musicRepository:
         selected.value =
             selected.value.mapNotNull {
                 when (it) {
-                    is Song -> library.findSong(it.uid)
+                    is Song -> if (it is OnlineSong) it else library.findSong(it.uid)
                     is Album -> library.findAlbum(it.uid)
                     is Artist -> library.findArtist(it.uid)
                     is Genre -> library.findGenre(it.uid)
@@ -89,7 +91,12 @@ constructor(private val listSettings: ListSettings, private val musicRepository:
      * @param music The [Music] item to select.
      */
     fun select(music: Music) {
-        if (music is MusicParent && music.songs.isEmpty()) {
+        val isEmptyParent = when (music) {
+            is Playlist -> music.songs.isEmpty() && musicRepository.getOnlineTracksForPlaylist(music).isEmpty()
+            is MusicParent -> music.songs.isEmpty()
+            else -> false
+        }
+        if (isEmptyParent) {
             L.d("Cannot select empty parent, ignoring operation")
             return
         }
@@ -117,7 +124,8 @@ constructor(private val listSettings: ListSettings, private val musicRepository:
                 is Album -> listSettings.albumSongSort.songs(it.songs)
                 is Artist -> listSettings.artistSongSort.songs(it.songs)
                 is Genre -> listSettings.genreSongSort.songs(it.songs)
-                is Playlist -> it.songs
+                is Playlist -> (it.songs + musicRepository.getOnlineTracksForPlaylist(it))
+                    .distinctBy { song -> song.uid.toString() }
             }
         }
 
@@ -213,6 +221,7 @@ constructor(private val listSettings: ListSettings, private val musicRepository:
      */
     fun openMenu(@MenuRes menuRes: Int, songs: List<Song>) {
         L.d("Opening menu for ${songs.size} songs")
+        MenuViewModel.pendingSelectionSongs = songs
         openImpl(Menu.ForSelection(menuRes, songs))
     }
 

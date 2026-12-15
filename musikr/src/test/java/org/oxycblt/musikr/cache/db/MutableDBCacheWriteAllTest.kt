@@ -18,6 +18,7 @@
  
 package org.oxycblt.musikr.cache.db
 
+import android.net.Uri
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -26,7 +27,9 @@ import io.mockk.just
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.oxycblt.musikr.cache.CacheResult
 import org.oxycblt.musikr.cache.CachedFile
 import org.oxycblt.musikr.fs.File
 
@@ -93,6 +96,64 @@ class MutableDBCacheWriteAllTest {
         assertEquals(2, capturedChunks.size)
         assertEquals(500, capturedChunks[0].size)
         assertEquals(1, capturedChunks[1].size)
+    }
+
+    @Test
+    fun write_updatesInMemoryMappingForSubsequentReads() = runTest {
+        coEvery { mockReadDao.selectAllSongs() } returns emptyList()
+        coEvery { mockWriteDao.updateSong(any()) } just Runs
+
+        val uri = mockk<Uri>(relaxed = true)
+        val file = mockk<File>(relaxed = true)
+        every { file.uri } returns uri
+        every { file.modifiedMs } returns 1234L
+        val cached = CachedFile(file = file, audio = null, addedMs = 5678L)
+
+        assertTrue(cache.read(file) is CacheResult.Miss)
+
+        cache.write(cached)
+
+        val afterWrite = cache.read(file)
+        assertTrue(afterWrite is CacheResult.Hit)
+        assertEquals(5678L, (afterWrite as CacheResult.Hit).file.addedMs)
+        coVerify(exactly = 1) { mockReadDao.selectAllSongs() }
+    }
+
+    @Test
+    fun writeAll_andCleanup_keepMappingSynchronized() = runTest {
+        coEvery { mockReadDao.selectAllSongs() } returns emptyList()
+        coEvery { mockWriteDao.updateSongs(any()) } just Runs
+        coEvery { mockWriteDao.deleteExcludingUris(any()) } just Runs
+
+        val uri1 = mockk<Uri>(relaxed = true)
+        val uri2 = mockk<Uri>(relaxed = true)
+        every { uri1.toString() } returns "content://media/1"
+        every { uri2.toString() } returns "content://media/2"
+
+        val file1 = mockk<File>(relaxed = true) {
+            every { uri } returns uri1
+            every { modifiedMs } returns 100L
+        }
+        val file2 = mockk<File>(relaxed = true) {
+            every { uri } returns uri2
+            every { modifiedMs } returns 200L
+        }
+        val cached1 = CachedFile(file = file1, audio = null, addedMs = 1L)
+        val cached2 = CachedFile(file = file2, audio = null, addedMs = 2L)
+
+        // Prime initial snapshot
+        assertTrue(cache.read(file1) is CacheResult.Miss)
+
+        // Batch write puts both into the live in-memory snapshot
+        cache.writeAll(listOf(cached1, cached2))
+        assertTrue(cache.read(file1) is CacheResult.Hit)
+        assertTrue(cache.read(file2) is CacheResult.Hit)
+
+        // Cleanup retaining only cached1 evicts cached2 from live snapshot
+        cache.cleanup(listOf(cached1))
+        assertTrue(cache.read(file1) is CacheResult.Hit)
+        assertTrue(cache.read(file2) is CacheResult.Miss)
+        coVerify(exactly = 1) { mockReadDao.selectAllSongs() }
     }
 
     private fun makeCachedFiles(count: Int): List<CachedFile> =

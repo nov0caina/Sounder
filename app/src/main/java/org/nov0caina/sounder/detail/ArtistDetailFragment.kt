@@ -161,20 +161,7 @@ class ArtistDetailFragment : DetailFragment<Artist, Music>() {
         val customCoverFile = rawName?.let { ArtistCoverManager.getCoverFile(context, it) }
 
         binding.detailCover.bind(artist)
-        if (customCoverFile != null) {
-            val cacheKey = "${customCoverFile.absolutePath}_${customCoverFile.lastModified()}"
-            bindHeaderGlow(customCoverFile, cacheKey)
-        } else if (artist.covers.covers.isNotEmpty()) {
-            bindHeaderGlow(
-                SmatteringCoverComposition(
-                    artist.covers,
-                    0f,
-                    artist.uid.toString().hashCode(),
-                    Color.TRANSPARENT,
-                ),
-                artist.uid,
-            )
-        } else {
+        if (customCoverFile == null && artist.covers.covers.isEmpty()) {
             clearHeaderGlow()
         }
         binding.detailType.text = context.getString(R.string.lbl_artist)

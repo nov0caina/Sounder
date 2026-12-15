@@ -19,6 +19,8 @@
 package org.oxycblt.musikr
 
 import android.content.Context
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -114,16 +116,27 @@ private class MusikrImpl(
 ) : Musikr {
     override suspend fun run(onProgress: suspend (IndexingProgress) -> Unit) = coroutineScope {
         onProgress(IndexingProgress.Songs(0, 0))
-        var explored = 0
-        var loaded = 0
+        val explored = AtomicInteger(0)
+        val loaded = AtomicInteger(0)
+        val lastProgressMs = AtomicLong(0L)
+        suspend fun emitThrottledProgress() {
+            val nowMs = System.nanoTime() / 1_000_000L
+            val previousMs = lastProgressMs.get()
+            if (
+                nowMs - previousMs >= PROGRESS_THROTTLE_MS &&
+                    lastProgressMs.compareAndSet(previousMs, nowMs)
+            ) {
+                onProgress(IndexingProgress.Songs(loaded.get(), explored.get()))
+            }
+        }
         val exploredChannel = Channel<Explored>(Channel.UNLIMITED)
         val exploredTask = exploreStep.explore(this, exploredChannel)
         val trackedExploredChannel = Channel<Explored>(Channel.UNLIMITED)
         val trackedExploredTask =
-            tryAsyncWith(trackedExploredChannel, Dispatchers.Main) {
+            tryAsyncWith(trackedExploredChannel, Dispatchers.Default) {
                 for (item in exploredChannel) {
-                    explored++
-                    onProgress(IndexingProgress.Songs(loaded, explored))
+                    explored.incrementAndGet()
+                    emitThrottledProgress()
                     trackedExploredChannel.send(item)
                 }
             }
@@ -131,17 +144,22 @@ private class MusikrImpl(
         val extractedTask = extractStep.extract(this, trackedExploredChannel, extractedChannel)
         val trackedExtractedChannel = Channel<Extracted>(Channel.UNLIMITED)
         val trackedExtractedTask =
-            tryAsyncWith(trackedExtractedChannel, Dispatchers.Main) {
+            tryAsyncWith(trackedExtractedChannel, Dispatchers.Default) {
                 for (item in extractedChannel) {
-                    loaded++
-                    onProgress(IndexingProgress.Songs(loaded, explored))
+                    loaded.incrementAndGet()
+                    emitThrottledProgress()
                     trackedExtractedChannel.send(item)
                 }
+                onProgress(IndexingProgress.Songs(loaded.get(), explored.get()))
                 onProgress(IndexingProgress.Indeterminate)
             }
         val library = evaluateStep.evaluate(trackedExtractedChannel)
         merge(exploredTask, extractedTask, trackedExploredTask, trackedExtractedTask).await()
         LibraryResultImpl(config, library)
+    }
+
+    private companion object {
+        const val PROGRESS_THROTTLE_MS = 150L
     }
 }
 

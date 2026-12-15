@@ -3,6 +3,14 @@ package org.nov0caina.sounder.detail
 import android.content.Context
 import android.net.Uri
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -144,7 +152,7 @@ class DetailViewModelTest {
         override suspend fun index(worker: MusicRepository.IndexingWorker, withCache: Boolean) {}
     }
 
-    private class FakeDetailGenerator(
+    private open class FakeDetailGenerator(
         private val albumsByUid: MutableMap<Music.UID, Album>,
     ) : DetailGenerator {
         override fun any(uid: Music.UID): Detail<out MusicParent>? = null
@@ -159,16 +167,31 @@ class DetailViewModelTest {
         override fun release() {}
     }
 
-    private fun createViewModel(albums: MutableMap<Music.UID, Album>): DetailViewModel {
+    private fun createViewModel(
+        albums: MutableMap<Music.UID, Album>,
+        albumCalls: AtomicInteger? = null,
+        musicRepository: MusicRepository = FakeMusicRepository(),
+    ): DetailViewModel {
         val factory = object : DetailGenerator.Factory {
             override fun create(invalidator: DetailGenerator.Invalidator): DetailGenerator =
-                FakeDetailGenerator(albums)
+                object : FakeDetailGenerator(albums) {
+                    override fun album(uid: Music.UID): Detail<Album>? {
+                        albumCalls?.incrementAndGet()
+                        return super.album(uid)
+                    }
+
+                    override fun playlist(uid: Music.UID): Detail<Playlist>? {
+                        val pl = musicRepository.library?.findPlaylist(uid) ?: return null
+                        return Detail(pl, if (pl.songs.isEmpty()) emptyList() else listOf(DetailSection.Songs(pl.songs)))
+                    }
+                }
         }
         return DetailViewModel(
             listSettings = FakeListSettings(),
-            musicRepository = FakeMusicRepository(),
+            musicRepository = musicRepository,
             playbackSettings = FakePlaybackSettings(),
             detailGeneratorFactory = factory,
+            computeDispatcher = Dispatchers.Unconfined,
         )
     }
 
@@ -209,5 +232,94 @@ class DetailViewModelTest {
 
         assertNull(viewModel.currentAlbum.value)
         assertTrue(viewModel.albumSongList.value.isEmpty())
+    }
+
+    @Test
+    fun setAlbum_usesStructuralUidEqualityAcrossDistinctUidInstances() {
+        val albumA = createFakeAlbum("Structural")
+        val albumCalls = AtomicInteger(0)
+        val viewModel = createViewModel(mutableMapOf(albumA.uid to albumA), albumCalls = albumCalls)
+
+        viewModel.setAlbum(albumA.uid)
+        assertEquals(1, albumCalls.get())
+
+        val equalCopyUid = Music.UID.fromString(albumA.uid.toString())!!
+        viewModel.setAlbum(equalCopyUid)
+        // Must recognize equal UID via == rather than reference ===
+        assertEquals(1, albumCalls.get())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun savePlaylistEdit_clearsEditedStateBeforeCommitAndRewritesOnce() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        try {
+            val albumA = createFakeAlbum("PlaylistSource")
+            val song = albumA.songs.first()
+            val playlistUid = fakeUid("pl-1", 'p')
+            var editedStateSeenDuringRewrite: List<Song>? = listOf(song)
+            val rewriteCalls = AtomicInteger(0)
+            val playlist = object : Playlist {
+                override val uid: Music.UID = playlistUid
+                override val name: Name.Known = Naming.simple().name("Mix", null)
+                override val songs: List<Song> = listOf(song)
+                override val durationMs: Long = 180_000L
+                override val covers: CoverCollection = CoverCollection.from(emptyList())
+            }
+            val lib = object : Library {
+                override val songs = setOf(song)
+                override val albums = setOf(albumA)
+                override val artists = emptySet<Artist>()
+                override val genres = emptySet<Genre>()
+                override val playlists = setOf(playlist)
+                override fun empty() = false
+                override fun findSong(uid: Music.UID) = song.takeIf { it.uid == uid }
+                override fun findSongByPath(path: Path) = null
+                override fun findAlbum(uid: Music.UID) = albumA.takeIf { it.uid == uid }
+                override fun findArtist(uid: Music.UID) = null
+                override fun findGenre(uid: Music.UID) = null
+                override fun findPlaylist(uid: Music.UID) = playlist.takeIf { it.uid == uid }
+                override fun findPlaylistByName(name: String) = null
+            }
+            lateinit var viewModel: DetailViewModel
+            val rewriteLatch = CountDownLatch(1)
+            val repo = object : MusicRepository {
+                override val library: Library = lib
+                override val indexingState: IndexingState? = null
+                override fun addUpdateListener(listener: MusicRepository.UpdateListener) {}
+                override fun removeUpdateListener(listener: MusicRepository.UpdateListener) {}
+                override fun addIndexingListener(listener: MusicRepository.IndexingListener) {}
+                override fun removeIndexingListener(listener: MusicRepository.IndexingListener) {}
+                override fun registerWorker(worker: MusicRepository.IndexingWorker) {}
+                override fun unregisterWorker(worker: MusicRepository.IndexingWorker) {}
+                override fun find(uid: Music.UID): Music? = null
+                override suspend fun createPlaylist(name: String, songs: List<Song>) {}
+                override suspend fun renamePlaylist(playlist: Playlist, name: String) {}
+                override suspend fun deletePlaylist(playlist: Playlist) {}
+                override suspend fun addToPlaylist(songs: List<Song>, playlist: Playlist) {}
+                override suspend fun rewritePlaylist(playlist: Playlist, songs: List<Song>) {
+                    rewriteCalls.incrementAndGet()
+                    editedStateSeenDuringRewrite = viewModel.editedPlaylist.value
+                    rewriteLatch.countDown()
+                }
+                override fun getOnlineTracksForPlaylist(playlistName: String): List<OnlineSong> = emptyList()
+                override fun pruneDeletedSongs(songUids: Set<Music.UID>) {}
+                override fun requestIndex(withCache: Boolean) {}
+                override suspend fun index(worker: MusicRepository.IndexingWorker, withCache: Boolean) {}
+            }
+            viewModel = createViewModel(mutableMapOf(), musicRepository = repo)
+
+            viewModel.setPlaylist(playlistUid)
+            viewModel.startPlaylistEdit()
+            assertNotNull(viewModel.editedPlaylist.value)
+
+            viewModel.savePlaylistEdit()
+            assertTrue(rewriteLatch.await(2, TimeUnit.SECONDS))
+            assertEquals(1, rewriteCalls.get())
+            assertNull(editedStateSeenDuringRewrite)
+            assertNull(viewModel.editedPlaylist.value)
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 }

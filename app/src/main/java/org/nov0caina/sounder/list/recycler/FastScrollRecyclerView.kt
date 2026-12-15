@@ -112,6 +112,11 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
     private val thumbView = context.inflater.inflate(R.layout.view_scroll_thumb, null)
     private val thumbPadding = Rect(0, 0, 0, 0)
     private var thumbOffset = 0
+    private var lastThumbLayoutWidth = -1
+    private var lastThumbLayoutDir = -1
+    private var lastThumbPadLeft = -1
+    private var lastThumbPadTop = -1
+    private var lastThumbPadRight = -1
 
     private val thumbTranslateInSpring = Spatial.DEFAULT
     private val thumbTranslateOutSpring = Spatial.FAST
@@ -293,6 +298,44 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
     private fun onPreDraw() {
         updateThumbState()
 
+        val thumbTop = thumbPadding.top + thumbOffset
+        val currentDir = layoutDirection
+        if (
+            lastThumbLayoutWidth != width ||
+                lastThumbLayoutDir != currentDir ||
+                lastThumbPadLeft != thumbPadding.left ||
+                lastThumbPadTop != thumbPadding.top ||
+                lastThumbPadRight != thumbPadding.right
+        ) {
+            lastThumbLayoutWidth = width
+            lastThumbLayoutDir = currentDir
+            lastThumbPadLeft = thumbPadding.left
+            lastThumbPadTop = thumbPadding.top
+            lastThumbPadRight = thumbPadding.right
+            thumbView.layoutDirection = currentDir
+            thumbView.measure(
+                MeasureSpec.makeMeasureSpec(thumbWidth, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(thumbHeight, MeasureSpec.EXACTLY),
+            )
+            val thumbLeft =
+                if (isRtl) {
+                    thumbPadding.left
+                } else {
+                    width - thumbPadding.right - thumbWidth
+                }
+            thumbView.layout(
+                thumbLeft,
+                thumbPadding.top,
+                thumbLeft + thumbWidth,
+                thumbPadding.top + thumbHeight,
+            )
+        }
+        thumbView.translationY = thumbOffset.toFloat()
+
+        if (!shouldUpdatePopupInPreDraw(showingPopup, popupView.alpha)) {
+            return
+        }
+
         val thumbRange = thumbOffsetRange
         val scrollFraction =
             if (thumbRange > 0) {
@@ -302,21 +345,7 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
             }
         popupBackgroundDrawable.scrollRotationDegrees = scrollFraction * 360f
 
-        thumbView.layoutDirection = layoutDirection
-        thumbView.measure(
-            MeasureSpec.makeMeasureSpec(thumbWidth, MeasureSpec.EXACTLY),
-            MeasureSpec.makeMeasureSpec(thumbHeight, MeasureSpec.EXACTLY),
-        )
-        val thumbTop = thumbPadding.top + thumbOffset
-        val thumbLeft =
-            if (isRtl) {
-                thumbPadding.left
-            } else {
-                width - thumbPadding.right - thumbWidth
-            }
-        thumbView.layout(thumbLeft, thumbTop, thumbLeft + thumbWidth, thumbTop + thumbHeight)
-
-        popupView.layoutDirection = layoutDirection
+        popupView.layoutDirection = currentDir
         val child = getChildAt(0)
         val firstAdapterPos =
             if (child != null) {
@@ -423,16 +452,19 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
         // Then calculate the thumb position, which is just:
         // [proportion of scroll position to scroll range] * [total thumb range]
         // This is somewhat adapted from the androidx RecyclerView FastScroller implementation.
-        val offsetY = computeVerticalScrollOffset()
-        if (computeVerticalScrollRange() < height || isEmpty()) {
+        val scrollRange = computeVerticalScrollRange()
+        if (!computeFastScrollPossible(scrollRange, height, isEmpty())) {
             fastScrollingPossible = false
             hideThumb()
             hidePopup()
             return
         }
+        fastScrollingPossible = true
+        val offsetY = computeVerticalScrollOffset()
         val extentY = computeVerticalScrollExtent()
-        val fraction = (offsetY).toFloat() / (computeVerticalScrollRange() - extentY)
-        thumbOffset = (thumbOffsetRange * fraction).toInt()
+        val denominator = (scrollRange - extentY).coerceAtLeast(1)
+        val fraction = offsetY.toFloat() / denominator
+        thumbOffset = (thumbOffsetRange * fraction).toInt().coerceIn(0, thumbOffsetRange.coerceAtLeast(0))
     }
 
     private fun onItemTouch(event: MotionEvent): Boolean {
@@ -442,6 +474,7 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
         }
         val eventX = event.x
         val eventY = event.y
+        val thumbLocalEventY = eventY - thumbView.translationY
 
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
@@ -451,7 +484,7 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
                 if (eventX >= thumbView.left && eventX < thumbView.right) {
                     dragStartY = eventY
 
-                    if (thumbView.isUnder(eventX, eventY, minTouchTargetSize)) {
+                    if (thumbView.isUnder(eventX, thumbLocalEventY, minTouchTargetSize)) {
                         dragStartThumbOffset = thumbOffset
                     } else if (eventX > thumbView.right - thumbWidth / 4) {
                         dragStartThumbOffset =
@@ -470,7 +503,7 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
                         thumbView.isUnder(downX, thumbView.top.toFloat(), minTouchTargetSize) &&
                         abs(eventY - downY) > touchSlop
                 ) {
-                    if (thumbView.isUnder(downX, downY, minTouchTargetSize)) {
+                    if (thumbView.isUnder(downX, downY - thumbView.translationY, minTouchTargetSize)) {
                         dragStartY = lastY
                         dragStartThumbOffset = thumbOffset
                     } else {
@@ -556,6 +589,7 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
 
         showingPopup = true
         resetPopupTextAutoScaleConfig()
+        invalidate()
         popupShapeScaleAnimation?.cancel()
         popupShapeAlphaAnimation?.cancel()
         popupShapeScaleAnimation = popupScaleSpring.scale(popupView, 1f)
@@ -707,9 +741,20 @@ constructor(context: Context, attrs: AttributeSet? = null, @AttrRes defStyleAttr
         fun onFastScrollingChanged(isFastScrolling: Boolean)
     }
 
-    private companion object {
+    internal companion object {
         const val AUTO_HIDE_SCROLLBAR_DELAY_MILLIS = 500
         const val POPUP_TEXT_SINGLE_LINE_COUNT = 1
+
+        internal fun computeFastScrollPossible(
+            scrollRange: Int,
+            viewHeight: Int,
+            isEmpty: Boolean,
+        ): Boolean = !isEmpty && scrollRange >= viewHeight
+
+        internal fun shouldUpdatePopupInPreDraw(
+            showingPopup: Boolean,
+            popupAlpha: Float,
+        ): Boolean = showingPopup || popupAlpha > 0f
     }
 
     private data class PopupTextAutoScaleKey(val exemplar: String?, val popupSize: Int)

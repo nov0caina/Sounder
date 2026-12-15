@@ -24,6 +24,7 @@ import org.nov0caina.sounder.list.ListSettings
 import org.nov0caina.sounder.list.adapter.UpdateInstructions
 import org.nov0caina.sounder.music.MusicRepository
 import org.nov0caina.sounder.music.MusicType
+import org.nov0caina.sounder.online.repository.SavedAlbumRepository
 import org.oxycblt.musikr.Album
 import org.oxycblt.musikr.Artist
 import org.oxycblt.musikr.Genre
@@ -50,6 +51,8 @@ interface HomeGenerator {
 
     fun downloads(): List<Song>
 
+    fun hasSavedAlbums(): Boolean = false
+
     fun tabs(): List<MusicType>
 
     interface Invalidator {
@@ -71,9 +74,16 @@ constructor(
     private val homeSettings: HomeSettings,
     private val listSettings: ListSettings,
     private val musicRepository: MusicRepository,
+    private val savedAlbumRepository: SavedAlbumRepository,
 ) : HomeGenerator.Factory {
     override fun create(invalidator: HomeGenerator.Invalidator): HomeGenerator =
-        HomeGeneratorImpl(invalidator, homeSettings, listSettings, musicRepository)
+        HomeGeneratorImpl(
+            invalidator,
+            homeSettings,
+            listSettings,
+            musicRepository,
+            savedAlbumRepository,
+        )
 }
 
 private class HomeGeneratorImpl(
@@ -81,11 +91,18 @@ private class HomeGeneratorImpl(
     private val homeSettings: HomeSettings,
     private val listSettings: ListSettings,
     private val musicRepository: MusicRepository,
-) : HomeGenerator, HomeSettings.Listener, ListSettings.Listener, MusicRepository.UpdateListener {
+    private val savedAlbumRepository: SavedAlbumRepository,
+) :
+    HomeGenerator,
+    HomeSettings.Listener,
+    ListSettings.Listener,
+    MusicRepository.UpdateListener,
+    SavedAlbumRepository.Listener {
     override fun attach() {
         homeSettings.registerListener(this)
         listSettings.registerListener(this)
         musicRepository.addUpdateListener(this)
+        savedAlbumRepository.addListener(this)
     }
 
     override fun onTabsChanged() {
@@ -133,10 +150,13 @@ private class HomeGeneratorImpl(
             // Get the each list of items in the library to use as our list data.
             // Applying the preferred sorting to them.
             invalidator.invalidateMusic(MusicType.SONGS, UpdateInstructions.Diff)
-            invalidator.invalidateMusic(MusicType.ALBUMS, UpdateInstructions.Diff)
+            // When saved online albums exist, SavedAlbumRepository recomputes off-main and
+            // triggers onSavedAlbumsChanged(), avoiding sorting albums twice per library change.
+            if (!savedAlbumRepository.hasSavedAlbums.value) {
+                invalidator.invalidateMusic(MusicType.ALBUMS, UpdateInstructions.Diff)
+            }
             invalidator.invalidateMusic(MusicType.ARTISTS, UpdateInstructions.Diff)
             invalidator.invalidateMusic(MusicType.GENRES, UpdateInstructions.Diff)
-            invalidator.invalidateMusic(MusicType.DOWNLOADS, UpdateInstructions.Diff)
         }
 
         if (changes.userLibrary && library != null) {
@@ -145,7 +165,13 @@ private class HomeGeneratorImpl(
         }
     }
 
+    override fun onSavedAlbumsChanged() {
+        invalidator.invalidateEmpty()
+        invalidator.invalidateMusic(MusicType.ALBUMS, UpdateInstructions.Diff)
+    }
+
     override fun release() {
+        savedAlbumRepository.removeListener(this)
         musicRepository.removeUpdateListener(this)
         listSettings.unregisterListener(this)
         homeSettings.unregisterListener(this)
@@ -156,8 +182,14 @@ private class HomeGeneratorImpl(
     override fun songs() =
         musicRepository.library?.let { listSettings.songSort.songs(it.songs) } ?: emptyList()
 
-    override fun albums() =
-        musicRepository.library?.let { listSettings.albumSort.albums(it.albums) } ?: emptyList()
+    override fun albums(): List<Album> {
+        val source = savedAlbumRepository.albums.value.ifEmpty {
+            musicRepository.library?.albums?.toList().orEmpty()
+        }
+        return listSettings.albumSort.albums(source)
+    }
+
+    override fun hasSavedAlbums(): Boolean = savedAlbumRepository.hasSavedAlbums.value
 
     override fun artists() =
         musicRepository.library?.let { deviceLibrary ->

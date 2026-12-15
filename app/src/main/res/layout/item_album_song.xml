@@ -43,15 +43,7 @@
             android:textAlignment="center"
             android:textAppearance="?attr/textAppearanceTitleLarge"
             android:textColor="@color/sel_on_cover_bg"
-            app:autoSizeMaxTextSize="@dimen/text_size_track_number_max"
-            app:autoSizeMinTextSize="@dimen/text_size_track_number_min"
-            app:autoSizeStepGranularity="@dimen/text_size_track_number_step"
-            app:autoSizeTextType="uniform"
-            app:layout_constraintBottom_toBottomOf="parent"
-            app:layout_constraintEnd_toStartOf="@+id/song_name"
-            app:layout_constraintHorizontal_bias="0.5"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="parent"
+            android:textSize="@dimen/text_size_track_number_max"
             tools:text="16" />
 
     </org.nov0caina.sounder.image.CoverView>

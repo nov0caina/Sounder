@@ -71,6 +71,17 @@ abstract class MaterialDragCallback : ItemTouchHelper.Callback() {
     private val itemAlphaSpring = Effect.DEFAULT
     private val itemTranslateZString = Spatial.DEFAULT
     private val itemAnims = mutableMapOf<View, AnimBundle>()
+    private var cachedElevation = Float.NaN
+    private var cachedCornerSize = Float.NaN
+    private var cachedThreshold = 0
+
+    private fun ensureDimens(recyclerView: RecyclerView) {
+        if (cachedElevation.isNaN()) {
+            cachedElevation = recyclerView.context.getDimen(MR.dimen.m3_sys_elevation_level4)
+            cachedCornerSize = recyclerView.context.getDimen(R.dimen.spacing_mid_large)
+            cachedThreshold = recyclerView.context.getDimenPixels(R.dimen.size_touchable_large).coerceAtLeast(1)
+        }
+    }
 
     open override fun getMovementFlags(
         recyclerView: RecyclerView,
@@ -123,23 +134,22 @@ abstract class MaterialDragCallback : ItemTouchHelper.Callback() {
         isCurrentlyActive: Boolean,
     ) {
         val holder = viewHolder as ViewHolder
+        ensureDimens(recyclerView)
 
         // Hook drag events to "lifting" the item (i.e raising it's elevation). Make sure
         // this is only done once when the item is initially picked up.
         if (isCurrentlyActive && actionState == ItemTouchHelper.ACTION_STATE_DRAG) {
-            L.d("Lifting ViewHolder")
             val bg = holder.liftableBackground as MaterialShapeDrawable
-            val elevation = recyclerView.context.getDimen(MR.dimen.m3_sys_elevation_level4)
-            val cornerSize = recyclerView.context.getDimen(R.dimen.spacing_mid_large)
             val itemAnim = itemAnims[holder.root]
             if (itemAnim?.causedBy != CausedBy.CLICK) {
+                L.d("Lifting ViewHolder")
                 itemAnim?.cancel()
                 itemAnims[holder.root] =
                     AnimBundle(
-                        cornerAnim = itemCornerSpring.corners(holder.root.context, bg, cornerSize),
+                        cornerAnim = itemCornerSpring.corners(holder.root.context, bg, cachedCornerSize),
                         elevationAnim =
-                            itemCornerSpring.elevation(holder.root.context, bg, elevation),
-                        translateZAnim = itemTranslateZString.translateZ(holder.root, elevation),
+                            itemCornerSpring.elevation(holder.root.context, bg, cachedElevation),
+                        translateZAnim = itemTranslateZString.translateZ(holder.root, cachedElevation),
                         alphaAnim = itemAlphaSpring.alpha(holder.root.context, bg, 255),
                         causedBy = CausedBy.CLICK,
                     )
@@ -161,26 +171,28 @@ abstract class MaterialDragCallback : ItemTouchHelper.Callback() {
         // this ourselves.
         holder.body.translationX = dX
         holder.root.translationY = dY
-        val cornerSize = recyclerView.context.getDimen(R.dimen.spacing_mid_large)
-        val threshold = recyclerView.context.getDimenPixels(R.dimen.size_touchable_large)
-        val bg = holder.roundableBackground as MaterialShapeDrawable
-        val progressiveCornerSize = (cornerSize * abs(dX) / threshold).coerceAtMost(cornerSize)
-        bg.setCornerSize(progressiveCornerSize)
+        if (actionState == ItemTouchHelper.ACTION_STATE_SWIPE || abs(dX) > 0f) {
+            val bg = holder.roundableBackground as MaterialShapeDrawable
+            val progressiveCornerSize =
+                (cachedCornerSize * abs(dX) / cachedThreshold).coerceAtMost(cachedCornerSize)
+            bg.setCornerSize(progressiveCornerSize)
+        }
     }
 
     open override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
         // When an elevated item is cleared, we reset the elevation using another animation.
         val holder = viewHolder as ViewHolder
+        (holder.roundableBackground as? MaterialShapeDrawable)?.setCornerSize(0f)
 
         // This function can be called multiple times, so only start the animation when the view's
         // translationZ is already non-zero.
         if (holder.root.translationZ != 0f) {
-            L.d("Lifting ViewHolder")
             val bg = holder.liftableBackground as MaterialShapeDrawable
             val itemAnim = itemAnims[holder.root]
             if (itemAnim?.causedBy != CausedBy.RELEASE) {
+                L.d("Releasing ViewHolder")
                 itemAnim?.cancel()
-                itemAnims[holder.root] =
+                val releaseBundle =
                     AnimBundle(
                         cornerAnim = itemCornerSpring.corners(holder.root.context, bg, 0f),
                         elevationAnim = itemCornerSpring.elevation(holder.root.context, bg, 0f),
@@ -188,6 +200,12 @@ abstract class MaterialDragCallback : ItemTouchHelper.Callback() {
                         alphaAnim = itemAlphaSpring.alpha(holder.root.context, bg, 0),
                         causedBy = CausedBy.RELEASE,
                     )
+                itemAnims[holder.root] = releaseBundle
+                releaseBundle.translateZAnim.addEndListener { _, _, _, _ ->
+                    if (itemAnims[holder.root] === releaseBundle) {
+                        itemAnims.remove(holder.root)
+                    }
+                }
             }
         }
 
@@ -195,6 +213,11 @@ abstract class MaterialDragCallback : ItemTouchHelper.Callback() {
         // this ourselves.
         holder.body.translationX = 0f
         holder.root.translationY = 0f
+    }
+
+    fun clear() {
+        itemAnims.values.forEach { it.cancel() }
+        itemAnims.clear()
     }
 
     // Long-press events are too buggy, only allow dragging with the handle.

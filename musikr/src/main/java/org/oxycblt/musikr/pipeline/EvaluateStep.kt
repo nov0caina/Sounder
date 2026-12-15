@@ -19,7 +19,9 @@
 package org.oxycblt.musikr.pipeline
 
 import android.content.Context
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withContext
 import org.oxycblt.musikr.BuildConfig
 import org.oxycblt.musikr.Config
 import org.oxycblt.musikr.Interpretation
@@ -52,24 +54,29 @@ private class EvaluateStepImpl(
     private val storedPlaylists: StoredPlaylists,
     private val libraryFactory: LibraryFactory,
 ) : EvaluateStep {
-    override suspend fun evaluate(extractedMusic: Channel<Extracted>): MutableLibrary {
-        val builder = MusicGraph.builder()
-        for (extracted in extractedMusic) {
-            when (extracted) {
-                is RawSong -> builder.add(tagInterpreter.interpret(extracted))
-                is RawPlaylist -> builder.add(playlistInterpreter.interpret(extracted.file))
-                is NotAudio -> {}
-                is InvalidSong -> {}
+    override suspend fun evaluate(extractedMusic: Channel<Extracted>): MutableLibrary =
+        withContext(Dispatchers.Default) {
+            val builder = MusicGraph.builder()
+            for (extracted in extractedMusic) {
+                when (extracted) {
+                    is RawSong -> builder.add(tagInterpreter.interpret(extracted))
+                    is RawPlaylist -> builder.add(playlistInterpreter.interpret(extracted.file))
+                    is NotAudio -> {}
+                    is InvalidSong -> {}
+                }
             }
-        }
-        val graph = builder.build()
+            val graph = builder.build()
 
-        // Render graph to Graphviz in debug mode
-        if (BuildConfig.DEBUG) {
-            val fileName = "music_graph_debug.dot"
-            graph.renderToGraphviz(context, fileName)
+            // Graphviz dump is O(N) string building and disk I/O; keep opt-in for debugging only.
+            if (ENABLE_GRAPHVIZ_DUMP && BuildConfig.DEBUG) {
+                val fileName = "music_graph_debug.dot"
+                graph.renderToGraphviz(context, fileName)
+            }
+
+            libraryFactory.create(graph, storedPlaylists, playlistInterpreter)
         }
 
-        return libraryFactory.create(graph, storedPlaylists, playlistInterpreter)
+    private companion object {
+        const val ENABLE_GRAPHVIZ_DUMP = false
     }
 }

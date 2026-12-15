@@ -98,7 +98,7 @@ class MutableStoredCovers(
             excluding.mapNotNullTo(mutableSetOf()) {
                 it.id.takeIf { id -> id.startsWith(PREFIX) }?.substring(PREFIX.length)
             }
-        val unused = coverStorage.ls(exclude = used).filter { it !in used }
+        val unused = coverStorage.ls(exclude = used)
         for (file in unused) {
             coverStorage.rm(file)
         }

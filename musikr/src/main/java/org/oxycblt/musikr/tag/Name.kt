@@ -41,14 +41,17 @@ sealed interface Name : Comparable<Name> {
 
         abstract override fun equals(other: Any?): Boolean
 
-        final override fun compareTo(other: Name) =
+        final override fun compareTo(other: Name): Int =
             when (other) {
                 is Known -> {
-                    val result =
-                        tokens.zip(other.tokens).fold(0) { acc, (token, otherToken) ->
-                            acc.takeIf { it != 0 } ?: token.compareTo(otherToken)
+                    val limit = minOf(tokens.size, other.tokens.size)
+                    for (i in 0 until limit) {
+                        val result = tokens[i].compareTo(other.tokens[i])
+                        if (result != 0) {
+                            return result
                         }
-                    if (result != 0) result else tokens.size.compareTo(other.tokens.size)
+                    }
+                    tokens.size.compareTo(other.tokens.size)
                 }
                 is Unknown -> 1
             }

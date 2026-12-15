@@ -60,13 +60,30 @@ private constructor(
     override suspend fun explore(files: Channel<File>): Deferred<Result<Unit>> = coroutineScope {
         tryAsyncWith(files, Dispatchers.IO) { channel ->
             val projection = BASE_PROJECTION + pathInterpreterFactory.projection
+            val args = mutableListOf<String>()
+            val exemptSelector =
+                if (
+                    query.exemptSounderSubpath &&
+                        (query.excludeNonMusic || query.excludeShortAudio)
+                ) {
+                    val sounderPaths =
+                        volumeManager.getVolumes().map { volume ->
+                            Path(volume, Components.parseUnix("Music/Sounder"))
+                        }
+                    pathInterpreterFactory.createSelector(sounderPaths)
+                } else {
+                    null
+                }
             var selector =
                 MediaStoreAudioFilter.buildSqlSelection(
                     excludeNonMusic = query.excludeNonMusic,
                     excludeShortAudio = query.excludeShortAudio,
                     minDurationMs = query.minDurationMs,
+                    exemptSqlClause = exemptSelector?.template,
                 )
-            val args = mutableListOf<String>()
+            if (exemptSelector != null) {
+                args.addAll(exemptSelector.args)
+            }
 
             // Handle include/exclude directories
             when (query.mode) {
@@ -95,9 +112,6 @@ private constructor(
                 }
             }
 
-            // Collect all files and track unique directories
-            val allFiles = mutableListOf<File>()
-
             context.contentResolverSafe.useQuery(
                 AOSPMediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
                 projection,
@@ -106,6 +120,7 @@ private constructor(
             ) { cursor ->
                 val pathInterpreter = pathInterpreterFactory.wrap(cursor)
                 val idIndex = cursor.getColumnIndexOrThrow(AOSPMediaStore.Audio.AudioColumns._ID)
+                val dataIndex = cursor.getColumnIndex(AOSPMediaStore.Audio.AudioColumns.DATA)
                 val mimeTypeIndex =
                     cursor.getColumnIndexOrThrow(AOSPMediaStore.Audio.AudioColumns.MIME_TYPE)
                 val sizeIndex = cursor.getColumnIndexOrThrow(AOSPMediaStore.Audio.AudioColumns.SIZE)
@@ -132,36 +147,27 @@ private constructor(
                         continue
                     }
 
+                    // Verify that the file physically exists on storage to avoid indexing ghost files
+                    val rawDataPath =
+                        if (dataIndex != -1) cursor.getStringOrNull(dataIndex) else null
+                    val physicalExists =
+                        if (rawDataPath != null) {
+                            java.io.File(rawDataPath).exists()
+                        } else {
+                            val volComp = path.volume.components?.toString()
+                            volComp == null ||
+                                java.io.File("/$volComp", path.components.toString()).exists()
+                        }
+                    if (!physicalExists) {
+                        continue
+                    }
+
                     val id = cursor.getLong(idIndex)
                     val uri =
                         Uri.withAppendedPath(
                             AOSPMediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
                             id.toString(),
                         )
-
-                    // Verify that the file physically exists on storage to avoid indexing ghost files
-                    val dataIndex = cursor.getColumnIndex(AOSPMediaStore.Audio.AudioColumns.DATA)
-                    val rawDataPath = if (dataIndex != -1) cursor.getStringOrNull(dataIndex) else null
-                    if (rawDataPath != null) {
-                        val physicalFile = java.io.File(rawDataPath)
-                        if (!physicalFile.exists()) {
-                            try {
-                                context.contentResolverSafe.delete(uri, null, null)
-                            } catch (_: Throwable) {}
-                            continue
-                        }
-                    } else {
-                        val volComp = path.volume.components?.toString()
-                        if (volComp != null) {
-                            val candidate = java.io.File("/$volComp", path.components.toString())
-                            if (!candidate.exists()) {
-                                try {
-                                    context.contentResolverSafe.delete(uri, null, null)
-                                } catch (_: Throwable) {}
-                                continue
-                            }
-                        }
-                    }
 
                     val mimeType = cursor.getStringOrNull(mimeTypeIndex) ?: "audio/*"
                     val size = cursor.getLong(sizeIndex)
@@ -181,7 +187,6 @@ private constructor(
                             parent = null,
                         )
 
-                    allFiles.add(deviceFile)
                     channel.send(deviceFile)
                 }
             }
@@ -203,6 +208,7 @@ private constructor(
         val excludeVoiceNotes: Boolean = true,
         val excludeShortAudio: Boolean = true,
         val minDurationMs: Long = MediaStoreAudioFilter.DEFAULT_MIN_DURATION_MS,
+        val exemptSounderSubpath: Boolean = false,
     )
 
     enum class FilterMode {

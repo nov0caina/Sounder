@@ -22,23 +22,38 @@ import android.os.Parcelable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Dispatchers
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.yield
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.list.BasicHeader
 import org.nov0caina.sounder.list.Item
 import org.nov0caina.sounder.list.PlainDivider
-import org.nov0caina.sounder.list.sort.Sort
 import org.nov0caina.sounder.music.MusicRepository
 import org.nov0caina.sounder.music.MusicType
+import org.nov0caina.sounder.online.OnlineSettings
+import org.nov0caina.sounder.online.db.FavoriteArtistDao
+import org.nov0caina.sounder.online.db.OnlinePlaylistTrackDao
+import org.nov0caina.sounder.online.db.SavedAlbumDao
+import org.nov0caina.sounder.online.model.OnlineAlbumSummary
+import org.nov0caina.sounder.online.repository.SavedAlbumRepository
+import org.nov0caina.sounder.online.db.PlaybackRecord
+import org.nov0caina.sounder.online.db.PlaybackRecordDao
+import org.nov0caina.sounder.online.model.OnlineArtistSummary
+import org.nov0caina.sounder.online.model.OnlineTrack
+import org.nov0caina.sounder.online.recommendation.OnDeviceAffinityEngine
 import org.nov0caina.sounder.playback.PlaySong
 import org.nov0caina.sounder.playback.PlaybackSettings
+import org.nov0caina.sounder.util.SongMatcher
 import org.oxycblt.musikr.Library
 import org.oxycblt.musikr.Song
 import timber.log.Timber as L
@@ -78,6 +93,35 @@ internal class SearchQueryTracker {
     }
 }
 
+/** Coordinates search debouncing, cancellation, and immediate blank-query clears. */
+internal class SearchDispatchController(
+    private val scope: CoroutineScope,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val debounceMs: Long = SearchViewModel.SEARCH_DEBOUNCE_MS,
+) {
+    private var currentJob: Job? = null
+
+    fun submit(
+        query: String?,
+        immediate: Boolean = false,
+        onClear: () -> Unit,
+        onExecute: suspend (String) -> Unit,
+    ) {
+        currentJob?.cancel()
+        if (query.isNullOrBlank()) {
+            onClear()
+            return
+        }
+        currentJob =
+            scope.launch(dispatcher) {
+                if (!immediate && debounceMs > 0L) {
+                    delay(debounceMs)
+                }
+                onExecute(query)
+            }
+    }
+}
+
 /**
  * An [ViewModel] that keeps performs search operations and tracks their results.
  *
@@ -91,9 +135,18 @@ constructor(
     private val searchEngine: SearchEngine,
     private val searchSettings: SearchSettings,
     private val playbackSettings: PlaybackSettings,
-) : ViewModel(), MusicRepository.UpdateListener {
+    private val playbackRecordDao: PlaybackRecordDao,
+    private val favoriteArtistDao: FavoriteArtistDao,
+    private val onlinePlaylistTrackDao: OnlinePlaylistTrackDao,
+    private val savedAlbumDao: SavedAlbumDao,
+    private val onlineSettings: OnlineSettings,
+    private val savedAlbumRepository: SavedAlbumRepository,
+) : ViewModel(), MusicRepository.UpdateListener, SavedAlbumRepository.Listener {
     private val queryTracker = SearchQueryTracker()
-    private var currentSearchJob: Job? = null
+    private val searchDispatcher = SearchDispatchController(viewModelScope)
+
+    @Volatile
+    private var latestAffinityWeights: LocalAffinityWeights = LocalAffinityWeights.EMPTY
 
     val queryGeneration: StateFlow<Long> = queryTracker.queryGeneration
 
@@ -115,16 +168,64 @@ constructor(
 
     init {
         musicRepository.addUpdateListener(this)
+        savedAlbumRepository.addListener(this)
+        observeLocalAffinitySignals()
+    }
+
+    private fun observeLocalAffinitySignals() {
+        viewModelScope.launch {
+            combine(
+                playbackRecordDao.observeAll(),
+                favoriteArtistDao.observeFavoriteArtists(),
+                onlinePlaylistTrackDao.observeAll(),
+                savedAlbumDao.observeAllAlbums(),
+            ) { records, favArtists, playlistTracks, savedAlbumEntities ->
+                val favSummaries = favArtists.map { it.toSummary() }
+                val savedAlbumSummaries = savedAlbumEntities.map { it.toSummary() }
+                val favTracks = playlistTracks
+                    .distinctBy { it.trackId.ifBlank { it.songUid } }
+                    .map { entity ->
+                        OnlineTrack(
+                            id = entity.trackId,
+                            title = entity.title,
+                            artist = entity.artist,
+                            album = entity.album,
+                            durationMs = entity.durationMs,
+                            artworkUrl = entity.artworkUrl,
+                            isStudioTrack = OnDeviceAffinityEngine.isYoutubeVideoId(entity.trackId),
+                        )
+                    }
+                buildLocalAffinityWeights(
+                    records = records.take(800),
+                    favoriteArtists = favSummaries,
+                    favoritedTracks = favTracks,
+                    savedAlbums = savedAlbumSummaries,
+                    insightsEnabled = onlineSettings.enableLocalListeningInsights,
+                )
+            }
+                .flowOn(Dispatchers.Default)
+                .collect { weights ->
+                    latestAffinityWeights = weights
+                }
+        }
     }
 
     override fun onCleared() {
+        savedAlbumRepository.removeListener(this)
         musicRepository.removeUpdateListener(this)
+    }
+
+    override fun onSavedAlbumsChanged() {
+        val query = queryTracker.lastQuery
+        if (!query.isNullOrEmpty()) {
+            search(query, immediate = true)
+        }
     }
 
     override fun onMusicChanges(changes: MusicRepository.Changes) {
         if (changes.deviceLibrary || changes.userLibrary) {
             L.d("Music changed, re-searching library")
-            search(queryTracker.lastQuery)
+            search(queryTracker.lastQuery, immediate = true)
         }
     }
 
@@ -135,56 +236,51 @@ constructor(
      * @param query The query to search the music library for.
      */
     fun search(query: String?) {
-        // Cancel the previous background search.
-        currentSearchJob?.cancel()
+        search(query, immediate = false)
+    }
+
+    internal fun search(query: String?, immediate: Boolean) {
         if (queryTracker.onSearch(query, searchSettings.filters)) {
             savedLayoutManagerState = null
         }
 
         val library = musicRepository.library
-        if (query.isNullOrEmpty() || library == null) {
-            L.d("Cannot search for the current query, aborting")
-            searchResults.value = listOf()
+        if (library == null) {
+            L.d("No library available for search, aborting")
+            searchDispatcher.submit(null, immediate = true, onClear = { searchResults.value = listOf() }, onExecute = {})
             return
         }
 
-        // Searching is time-consuming, so do it in the background.
-        L.d("Searching music library for $query")
-        currentSearchJob = viewModelScope.launch(Dispatchers.Default) {
-            searchResults.value = searchImpl(library, query).also { yield() }
-        }
+        searchDispatcher.submit(
+            query = query,
+            immediate = immediate,
+            onClear = {
+                L.d("Cannot search for the empty query, clearing results")
+                searchResults.value = listOf()
+            },
+            onExecute = { activeQuery ->
+                L.d("Searching music library for $activeQuery")
+                searchResults.value = searchImpl(library, activeQuery)
+            },
+        )
     }
 
     private suspend fun searchImpl(library: Library, query: String): List<Item> {
         val filters = searchSettings.filters
-
-        val items =
-            if (!filters.isEmpty()) {
-                SearchEngine.Items(
-                    songs = if (MusicType.SONGS in filters) library.songs else null,
-                    albums = if (MusicType.ALBUMS in filters) library.albums else null,
-                    artists = if (MusicType.ARTISTS in filters) library.artists else null,
-                    genres = if (MusicType.GENRES in filters) library.genres else null,
-                    playlists = if (MusicType.PLAYLISTS in filters) library.playlists else null,
-                )
-            } else {
-                SearchEngine.Items(
-                    songs = library.songs,
-                    albums = library.albums,
-                    artists = library.artists,
-                    genres = library.genres,
-                    playlists = library.playlists,
-                )
-            }
-
-        val results = searchEngine.search(items, query)
+        val savedAlbums = savedAlbumRepository.albums.value
+        val weights = if (onlineSettings.enableLocalListeningInsights) {
+            latestAffinityWeights
+        } else {
+            LocalAffinityWeights.EMPTY
+        }
+        val results = searchEngine.search(library, savedAlbums, filters, query, weights)
 
         return buildList {
             results.artists?.let {
                 L.d("Adding ${it.size} artists to search results")
                 val header = BasicHeader(R.string.lbl_artists)
                 add(header)
-                addAll(SORT.artists(it))
+                addAll(it)
             }
             results.albums?.let {
                 L.d("Adding ${it.size} albums to search results")
@@ -194,7 +290,7 @@ constructor(
                 }
 
                 add(header)
-                addAll(SORT.albums(it))
+                addAll(it)
             }
             results.playlists?.let {
                 L.d("Adding ${it.size} playlists to search results")
@@ -204,7 +300,7 @@ constructor(
                 }
 
                 add(header)
-                addAll(SORT.playlists(it))
+                addAll(it)
             }
             results.genres?.let {
                 L.d("Adding ${it.size} genres to search results")
@@ -214,7 +310,7 @@ constructor(
                 }
 
                 add(header)
-                addAll(SORT.genres(it))
+                addAll(it)
             }
             results.songs?.let {
                 L.d("Adding ${it.size} songs to search results")
@@ -224,7 +320,7 @@ constructor(
                 }
 
                 add(header)
-                addAll(SORT.songs(it))
+                addAll(it)
             }
         }
     }
@@ -243,10 +339,76 @@ constructor(
         if (queryTracker.onFiltersUpdated(filters)) {
             savedLayoutManagerState = null
         }
-        search(queryTracker.lastQuery)
+        search(queryTracker.lastQuery, immediate = true)
     }
 
-    private companion object {
-        val SORT = Sort(Sort.Mode.ByName, Sort.Direction.ASCENDING)
+    internal companion object {
+        internal const val SEARCH_DEBOUNCE_MS = 120L
+
+        internal fun tierFromScore(score: Double): Int = when {
+            score >= 12.0 -> 4
+            score >= 6.0 -> 3
+            score >= 2.5 -> 2
+            score > 0.0 -> 1
+            else -> 0
+        }
+
+        internal fun buildLocalAffinityWeights(
+            records: List<PlaybackRecord>,
+            favoriteArtists: List<OnlineArtistSummary>,
+            favoritedTracks: List<OnlineTrack>,
+            savedAlbums: List<OnlineAlbumSummary> = emptyList(),
+            insightsEnabled: Boolean,
+            nowMs: Long = System.currentTimeMillis(),
+        ): LocalAffinityWeights {
+            if (!insightsEnabled) return LocalAffinityWeights.EMPTY
+            val snapshot = OnDeviceAffinityEngine.buildSnapshot(
+                records = records,
+                favoriteArtists = favoriteArtists,
+                favoritedTracks = favoritedTracks,
+                savedAlbums = savedAlbums,
+                nowMs = nowMs,
+                insightsEnabled = true,
+            )
+
+            val songBonusByKey = HashMap<String, Int>()
+            for ((key, score) in snapshot.trackScoreByKey) {
+                val tier = tierFromScore(score)
+                if (tier > 0) songBonusByKey[key] = tier
+            }
+
+            val artistBonusByNorm = HashMap<String, Int>()
+            for ((normName, score) in snapshot.artistScoreByNormName) {
+                val tier = tierFromScore(score)
+                if (tier > 0) artistBonusByNorm[normName] = tier
+            }
+
+            val albumRawScores = HashMap<String, Double>()
+            fun accumulateAlbum(title: String, artist: String, album: String?) {
+                val cleanAlbum = album?.trim().orEmpty()
+                if (cleanAlbum.isEmpty()) return
+                val trackKey = OnDeviceAffinityEngine.trackAffinityKey(title, artist)
+                val trackScore = snapshot.trackScoreByKey[trackKey] ?: return
+                val albumKey = "${SongMatcher.normalizeTitle(cleanAlbum)}|${SongMatcher.normalizeArtist(artist)}"
+                albumRawScores[albumKey] = (albumRawScores[albumKey] ?: 0.0) + trackScore
+            }
+            for (record in records) {
+                accumulateAlbum(record.title, record.artist, record.album)
+            }
+            for (fav in favoritedTracks) {
+                accumulateAlbum(fav.title, fav.artist, fav.album)
+            }
+            val albumBonusByNormKey = HashMap<String, Int>()
+            for ((albumKey, score) in albumRawScores) {
+                val tier = tierFromScore(score)
+                if (tier > 0) albumBonusByNormKey[albumKey] = tier
+            }
+
+            return LocalAffinityWeights(
+                songBonusByKey = songBonusByKey,
+                artistBonusByNormName = artistBonusByNorm,
+                albumBonusByNormKey = albumBonusByNormKey,
+            )
+        }
     }
 }

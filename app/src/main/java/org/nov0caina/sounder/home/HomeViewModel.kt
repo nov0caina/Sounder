@@ -20,9 +20,19 @@ package org.nov0caina.sounder.home
 
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.EnumMap
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import org.nov0caina.sounder.home.tabs.Tab
 import org.nov0caina.sounder.list.ListSettings
 import org.nov0caina.sounder.list.adapter.UpdateInstructions
@@ -46,13 +56,26 @@ import timber.log.Timber as L
  */
 @HiltViewModel
 class HomeViewModel
-@Inject
-constructor(
+internal constructor(
     private val homeSettings: HomeSettings,
     private val listSettings: ListSettings,
     private val playbackSettings: PlaybackSettings,
     homeGeneratorFactory: HomeGenerator.Factory,
+    computeDispatcher: CoroutineDispatcher,
 ) : ViewModel(), HomeGenerator.Invalidator {
+    @Inject
+    constructor(
+        homeSettings: HomeSettings,
+        listSettings: ListSettings,
+        playbackSettings: PlaybackSettings,
+        homeGeneratorFactory: HomeGenerator.Factory,
+    ) : this(
+        homeSettings = homeSettings,
+        listSettings = listSettings,
+        playbackSettings = playbackSettings,
+        homeGeneratorFactory = homeGeneratorFactory,
+        computeDispatcher = Dispatchers.Default,
+    )
     /** A list of [Song]s, sorted by the preferred [Sort], to be shown in the home view. */
     val songList: StateFlow<List<Song>>
         field = MutableStateFlow(listOf<Song>())
@@ -80,6 +103,17 @@ constructor(
     /** The current [Sort] used for [albumList]. */
     val albumSort: Sort
         get() = listSettings.albumSort
+
+    private val _albumFilter = MutableStateFlow(AlbumFilter.ALL)
+    val albumFilter: StateFlow<AlbumFilter> = _albumFilter.asStateFlow()
+
+    val hasSavedAlbums: StateFlow<Boolean>
+        field = MutableStateFlow(false)
+
+    val hasAnyAlbums: StateFlow<Boolean>
+        field = MutableStateFlow(false)
+
+    private var allAlbumsCache: List<Album> = emptyList()
 
     private val _artistList = MutableStateFlow(listOf<Artist>())
     /**
@@ -124,15 +158,10 @@ constructor(
     val playlistSort: Sort
         get() = listSettings.playlistSort
 
-    /** A list of downloaded [Song]s, sorted from newest to oldest, to be shown in the home view. */
-    val downloadsList: StateFlow<List<Song>>
-        field = MutableStateFlow(listOf<Song>())
-
-    /** Instructions for how to update [downloadsList] in the UI. */
-    val downloadsInstructions: Event<UpdateInstructions>
-        field = MutableEvent<UpdateInstructions>()
-
     private val homeGenerator = homeGeneratorFactory.create(this)
+    private val computeScope = CoroutineScope(SupervisorJob() + computeDispatcher)
+    private val listJobs = EnumMap<MusicType, Job>(MusicType::class.java)
+    private val listJobsLock = Any()
 
     /**
      * A list of [MusicType] corresponding to the current [Tab] configuration, excluding invisible
@@ -172,6 +201,7 @@ constructor(
 
     override fun onCleared() {
         homeGenerator.release()
+        computeScope.cancel()
     }
 
     override fun invalidateEmpty() {
@@ -179,33 +209,59 @@ constructor(
     }
 
     override fun invalidateMusic(type: MusicType, instructions: UpdateInstructions) {
-        when (type) {
-            MusicType.SONGS -> {
-                songInstructions.put(instructions)
-                songList.value = homeGenerator.songs()
-            }
-            MusicType.ALBUMS -> {
-                albumInstructions.put(instructions)
-                albumList.value = homeGenerator.albums()
-            }
-            MusicType.ARTISTS -> {
-                artistInstructions.put(instructions)
-                _artistList.value = homeGenerator.artists()
-            }
-            MusicType.GENRES -> {
-                genreInstructions.put(instructions)
-                genreList.value = homeGenerator.genres()
-            }
-            MusicType.PLAYLISTS -> {
-                playlistInstructions.put(instructions)
-                playlistList.value = homeGenerator.playlists()
-            }
-            MusicType.DOWNLOADS -> {
-                downloadsInstructions.put(instructions)
-                downloadsList.value = homeGenerator.downloads()
-            }
-            MusicType.OFFLINE_BACKUP -> Unit
+        if (type == MusicType.DOWNLOADS || type == MusicType.OFFLINE_BACKUP) {
+            return
         }
+        val job =
+            computeScope.launch {
+                when (type) {
+                    MusicType.SONGS -> {
+                        val songs = homeGenerator.songs()
+                        ensureActive()
+                        songInstructions.put(instructions)
+                        songList.value = songs
+                    }
+                    MusicType.ALBUMS -> {
+                        val hasSaved = homeGenerator.hasSavedAlbums()
+                        val sorted = homeGenerator.albums()
+                        ensureActive()
+                        hasSavedAlbums.value = hasSaved
+                        val activeFilter =
+                            if (!hasSaved && _albumFilter.value != AlbumFilter.ALL) {
+                                _albumFilter.value = AlbumFilter.ALL
+                                AlbumFilter.ALL
+                            } else {
+                                _albumFilter.value
+                            }
+                        val filtered = filterAlbums(sorted, activeFilter)
+                        allAlbumsCache = sorted
+                        hasAnyAlbums.value = sorted.isNotEmpty()
+                        albumInstructions.put(instructions)
+                        albumList.value = filtered
+                    }
+                    MusicType.ARTISTS -> {
+                        val artists = homeGenerator.artists()
+                        ensureActive()
+                        artistInstructions.put(instructions)
+                        _artistList.value = artists
+                    }
+                    MusicType.GENRES -> {
+                        val genres = homeGenerator.genres()
+                        ensureActive()
+                        genreInstructions.put(instructions)
+                        genreList.value = genres
+                    }
+                    MusicType.PLAYLISTS -> {
+                        val playlists = homeGenerator.playlists()
+                        ensureActive()
+                        playlistInstructions.put(instructions)
+                        playlistList.value = playlists
+                    }
+                    MusicType.DOWNLOADS,
+                    MusicType.OFFLINE_BACKUP -> Unit
+                }
+            }
+        synchronized(listJobsLock) { listJobs.put(type, job)?.cancel() }
     }
 
     override fun invalidateTabs() {
@@ -236,6 +292,16 @@ constructor(
      */
     fun applyAlbumSort(sort: Sort) {
         listSettings.albumSort = sort
+    }
+
+    /**
+     * Apply a new [AlbumFilter] to [albumList].
+     */
+    fun setAlbumFilter(filter: AlbumFilter) {
+        if (_albumFilter.value == filter) return
+        _albumFilter.value = filter
+        albumInstructions.put(UpdateInstructions.Replace(0))
+        albumList.value = filterAlbums(allAlbumsCache, filter)
     }
 
     /**

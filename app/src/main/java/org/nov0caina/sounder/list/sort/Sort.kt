@@ -140,39 +140,39 @@ data class Sort(val mode: Mode, val direction: Direction) {
             override val intCode = IntegerTable.SORT_BY_NAME
             override val stringRes = R.string.lbl_name
 
+            private val songAsc = Comparator<Song> { a, b -> compareValues(a.name, b.name) }
+            private val songDesc = Comparator<Song> { a, b -> compareValues(b.name, a.name) }
+            private val albumAsc = Comparator<Album> { a, b -> compareValues(a.name, b.name) }
+            private val albumDesc = Comparator<Album> { a, b -> compareValues(b.name, a.name) }
+            private val artistAsc = Comparator<Artist> { a, b -> compareValues(a.name, b.name) }
+            private val artistDesc = Comparator<Artist> { a, b -> compareValues(b.name, a.name) }
+            private val genreAsc = Comparator<Genre> { a, b -> compareValues(a.name, b.name) }
+            private val genreDesc = Comparator<Genre> { a, b -> compareValues(b.name, a.name) }
+            private val playlistAsc =
+                Comparator<Playlist> { a, b -> compareValues(a.name, b.name) }
+            private val playlistDesc =
+                Comparator<Playlist> { a, b -> compareValues(b.name, a.name) }
+
             override fun sortSongs(songs: MutableList<Song>, direction: Direction) {
-                when (direction) {
-                    Direction.ASCENDING -> songs.sortBy { it.name }
-                    Direction.DESCENDING -> songs.sortByDescending { it.name }
-                }
+                songs.sortWith(if (direction == Direction.ASCENDING) songAsc else songDesc)
             }
 
             override fun sortAlbums(albums: MutableList<Album>, direction: Direction) {
-                when (direction) {
-                    Direction.ASCENDING -> albums.sortBy { it.name }
-                    Direction.DESCENDING -> albums.sortByDescending { it.name }
-                }
+                albums.sortWith(if (direction == Direction.ASCENDING) albumAsc else albumDesc)
             }
 
             override fun sortArtists(artists: MutableList<Artist>, direction: Direction) {
-                when (direction) {
-                    Direction.ASCENDING -> artists.sortBy { it.name }
-                    Direction.DESCENDING -> artists.sortByDescending { it.name }
-                }
+                artists.sortWith(if (direction == Direction.ASCENDING) artistAsc else artistDesc)
             }
 
             override fun sortGenres(genres: MutableList<Genre>, direction: Direction) {
-                when (direction) {
-                    Direction.ASCENDING -> genres.sortBy { it.name }
-                    Direction.DESCENDING -> genres.sortByDescending { it.name }
-                }
+                genres.sortWith(if (direction == Direction.ASCENDING) genreAsc else genreDesc)
             }
 
             override fun sortPlaylists(playlists: MutableList<Playlist>, direction: Direction) {
-                when (direction) {
-                    Direction.ASCENDING -> playlists.sortBy { it.name }
-                    Direction.DESCENDING -> playlists.sortByDescending { it.name }
-                }
+                playlists.sortWith(
+                    if (direction == Direction.ASCENDING) playlistAsc else playlistDesc
+                )
             }
         }
 
@@ -180,14 +180,28 @@ data class Sort(val mode: Mode, val direction: Direction) {
             override val intCode = IntegerTable.SORT_BY_ALBUM
             override val stringRes = R.string.lbl_album
 
+            private val songAsc = Comparator<Song> { a, b ->
+                var cmp = compareValues(a.album.name, b.album.name)
+                if (cmp != 0) return@Comparator cmp
+                cmp = compareValues(a.disc, b.disc)
+                if (cmp != 0) return@Comparator cmp
+                cmp = compareValues(a.track, b.track)
+                if (cmp != 0) return@Comparator cmp
+                compareValues(a.name, b.name)
+            }
+
+            private val songDesc = Comparator<Song> { a, b ->
+                var cmp = compareValues(b.album.name, a.album.name)
+                if (cmp != 0) return@Comparator cmp
+                cmp = compareValues(a.disc, b.disc)
+                if (cmp != 0) return@Comparator cmp
+                cmp = compareValues(a.track, b.track)
+                if (cmp != 0) return@Comparator cmp
+                compareValues(a.name, b.name)
+            }
+
             override fun sortSongs(songs: MutableList<Song>, direction: Direction) {
-                songs.sortBy { it.name }
-                songs.sortBy { it.track }
-                songs.sortBy { it.disc }
-                when (direction) {
-                    Direction.ASCENDING -> songs.sortBy { it.album.name }
-                    Direction.DESCENDING -> songs.sortByDescending { it.album.name }
-                }
+                songs.sortWith(if (direction == Direction.ASCENDING) songAsc else songDesc)
             }
         }
 
@@ -195,27 +209,52 @@ data class Sort(val mode: Mode, val direction: Direction) {
             override val intCode = IntegerTable.SORT_BY_ARTIST
             override val stringRes = R.string.lbl_artist
 
+            private fun compareSongRest(a: Song, b: Song): Int {
+                var cmp = compareValues(b.album.dates, a.album.dates)
+                if (cmp != 0) return cmp
+                cmp = compareValues(a.album.name, b.album.name)
+                if (cmp != 0) return cmp
+                cmp = compareValues(a.disc, b.disc)
+                if (cmp != 0) return cmp
+                cmp = compareValues(a.track, b.track)
+                if (cmp != 0) return cmp
+                return compareValues(a.name, b.name)
+            }
+
+            private val songAsc = Comparator<Song> { a, b ->
+                val cmp = compareValues(a.artists.firstOrNull()?.name, b.artists.firstOrNull()?.name)
+                if (cmp != 0) cmp else compareSongRest(a, b)
+            }
+
+            private val songDesc = Comparator<Song> { a, b ->
+                val cmp = compareValues(b.artists.firstOrNull()?.name, a.artists.firstOrNull()?.name)
+                if (cmp != 0) cmp else compareSongRest(a, b)
+            }
+
+            private val albumAsc = Comparator<Album> { a, b ->
+                var cmp =
+                    compareValues(a.artists.firstOrNull()?.name, b.artists.firstOrNull()?.name)
+                if (cmp != 0) return@Comparator cmp
+                cmp = compareValues(b.dates, a.dates)
+                if (cmp != 0) return@Comparator cmp
+                compareValues(a.name, b.name)
+            }
+
+            private val albumDesc = Comparator<Album> { a, b ->
+                var cmp =
+                    compareValues(b.artists.firstOrNull()?.name, a.artists.firstOrNull()?.name)
+                if (cmp != 0) return@Comparator cmp
+                cmp = compareValues(b.dates, a.dates)
+                if (cmp != 0) return@Comparator cmp
+                compareValues(a.name, b.name)
+            }
+
             override fun sortSongs(songs: MutableList<Song>, direction: Direction) {
-                songs.sortBy { it.name }
-                songs.sortBy { it.track }
-                songs.sortBy { it.disc }
-                songs.sortBy { it.album.name }
-                songs.sortByDescending { it.album.dates }
-                when (direction) {
-                    Direction.ASCENDING -> songs.sortBy { it.artists.firstOrNull()?.name }
-                    Direction.DESCENDING ->
-                        songs.sortByDescending { it.artists.firstOrNull()?.name }
-                }
+                songs.sortWith(if (direction == Direction.ASCENDING) songAsc else songDesc)
             }
 
             override fun sortAlbums(albums: MutableList<Album>, direction: Direction) {
-                albums.sortBy { it.name }
-                albums.sortByDescending { it.dates }
-                when (direction) {
-                    Direction.ASCENDING -> albums.sortBy { it.artists.firstOrNull()?.name }
-                    Direction.DESCENDING ->
-                        albums.sortByDescending { it.artists.firstOrNull()?.name }
-                }
+                albums.sortWith(if (direction == Direction.ASCENDING) albumAsc else albumDesc)
             }
         }
 
@@ -223,23 +262,42 @@ data class Sort(val mode: Mode, val direction: Direction) {
             override val intCode = IntegerTable.SORT_BY_YEAR
             override val stringRes = R.string.lbl_date
 
+            private fun compareSongRest(a: Song, b: Song): Int {
+                var cmp = compareValues(b.album.name, a.album.name)
+                if (cmp != 0) return cmp
+                cmp = compareValues(a.disc, b.disc)
+                if (cmp != 0) return cmp
+                cmp = compareValues(a.track, b.track)
+                if (cmp != 0) return cmp
+                return compareValues(a.name, b.name)
+            }
+
+            private val songAsc = Comparator<Song> { a, b ->
+                val cmp = compareValues(a.album.dates, b.album.dates)
+                if (cmp != 0) cmp else compareSongRest(a, b)
+            }
+
+            private val songDesc = Comparator<Song> { a, b ->
+                val cmp = compareValues(b.album.dates, a.album.dates)
+                if (cmp != 0) cmp else compareSongRest(a, b)
+            }
+
+            private val albumAsc = Comparator<Album> { a, b ->
+                val cmp = compareValues(a.dates, b.dates)
+                if (cmp != 0) cmp else compareValues(a.name, b.name)
+            }
+
+            private val albumDesc = Comparator<Album> { a, b ->
+                val cmp = compareValues(b.dates, a.dates)
+                if (cmp != 0) cmp else compareValues(a.name, b.name)
+            }
+
             override fun sortSongs(songs: MutableList<Song>, direction: Direction) {
-                songs.sortBy { it.name }
-                songs.sortBy { it.track }
-                songs.sortBy { it.disc }
-                songs.sortByDescending { it.album.name }
-                when (direction) {
-                    Direction.ASCENDING -> songs.sortBy { it.album.dates }
-                    Direction.DESCENDING -> songs.sortByDescending { it.album.dates }
-                }
+                songs.sortWith(if (direction == Direction.ASCENDING) songAsc else songDesc)
             }
 
             override fun sortAlbums(albums: MutableList<Album>, direction: Direction) {
-                albums.sortBy { it.name }
-                when (direction) {
-                    Direction.ASCENDING -> albums.sortBy { it.dates }
-                    Direction.DESCENDING -> albums.sortByDescending { it.dates }
-                }
+                albums.sortWith(if (direction == Direction.ASCENDING) albumAsc else albumDesc)
             }
         }
 
@@ -247,44 +305,67 @@ data class Sort(val mode: Mode, val direction: Direction) {
             override val intCode = IntegerTable.SORT_BY_DURATION
             override val stringRes = R.string.lbl_duration
 
+            private val songAsc = Comparator<Song> { a, b ->
+                val cmp = a.durationMs.compareTo(b.durationMs)
+                if (cmp != 0) cmp else compareValues(a.name, b.name)
+            }
+            private val songDesc = Comparator<Song> { a, b ->
+                val cmp = b.durationMs.compareTo(a.durationMs)
+                if (cmp != 0) cmp else compareValues(a.name, b.name)
+            }
+            private val albumAsc = Comparator<Album> { a, b ->
+                val cmp = a.durationMs.compareTo(b.durationMs)
+                if (cmp != 0) cmp else compareValues(a.name, b.name)
+            }
+            private val albumDesc = Comparator<Album> { a, b ->
+                val cmp = b.durationMs.compareTo(a.durationMs)
+                if (cmp != 0) cmp else compareValues(a.name, b.name)
+            }
+            private val artistAsc = Comparator<Artist> { a, b ->
+                val cmp = compareValues(a.durationMs, b.durationMs)
+                if (cmp != 0) cmp else compareValues(a.name, b.name)
+            }
+            private val artistDesc = Comparator<Artist> { a, b ->
+                val cmp = compareValues(b.durationMs, a.durationMs)
+                if (cmp != 0) cmp else compareValues(a.name, b.name)
+            }
+            private val genreAsc = Comparator<Genre> { a, b ->
+                val cmp = a.durationMs.compareTo(b.durationMs)
+                if (cmp != 0) cmp else compareValues(a.name, b.name)
+            }
+            private val genreDesc = Comparator<Genre> { a, b ->
+                val cmp = b.durationMs.compareTo(a.durationMs)
+                if (cmp != 0) cmp else compareValues(a.name, b.name)
+            }
+            private val playlistAsc = Comparator<Playlist> { a, b ->
+                val cmp = a.durationMs.compareTo(b.durationMs)
+                if (cmp != 0) cmp else compareValues(a.name, b.name)
+            }
+            private val playlistDesc = Comparator<Playlist> { a, b ->
+                val cmp = b.durationMs.compareTo(a.durationMs)
+                if (cmp != 0) cmp else compareValues(a.name, b.name)
+            }
+
             override fun sortSongs(songs: MutableList<Song>, direction: Direction) {
-                songs.sortBy { it.name }
-                when (direction) {
-                    Direction.ASCENDING -> songs.sortBy { it.durationMs }
-                    Direction.DESCENDING -> songs.sortByDescending { it.durationMs }
-                }
+                songs.sortWith(if (direction == Direction.ASCENDING) songAsc else songDesc)
             }
 
             override fun sortAlbums(albums: MutableList<Album>, direction: Direction) {
-                albums.sortBy { it.name }
-                when (direction) {
-                    Direction.ASCENDING -> albums.sortBy { it.durationMs }
-                    Direction.DESCENDING -> albums.sortByDescending { it.durationMs }
-                }
+                albums.sortWith(if (direction == Direction.ASCENDING) albumAsc else albumDesc)
             }
 
             override fun sortArtists(artists: MutableList<Artist>, direction: Direction) {
-                artists.sortBy { it.name }
-                when (direction) {
-                    Direction.ASCENDING -> artists.sortBy { it.durationMs }
-                    Direction.DESCENDING -> artists.sortByDescending { it.durationMs }
-                }
+                artists.sortWith(if (direction == Direction.ASCENDING) artistAsc else artistDesc)
             }
 
             override fun sortGenres(genres: MutableList<Genre>, direction: Direction) {
-                genres.sortBy { it.name }
-                when (direction) {
-                    Direction.ASCENDING -> genres.sortBy { it.durationMs }
-                    Direction.DESCENDING -> genres.sortByDescending { it.durationMs }
-                }
+                genres.sortWith(if (direction == Direction.ASCENDING) genreAsc else genreDesc)
             }
 
             override fun sortPlaylists(playlists: MutableList<Playlist>, direction: Direction) {
-                playlists.sortBy { it.name }
-                when (direction) {
-                    Direction.ASCENDING -> playlists.sortBy { it.durationMs }
-                    Direction.DESCENDING -> playlists.sortByDescending { it.durationMs }
-                }
+                playlists.sortWith(
+                    if (direction == Direction.ASCENDING) playlistAsc else playlistDesc
+                )
             }
         }
 
@@ -292,36 +373,55 @@ data class Sort(val mode: Mode, val direction: Direction) {
             override val intCode = IntegerTable.SORT_BY_COUNT
             override val stringRes = R.string.lbl_song_count
 
+            private val albumAsc = Comparator<Album> { a, b ->
+                val cmp = a.songs.size.compareTo(b.songs.size)
+                if (cmp != 0) cmp else compareValues(a.name, b.name)
+            }
+            private val albumDesc = Comparator<Album> { a, b ->
+                val cmp = b.songs.size.compareTo(a.songs.size)
+                if (cmp != 0) cmp else compareValues(a.name, b.name)
+            }
+            private val artistAsc = Comparator<Artist> { a, b ->
+                val cmp = a.songs.size.compareTo(b.songs.size)
+                if (cmp != 0) cmp else compareValues(a.name, b.name)
+            }
+            private val artistDesc = Comparator<Artist> { a, b ->
+                val cmp = b.songs.size.compareTo(a.songs.size)
+                if (cmp != 0) cmp else compareValues(a.name, b.name)
+            }
+            private val genreAsc = Comparator<Genre> { a, b ->
+                val cmp = a.songs.size.compareTo(b.songs.size)
+                if (cmp != 0) cmp else compareValues(a.name, b.name)
+            }
+            private val genreDesc = Comparator<Genre> { a, b ->
+                val cmp = b.songs.size.compareTo(a.songs.size)
+                if (cmp != 0) cmp else compareValues(a.name, b.name)
+            }
+            private val playlistAsc = Comparator<Playlist> { a, b ->
+                val cmp = a.songs.size.compareTo(b.songs.size)
+                if (cmp != 0) cmp else compareValues(a.name, b.name)
+            }
+            private val playlistDesc = Comparator<Playlist> { a, b ->
+                val cmp = b.songs.size.compareTo(a.songs.size)
+                if (cmp != 0) cmp else compareValues(a.name, b.name)
+            }
+
             override fun sortAlbums(albums: MutableList<Album>, direction: Direction) {
-                albums.sortBy { it.name }
-                when (direction) {
-                    Direction.ASCENDING -> albums.sortBy { it.songs.size }
-                    Direction.DESCENDING -> albums.sortByDescending { it.songs.size }
-                }
+                albums.sortWith(if (direction == Direction.ASCENDING) albumAsc else albumDesc)
             }
 
             override fun sortArtists(artists: MutableList<Artist>, direction: Direction) {
-                artists.sortBy { it.name }
-                when (direction) {
-                    Direction.ASCENDING -> artists.sortBy { it.songs.size }
-                    Direction.DESCENDING -> artists.sortByDescending { it.songs.size }
-                }
+                artists.sortWith(if (direction == Direction.ASCENDING) artistAsc else artistDesc)
             }
 
             override fun sortGenres(genres: MutableList<Genre>, direction: Direction) {
-                genres.sortBy { it.name }
-                when (direction) {
-                    Direction.ASCENDING -> genres.sortBy { it.songs.size }
-                    Direction.DESCENDING -> genres.sortByDescending { it.songs.size }
-                }
+                genres.sortWith(if (direction == Direction.ASCENDING) genreAsc else genreDesc)
             }
 
             override fun sortPlaylists(playlists: MutableList<Playlist>, direction: Direction) {
-                playlists.sortBy { it.name }
-                when (direction) {
-                    Direction.ASCENDING -> playlists.sortBy { it.songs.size }
-                    Direction.DESCENDING -> playlists.sortByDescending { it.songs.size }
-                }
+                playlists.sortWith(
+                    if (direction == Direction.ASCENDING) playlistAsc else playlistDesc
+                )
             }
         }
 
@@ -329,13 +429,24 @@ data class Sort(val mode: Mode, val direction: Direction) {
             override val intCode = IntegerTable.SORT_BY_DISC
             override val stringRes = R.string.lbl_disc
 
+            private val songAsc = Comparator<Song> { a, b ->
+                var cmp = compareValues(a.disc, b.disc)
+                if (cmp != 0) return@Comparator cmp
+                cmp = compareValues(a.track, b.track)
+                if (cmp != 0) return@Comparator cmp
+                compareValues(a.name, b.name)
+            }
+
+            private val songDesc = Comparator<Song> { a, b ->
+                var cmp = compareValues(b.disc, a.disc)
+                if (cmp != 0) return@Comparator cmp
+                cmp = compareValues(a.track, b.track)
+                if (cmp != 0) return@Comparator cmp
+                compareValues(a.name, b.name)
+            }
+
             override fun sortSongs(songs: MutableList<Song>, direction: Direction) {
-                songs.sortBy { it.name }
-                songs.sortBy { it.track }
-                when (direction) {
-                    Direction.ASCENDING -> songs.sortBy { it.disc }
-                    Direction.DESCENDING -> songs.sortByDescending { it.disc }
-                }
+                songs.sortWith(if (direction == Direction.ASCENDING) songAsc else songDesc)
             }
         }
 
@@ -343,13 +454,24 @@ data class Sort(val mode: Mode, val direction: Direction) {
             override val intCode = IntegerTable.SORT_BY_TRACK
             override val stringRes = R.string.lbl_track
 
+            private val songAsc = Comparator<Song> { a, b ->
+                var cmp = compareValues(a.disc, b.disc)
+                if (cmp != 0) return@Comparator cmp
+                cmp = compareValues(a.track, b.track)
+                if (cmp != 0) return@Comparator cmp
+                compareValues(a.name, b.name)
+            }
+
+            private val songDesc = Comparator<Song> { a, b ->
+                var cmp = compareValues(a.disc, b.disc)
+                if (cmp != 0) return@Comparator cmp
+                cmp = compareValues(b.track, a.track)
+                if (cmp != 0) return@Comparator cmp
+                compareValues(a.name, b.name)
+            }
+
             override fun sortSongs(songs: MutableList<Song>, direction: Direction) {
-                songs.sortBy { it.name }
-                when (direction) {
-                    Direction.ASCENDING -> songs.sortBy { it.track }
-                    Direction.DESCENDING -> songs.sortByDescending { it.track }
-                }
-                songs.sortBy { it.disc }
+                songs.sortWith(if (direction == Direction.ASCENDING) songAsc else songDesc)
             }
         }
 
@@ -357,20 +479,29 @@ data class Sort(val mode: Mode, val direction: Direction) {
             override val intCode = IntegerTable.SORT_BY_DATE_ADDED
             override val stringRes = R.string.lbl_date_added
 
+            private val songAsc = Comparator<Song> { a, b ->
+                val cmp = a.addedMs.compareTo(b.addedMs)
+                if (cmp != 0) cmp else compareValues(a.name, b.name)
+            }
+            private val songDesc = Comparator<Song> { a, b ->
+                val cmp = b.addedMs.compareTo(a.addedMs)
+                if (cmp != 0) cmp else compareValues(a.name, b.name)
+            }
+            private val albumAsc = Comparator<Album> { a, b ->
+                val cmp = a.addedMs.compareTo(b.addedMs)
+                if (cmp != 0) cmp else compareValues(a.name, b.name)
+            }
+            private val albumDesc = Comparator<Album> { a, b ->
+                val cmp = b.addedMs.compareTo(a.addedMs)
+                if (cmp != 0) cmp else compareValues(a.name, b.name)
+            }
+
             override fun sortSongs(songs: MutableList<Song>, direction: Direction) {
-                songs.sortBy { it.name }
-                when (direction) {
-                    Direction.ASCENDING -> songs.sortBy { it.addedMs }
-                    Direction.DESCENDING -> songs.sortByDescending { it.addedMs }
-                }
+                songs.sortWith(if (direction == Direction.ASCENDING) songAsc else songDesc)
             }
 
             override fun sortAlbums(albums: MutableList<Album>, direction: Direction) {
-                albums.sortBy { it.name }
-                when (direction) {
-                    Direction.ASCENDING -> albums.sortBy { it.addedMs }
-                    Direction.DESCENDING -> albums.sortByDescending { it.addedMs }
-                }
+                albums.sortWith(if (direction == Direction.ASCENDING) albumAsc else albumDesc)
             }
         }
 
