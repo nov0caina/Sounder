@@ -25,6 +25,10 @@
         android:icon="@drawable/ic_download_24"
         android:title="@string/lbl_download_album" />
     <item
+        android:id="@+id/action_toggle_save_album"
+        android:icon="@drawable/ic_favorite_border_24"
+        android:title="@string/lbl_save_to_library" />
+    <item
         android:id="@+id/action_view_album"
         android:icon="@drawable/ic_album_24"
         android:title="@string/lbl_view_album" />

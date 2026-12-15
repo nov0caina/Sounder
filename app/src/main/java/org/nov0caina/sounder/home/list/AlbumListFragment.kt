@@ -28,8 +28,9 @@ import androidx.fragment.app.activityViewModels
 import dagger.hilt.android.AndroidEntryPoint
 import java.util.Calendar
 import org.nov0caina.sounder.R
-import org.nov0caina.sounder.databinding.FragmentHomeListBinding
+import org.nov0caina.sounder.databinding.FragmentHomeAlbumListBinding
 import org.nov0caina.sounder.detail.DetailViewModel
+import org.nov0caina.sounder.home.AlbumFilter
 import org.nov0caina.sounder.home.HomeFragment
 import org.nov0caina.sounder.home.HomeViewModel
 import org.nov0caina.sounder.list.ListFragment
@@ -58,7 +59,7 @@ import org.oxycblt.musikr.Song
  */
 @AndroidEntryPoint
 class AlbumListFragment :
-    ListFragment<Album, FragmentHomeListBinding>(),
+    ListFragment<Album, FragmentHomeAlbumListBinding>(),
     FastScrollRecyclerView.Listener,
     FastScrollRecyclerView.PopupProvider,
     ScrollableToTop {
@@ -68,11 +69,12 @@ class AlbumListFragment :
     override val musicModel: MusicViewModel by activityViewModels()
     override val playbackModel: PlaybackViewModel by activityViewModels()
     private val albumAdapter = AlbumAdapter(this)
+    private val dateAddedCalendar = Calendar.getInstance()
 
     override fun onCreateBinding(inflater: LayoutInflater) =
-        FragmentHomeListBinding.inflate(inflater)
+        FragmentHomeAlbumListBinding.inflate(inflater)
 
-    override fun onBindingCreated(binding: FragmentHomeListBinding, savedInstanceState: Bundle?) {
+    override fun onBindingCreated(binding: FragmentHomeAlbumListBinding, savedInstanceState: Bundle?) {
         super.onBindingCreated(binding, savedInstanceState)
 
         binding.homeRecycler.apply {
@@ -93,8 +95,32 @@ class AlbumListFragment :
             homeModel.startChooseMusicLocations()
         }
 
+        binding.albumFilterChips.setOnCheckedStateChangeListener { _, checkedIds ->
+            val selectedId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
+            val filter = when (selectedId) {
+                R.id.chip_albums_favorites -> AlbumFilter.FAVORITES
+                R.id.chip_albums_downloaded -> AlbumFilter.DOWNLOADED
+                else -> AlbumFilter.ALL
+            }
+            homeModel.setAlbumFilter(filter)
+        }
+
         collectImmediately(homeModel.albumList, ::updateAlbums)
-        collectImmediately(homeModel.empty, musicModel.indexingState, ::updateNoMusicIndicator)
+        collectImmediately(homeModel.hasSavedAlbums, ::updateFilterBarVisibility)
+        collectImmediately(homeModel.albumFilter, ::updateSelectedFilterChip)
+        collectImmediately(
+            homeModel.empty,
+            homeModel.albumList,
+            musicModel.indexingState,
+            ::updateNoMusicIndicator,
+        )
+        collectImmediately(homeModel.hasAnyAlbums) {
+            updateNoMusicIndicator(
+                homeModel.empty.value,
+                homeModel.albumList.value,
+                musicModel.indexingState.value,
+            )
+        }
         collectImmediately(listModel.selected, ::updateSelection)
         collectImmediately(
             playbackModel.song,
@@ -111,8 +137,9 @@ class AlbumListFragment :
         binding?.homeRecycler?.let { SmartScrollToTop.scrollRecyclerToTop(it) }
     }
 
-    override fun onDestroyBinding(binding: FragmentHomeListBinding) {
+    override fun onDestroyBinding(binding: FragmentHomeAlbumListBinding) {
         super.onDestroyBinding(binding)
+        binding.albumFilterChips.setOnCheckedStateChangeListener(null)
         binding.homeRecycler.apply {
             adapter = null
             popupProvider = null
@@ -130,7 +157,9 @@ class AlbumListFragment :
 
             // By Artist -> Use name of first artist
             is Sort.Mode.ByArtist ->
-                FastScrollRecyclerView.PopupProvider.PopupData(album.artists[0].name.thumb() ?: "?")
+                FastScrollRecyclerView.PopupProvider.PopupData(
+                    album.artists.firstOrNull()?.name?.thumb() ?: "?"
+                )
 
             // Date -> Use year of the range minimum
             is Sort.Mode.ByDate -> {
@@ -150,10 +179,9 @@ class AlbumListFragment :
 
             // Last added -> Use year
             is Sort.Mode.ByDateAdded -> {
-                val calendar = Calendar.getInstance()
-                calendar.timeInMillis = album.addedMs
+                dateAddedCalendar.timeInMillis = album.addedMs
                 FastScrollRecyclerView.PopupProvider.PopupData(
-                    getString(R.string.fmt_number, calendar.get(Calendar.YEAR))
+                    getString(R.string.fmt_number, dateAddedCalendar.get(Calendar.YEAR))
                 )
             }
 
@@ -178,14 +206,44 @@ class AlbumListFragment :
         albumAdapter.update(albums, homeModel.albumInstructions.consume())
     }
 
-    private fun updateNoMusicIndicator(empty: Boolean, indexingState: IndexingState?) {
+    private fun updateFilterBarVisibility(hasSavedAlbums: Boolean) {
+        requireBinding().albumFilterContainer.isVisible = hasSavedAlbums
+    }
+
+    private fun updateSelectedFilterChip(filter: AlbumFilter) {
+        val chipId = when (filter) {
+            AlbumFilter.ALL -> R.id.chip_albums_all
+            AlbumFilter.FAVORITES -> R.id.chip_albums_favorites
+            AlbumFilter.DOWNLOADED -> R.id.chip_albums_downloaded
+        }
+        val chips = requireBinding().albumFilterChips
+        if (chips.checkedChipId != chipId) {
+            chips.check(chipId)
+        }
+    }
+
+    private fun updateNoMusicIndicator(
+        empty: Boolean,
+        albums: List<Album>,
+        indexingState: IndexingState?,
+    ) {
         val binding = requireBinding()
-        binding.homeRecycler.isInvisible = empty
-        binding.homeNoMusic.isInvisible = !empty
-        val canShowActions =
-            indexingState == null || (empty && indexingState is IndexingState.Completed)
-        binding.homeNoMusicAction.isVisible = canShowActions
-        binding.homeNoMusicSecondaryAction.isVisible = canShowActions
+        val hasAlbums = albums.isNotEmpty()
+        binding.homeRecycler.isInvisible = !hasAlbums
+        binding.homeNoMusic.isInvisible = hasAlbums
+        if (!hasAlbums) {
+            if (homeModel.hasAnyAlbums.value) {
+                binding.homeNoMusicMsg.setText(R.string.lng_empty_albums_filtered)
+                binding.homeNoMusicAction.isVisible = false
+                binding.homeNoMusicSecondaryAction.isVisible = false
+            } else {
+                binding.homeNoMusicMsg.setText(R.string.lng_empty_albums)
+                val canShowActions =
+                    indexingState == null || (empty && indexingState is IndexingState.Completed)
+                binding.homeNoMusicAction.isVisible = canShowActions
+                binding.homeNoMusicSecondaryAction.isVisible = canShowActions
+            }
+        }
     }
 
     private fun updateSelection(selection: List<Music>) {
