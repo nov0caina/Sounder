@@ -335,6 +335,9 @@ class DownloadWorker(
                                     trackId,
                                     attemptResult.httpCode,
                                 )
+                                if (attemptResult.httpCode == 403) {
+                                    repo.reportStreamClientFailure(initialInfo.url, attemptResult.httpCode)
+                                }
                                 val freshInfo = repo.resolveFreshStreamInfo(
                                     trackId = trackId,
                                     title = title,
@@ -344,6 +347,9 @@ class DownloadWorker(
                                 )
                                 if (freshInfo != null && freshInfo.url.isNotBlank()) {
                                     attemptResult = tryAcquireFromStreamInfo(freshInfo)
+                                    if (attemptResult is DownloadAttemptResult.Failed && attemptResult.httpCode == 403) {
+                                        repo.reportStreamClientFailure(freshInfo.url, attemptResult.httpCode)
+                                    }
                                 }
                             }
 

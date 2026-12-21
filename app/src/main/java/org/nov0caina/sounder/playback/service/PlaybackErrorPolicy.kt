@@ -14,6 +14,11 @@ enum class PlaybackErrorAction {
     HALT,
 }
 
+data class UpstreamHttpFailure(
+    val url: String? = null,
+    val responseCode: Int? = null,
+)
+
 /**
  * Pure decision policy for bounding consecutive playback error recovery in ExoPlaybackStateHolder.
  */
@@ -65,6 +70,57 @@ object PlaybackErrorPolicy {
             depth++
         }
         return false
+    }
+
+    @OptIn(UnstableApi::class)
+    fun extractUpstreamHttpFailure(error: Throwable?): UpstreamHttpFailure {
+        var current: Throwable? = error
+        var depth = 0
+        var bestUrl: String? = null
+        var bestCode: Int? = null
+        while (current != null && depth < MAX_CAUSE_DEPTH) {
+            when (current) {
+                is HttpDataSource.InvalidResponseCodeException -> {
+                    if (bestCode == null) {
+                        bestCode = current.responseCode
+                    }
+                    val candidate = current.dataSpec.uri.toString().takeIf { it.isNotBlank() }
+                    if (bestUrl == null && candidate != null) {
+                        bestUrl = candidate
+                    }
+                }
+                is HttpDataSource.HttpDataSourceException -> {
+                    val candidate = current.dataSpec.uri.toString().takeIf { it.isNotBlank() }
+                    if (bestUrl == null && candidate != null) {
+                        bestUrl = candidate
+                    }
+                }
+            }
+            current = current.cause
+            depth++
+        }
+        return UpstreamHttpFailure(url = bestUrl, responseCode = bestCode)
+    }
+
+    fun resolveFailedStreamUrl(
+        upstreamUrl: String?,
+        lastResolvedUrl: String?,
+        mediaItemUrl: String?,
+    ): String? {
+        fun hasStreamClientHint(url: String?): Boolean {
+            if (url.isNullOrBlank()) return false
+            return url.contains("googlevideo.com", ignoreCase = true) ||
+                url.contains("?c=", ignoreCase = true) ||
+                url.contains("&c=", ignoreCase = true)
+        }
+        return when {
+            hasStreamClientHint(upstreamUrl) -> upstreamUrl
+            hasStreamClientHint(lastResolvedUrl) -> lastResolvedUrl
+            hasStreamClientHint(mediaItemUrl) -> mediaItemUrl
+            !upstreamUrl.isNullOrBlank() -> upstreamUrl
+            !lastResolvedUrl.isNullOrBlank() -> lastResolvedUrl
+            else -> mediaItemUrl?.takeIf { it.isNotBlank() }
+        }
     }
 
     fun evaluate(

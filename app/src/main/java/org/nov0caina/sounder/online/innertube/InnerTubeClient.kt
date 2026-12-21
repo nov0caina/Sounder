@@ -1,6 +1,7 @@
 package org.nov0caina.sounder.online.innertube
 
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -88,6 +89,51 @@ open class InnerTubeClient(
     private val visitorDataMutex = Mutex()
     @Volatile private var cachedVisitorData: String? = null
     @Volatile private var cachedVisitorDataAtMs: Long = 0L
+    internal var clockMs: () -> Long = System::currentTimeMillis
+    private val degradedClientUntilMs = ConcurrentHashMap<StreamClient, Long>()
+
+    fun markClientTemporarilyDegraded(
+        client: StreamClient,
+        cooldownMs: Long = CLIENT_COOLDOWN_MS,
+    ) {
+        if (cooldownMs <= 0L) return
+        degradedClientUntilMs[client] = clockMs() + cooldownMs
+        L.w("Temporarily demoting InnerTube stream client %s for %d ms", client.name, cooldownMs)
+    }
+
+    fun markStreamUrlTemporarilyDegraded(
+        url: String?,
+        httpCode: Int? = null,
+        cooldownMs: Long = CLIENT_COOLDOWN_MS,
+    ) {
+        if (httpCode != null && httpCode != 403) return
+        val client = detectStreamClient(url) ?: return
+        markClientTemporarilyDegraded(client, cooldownMs)
+    }
+
+    internal fun isClientDegraded(client: StreamClient, nowMs: Long = clockMs()): Boolean {
+        val until = degradedClientUntilMs[client] ?: return false
+        if (nowMs < until) return true
+        degradedClientUntilMs.remove(client, until)
+        return false
+    }
+
+    internal fun orderClientsByHealth(
+        baseOrder: List<StreamClient>,
+        nowMs: Long = clockMs(),
+    ): List<StreamClient> {
+        if (degradedClientUntilMs.isEmpty()) return baseOrder
+        val healthy = ArrayList<StreamClient>(baseOrder.size)
+        val degraded = ArrayList<StreamClient>(baseOrder.size)
+        for (client in baseOrder) {
+            if (isClientDegraded(client, nowMs)) {
+                degraded.add(client)
+            } else {
+                healthy.add(client)
+            }
+        }
+        return if (degraded.isEmpty()) baseOrder else healthy + degraded
+    }
 
     private fun hasSubclassOverride(methodName: String): Boolean {
         val cls: Class<*> = this::class.java
@@ -1736,6 +1782,17 @@ open class InnerTubeClient(
         const val TV_USER_AGENT =
             "Mozilla/5.0 (PlayStation 4 5.05) AppleWebKit/605.1.15 (KHTML, like Gecko)"
         private const val VISITOR_DATA_TTL_MS = 30L * 60L * 1000L
+        internal const val CLIENT_COOLDOWN_MS = 15L * 60L * 1000L
+        private val DEFAULT_STREAM_CLIENT_ORDER = listOf(
+            StreamClient.IOS_PRODUCER,
+            StreamClient.VISIONOS,
+            StreamClient.IOS,
+            StreamClient.ANDROID,
+        )
+        private val ALT_TRACK_CLIENT_ORDER = listOf(
+            StreamClient.IOS_PRODUCER,
+            StreamClient.VISIONOS,
+        )
 
         private val STREAM_CLIENT_REGEX = Regex("""[?&]c=([^&]+)""", RegexOption.IGNORE_CASE)
         private val QUERY_STOP_WORDS_REGEX =
@@ -2895,57 +2952,44 @@ open class InnerTubeClient(
      * Resolves playable official ATV audio stream info (URL and duration) for a given video ID,
      * transparently healing legacy persisted OMV/UGC IDs to their ATV counterpart without video fallbacks.
      */
+    private suspend fun resolveForClient(
+        client: StreamClient,
+        videoId: String,
+        quality: AudioQuality,
+    ): PlayerResolutionResult = when (client) {
+        StreamClient.IOS_PRODUCER -> callTryResolveIosProducerPlayerInfo(videoId, quality)
+        StreamClient.VISIONOS -> callTryResolveVisionOsPlayerInfo(videoId, quality)
+        StreamClient.ANDROID -> callTryResolveAndroidPlayerInfo(videoId, quality)
+        StreamClient.IOS -> callTryResolveIosPlayerInfo(videoId, quality)
+        StreamClient.TV -> callTryResolveTvPlayerInfo(videoId, quality)
+    }
+
     open suspend fun resolveStreamInfo(
         videoId: String,
         quality: AudioQuality,
         title: String? = null,
         artist: String? = null
     ): StreamInfo? = withContext(Dispatchers.IO) {
-        val visionOsResult = callTryResolveVisionOsPlayerInfo(videoId, quality)
-        if (!visionOsResult.isNonAtvVideo && visionOsResult.streamInfo != null && visionOsResult.streamInfo.url.isNotBlank()) {
-            L.d("Resolved direct stream info via VISIONOS InnerTube client for %s (duration=%d ms)", videoId, visionOsResult.streamInfo.durationMs)
-            return@withContext visionOsResult.streamInfo
+        var detectedNonAtvVideo = false
+        var detectedTitle: String? = null
+        var detectedAuthor: String? = null
+
+        for (client in orderClientsByHealth(DEFAULT_STREAM_CLIENT_ORDER)) {
+            val res = resolveForClient(client, videoId, quality)
+            if (detectedTitle.isNullOrBlank()) detectedTitle = res.detectedTitle
+            if (detectedAuthor.isNullOrBlank()) detectedAuthor = res.detectedAuthor
+            if (res.isNonAtvVideo) {
+                detectedNonAtvVideo = true
+                break
+            }
+            if (res.streamInfo != null && res.streamInfo.url.isNotBlank()) {
+                L.d("Resolved direct stream info via %s InnerTube client for %s (duration=%d ms)", client.name, videoId, res.streamInfo.durationMs)
+                return@withContext res.streamInfo
+            }
         }
 
-        val iosProducerResult = if (!visionOsResult.isNonAtvVideo) {
-            callTryResolveIosProducerPlayerInfo(videoId, quality)
-        } else null
-        if (iosProducerResult != null && !iosProducerResult.isNonAtvVideo && iosProducerResult.streamInfo != null && iosProducerResult.streamInfo.url.isNotBlank()) {
-            L.d("Resolved direct stream info via IOS_PRODUCER InnerTube client for %s", videoId)
-            return@withContext iosProducerResult.streamInfo
-        }
-
-        val iosResult = if (!visionOsResult.isNonAtvVideo && iosProducerResult?.isNonAtvVideo != true) {
-            callTryResolveIosPlayerInfo(videoId, quality)
-        } else null
-        if (iosResult != null && !iosResult.isNonAtvVideo && iosResult.streamInfo != null && iosResult.streamInfo.url.isNotBlank()) {
-            L.d("Resolved direct stream info via iOS InnerTube client for %s", videoId)
-            return@withContext iosResult.streamInfo
-        }
-
-        val androidResult = if (!visionOsResult.isNonAtvVideo && iosProducerResult?.isNonAtvVideo != true && iosResult?.isNonAtvVideo != true) {
-            callTryResolveAndroidPlayerInfo(videoId, quality)
-        } else null
-        if (androidResult != null && !androidResult.isNonAtvVideo && androidResult.streamInfo != null && androidResult.streamInfo.url.isNotBlank()) {
-            L.d("Resolved direct stream info via Android InnerTube client for %s (duration=%d ms)", videoId, androidResult.streamInfo.durationMs)
-            return@withContext androidResult.streamInfo
-        }
-
-        val detectedNonAtvVideo = visionOsResult.isNonAtvVideo ||
-            iosProducerResult?.isNonAtvVideo == true ||
-            iosResult?.isNonAtvVideo == true ||
-            androidResult?.isNonAtvVideo == true
-
-        val resolvedTitle = title
-            ?: visionOsResult.detectedTitle
-            ?: iosProducerResult?.detectedTitle
-            ?: iosResult?.detectedTitle
-            ?: androidResult?.detectedTitle
-        val resolvedArtist = artist
-            ?: visionOsResult.detectedAuthor
-            ?: iosProducerResult?.detectedAuthor
-            ?: iosResult?.detectedAuthor
-            ?: androidResult?.detectedAuthor
+        val resolvedTitle = title ?: detectedTitle
+        val resolvedArtist = artist ?: detectedAuthor
         if (!resolvedTitle.isNullOrBlank()) {
             val altInfo = callTryResolveAlternativeTrack(resolvedTitle, resolvedArtist, quality, excludeVideoId = videoId)
             if (altInfo != null && altInfo.url.isNotBlank()) {
@@ -2990,25 +3034,20 @@ open class InnerTubeClient(
             }
         }
 
-        val clientOrder = when (detectStreamClient(failedUrl)) {
-            StreamClient.VISIONOS -> listOf(StreamClient.IOS_PRODUCER, StreamClient.VISIONOS, StreamClient.IOS, StreamClient.ANDROID)
-            StreamClient.IOS_PRODUCER -> listOf(StreamClient.VISIONOS, StreamClient.IOS_PRODUCER, StreamClient.IOS, StreamClient.ANDROID)
-            StreamClient.IOS -> listOf(StreamClient.VISIONOS, StreamClient.IOS_PRODUCER, StreamClient.ANDROID, StreamClient.IOS)
-            StreamClient.TV, StreamClient.ANDROID, null -> listOf(StreamClient.VISIONOS, StreamClient.IOS_PRODUCER, StreamClient.IOS, StreamClient.ANDROID)
+        val baseOrder = when (detectStreamClient(failedUrl)) {
+            StreamClient.IOS_PRODUCER -> listOf(StreamClient.VISIONOS, StreamClient.IOS, StreamClient.ANDROID, StreamClient.IOS_PRODUCER)
+            StreamClient.VISIONOS -> listOf(StreamClient.IOS_PRODUCER, StreamClient.IOS, StreamClient.ANDROID, StreamClient.VISIONOS)
+            StreamClient.IOS -> listOf(StreamClient.IOS_PRODUCER, StreamClient.VISIONOS, StreamClient.ANDROID, StreamClient.IOS)
+            StreamClient.TV, StreamClient.ANDROID, null -> DEFAULT_STREAM_CLIENT_ORDER
         }
+        val clientOrder = orderClientsByHealth(baseOrder)
 
         var detectedNonAtvVideo = false
         var detectedTitle: String? = null
         var detectedAuthor: String? = null
 
         for (client in clientOrder) {
-            val res = when (client) {
-                StreamClient.VISIONOS -> callTryResolveVisionOsPlayerInfo(videoId, quality)
-                StreamClient.IOS_PRODUCER -> callTryResolveIosProducerPlayerInfo(videoId, quality)
-                StreamClient.ANDROID -> callTryResolveAndroidPlayerInfo(videoId, quality)
-                StreamClient.IOS -> callTryResolveIosPlayerInfo(videoId, quality)
-                StreamClient.TV -> callTryResolveTvPlayerInfo(videoId, quality)
-            }
+            val res = resolveForClient(client, videoId, quality)
             if (detectedTitle.isNullOrBlank()) detectedTitle = res.detectedTitle
             if (detectedAuthor.isNullOrBlank()) detectedAuthor = res.detectedAuthor
             if (res.isNonAtvVideo) {
@@ -3234,25 +3273,41 @@ open class InnerTubeClient(
     }
 
     private suspend fun fetchIosProducerPlayerBody(videoId: String): String? {
-        val visitorData = cachedVisitorData?.takeIf { it.isNotBlank() }
-        val clientJson = JSONObject().apply {
-            put("clientName", "IOS_PRODUCER")
-            put("clientVersion", "0.147.945")
-            put("deviceMake", "Apple")
-            put("deviceModel", "iPhone16,2")
-            put("osName", "iPhone")
-            put("osVersion", "18.3.2.22D82")
-            put("hl", "en")
-            put("gl", "US")
-            if (visitorData != null) put("visitorData", visitorData)
+        suspend fun queryWithVisitorData(visitorData: String?): String? {
+            val clientJson = JSONObject().apply {
+                put("clientName", "IOS_PRODUCER")
+                put("clientVersion", "0.147.945")
+                put("deviceMake", "Apple")
+                put("deviceModel", "iPhone16,2")
+                put("osName", "iPhone")
+                put("osVersion", "18.3.2.22D82")
+                put("hl", "en")
+                put("gl", "US")
+                if (!visitorData.isNullOrBlank()) put("visitorData", visitorData)
+            }
+            val headers = buildMap {
+                put("User-Agent", IOS_PRODUCER_USER_AGENT)
+                put("X-YouTube-Client-Name", "92")
+                put("X-YouTube-Client-Version", "0.147.945")
+                if (!visitorData.isNullOrBlank()) put("X-Goog-Visitor-Id", visitorData)
+            }
+            return postPlayerRequest("IOS_PRODUCER", videoId, clientJson, headers)
         }
-        val headers = buildMap {
-            put("User-Agent", IOS_PRODUCER_USER_AGENT)
-            put("X-YouTube-Client-Name", "92")
-            put("X-YouTube-Client-Version", "0.147.945")
-            if (visitorData != null) put("X-Goog-Visitor-Id", visitorData)
+
+        val initialVd = getOrFetchVisitorData()
+        val firstBody = queryWithVisitorData(initialVd) ?: return null
+        val status = try {
+            JSONObject(firstBody).optJSONObject("playabilityStatus")?.optString("status")
+        } catch (_: Exception) {
+            null
         }
-        return postPlayerRequest("IOS_PRODUCER", videoId, clientJson, headers)
+        if (status == "LOGIN_REQUIRED") {
+            val freshVd = getOrFetchVisitorData(forceRefresh = true) ?: return firstBody
+            if (freshVd != initialVd) {
+                return queryWithVisitorData(freshVd) ?: firstBody
+            }
+        }
+        return firstBody
     }
 
     private suspend fun fetchAndroidPlayerBody(videoId: String): String? {
@@ -3487,12 +3542,19 @@ open class InnerTubeClient(
                 val searchResults = InnerTubeParser.parseSearchResults(body, isSongsOnlyContext = true)
                 val sortedCandidates = selectMatchingAtvCandidates(searchResults, cleanTitle, cleanArtist, excludeVideoId)
 
+                val altClients = orderClientsByHealth(ALT_TRACK_CLIENT_ORDER)
                 for (cand in sortedCandidates.take(4)) {
-                    val visionOsCand = callTryResolveVisionOsPlayerInfo(cand.id, quality)
-                    if (visionOsCand.isNonAtvVideo) continue
-                    val stream = visionOsCand.streamInfo ?: run {
-                        val producerCand = callTryResolveIosProducerPlayerInfo(cand.id, quality)
-                        if (producerCand.isNonAtvVideo) null else producerCand.streamInfo
+                    var stream: StreamInfo? = null
+                    for (client in altClients) {
+                        val res = resolveForClient(client, cand.id, quality)
+                        if (res.isNonAtvVideo) {
+                            stream = null
+                            break
+                        }
+                        if (res.streamInfo != null && res.streamInfo.url.isNotBlank()) {
+                            stream = res.streamInfo
+                            break
+                        }
                     }
                     if (stream != null && stream.url.isNotBlank()) {
                         return stream.copy(resolvedVideoId = cand.id)

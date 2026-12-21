@@ -470,18 +470,19 @@ class OnlineMusicRepositoryTest {
                 excludeVideoId: String
             ): StreamInfo {
                 calls.add("ALT")
-                return StreamInfo("https://rr.googlevideo.com/videoplayback?c=VISIONOS&alt=1", resolvedVideoId = "alt_$excludeVideoId")
+                return StreamInfo("https://rr.googlevideo.com/videoplayback?c=IOS_PRODUCER&alt=1", resolvedVideoId = "alt_$excludeVideoId")
             }
         }
 
         val repo = OnlineMusicRepositoryImpl(client = client)
 
-        // Initial resolution hits cache cleanly via VISIONOS
+        // Initial resolution hits cache cleanly via primary IOS_PRODUCER and tracks last resolved URL
         val initial = repo.resolveStreamInfo("v_rot", AudioQuality.HIGH_QUALITY, "Song", "Artist")
-        assertEquals(listOf("VISIONOS"), calls)
+        assertEquals(listOf("IOS_PRODUCER"), calls)
         assertEquals(initial?.url, repo.resolveStreamUrl("v_rot", AudioQuality.HIGH_QUALITY))
+        assertEquals(initial?.url, repo.getLastResolvedStreamUrl("v_rot"))
 
-        // First fresh retry avoids VISIONOS and tries IOS_PRODUCER immediately
+        // First fresh retry avoids IOS_PRODUCER and tries VISIONOS immediately
         val retry1 = repo.resolveFreshStreamInfo(
             trackId = "v_rot",
             title = "Song",
@@ -489,9 +490,10 @@ class OnlineMusicRepositoryTest {
             failedUrl = initial?.url,
             attempt = 1,
         )
-        assertEquals(listOf("VISIONOS", "IOS_PRODUCER"), calls)
-        assertTrue(retry1?.url?.contains("c=IOS_PRODUCER") == true)
+        assertEquals(listOf("IOS_PRODUCER", "VISIONOS"), calls)
+        assertTrue(retry1?.url?.contains("c=VISIONOS") == true)
         assertEquals(retry1?.url, repo.resolveStreamUrl("v_rot", AudioQuality.HIGH_QUALITY))
+        assertEquals(retry1?.url, repo.getLastResolvedStreamUrl("v_rot"))
 
         // Attempt 2 prioritizes alternate official ATV track
         val retry2 = repo.resolveFreshStreamInfo(
@@ -501,20 +503,70 @@ class OnlineMusicRepositoryTest {
             failedUrl = retry1?.url,
             attempt = 2,
         )
-        assertEquals(listOf("VISIONOS", "IOS_PRODUCER", "ALT"), calls)
+        assertEquals(listOf("IOS_PRODUCER", "VISIONOS", "ALT"), calls)
         assertEquals("alt_v_rot", retry2?.resolvedVideoId)
 
-        // Fresh retry after an IOS_PRODUCER failure rotates back to VISIONOS first
+        // Fresh retry after a VISIONOS failure rotates immediately to IOS_PRODUCER
         calls.clear()
-        val retryFromProducer = repo.resolveFreshStreamInfo(
+        val retryFromVisionOs = repo.resolveFreshStreamInfo(
             trackId = "v_rot_2",
             title = "Song 2",
             artist = "Artist 2",
-            failedUrl = "https://rr.googlevideo.com/videoplayback?c=IOS_PRODUCER",
+            failedUrl = "https://rr.googlevideo.com/videoplayback?c=VISIONOS",
             attempt = 1,
         )
+        assertEquals(listOf("IOS_PRODUCER"), calls)
+        assertTrue(retryFromVisionOs?.url?.contains("c=IOS_PRODUCER") == true)
+    }
+
+    @Test
+    fun testReportStreamClientFailureAppliesBoundedSessionCooldownAndRecovers() = runTest {
+        var nowMs = 1_000_000L
+        val calls = mutableListOf<String>()
+        val client = object : InnerTubeClient() {
+            override fun tryResolveIosProducerPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+                calls.add("IOS_PRODUCER")
+                return PlayerResolutionResult(
+                    StreamInfo("https://rr.googlevideo.com/videoplayback?c=IOS_PRODUCER&id=$videoId", resolvedVideoId = videoId)
+                )
+            }
+
+            override fun tryResolveVisionOsPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+                calls.add("VISIONOS")
+                return PlayerResolutionResult(
+                    StreamInfo("https://rr.googlevideo.com/videoplayback?c=VISIONOS&id=$videoId", resolvedVideoId = videoId)
+                )
+            }
+        }.apply {
+            clockMs = { nowMs }
+        }
+        val repo = OnlineMusicRepositoryImpl(client = client).apply {
+            clockMs = { nowMs }
+        }
+
+        // Non-403 HTTP failures do NOT demote the primary client
+        repo.reportStreamClientFailure("https://rr.googlevideo.com/videoplayback?c=IOS_PRODUCER", httpCode = 503)
+        val first = repo.resolveStreamInfo("t1", AudioQuality.HIGH_QUALITY)
+        assertEquals(listOf("IOS_PRODUCER"), calls)
+        assertEquals(first?.url, repo.getLastResolvedStreamUrl("t1"))
+
+        // HTTP 403 demotes IOS_PRODUCER so subsequent tracks pick VISIONOS first without tripping 403 again
+        calls.clear()
+        repo.reportStreamClientFailure(first?.url, httpCode = 403)
+        val second = repo.resolveStreamInfo("t2", AudioQuality.HIGH_QUALITY)
         assertEquals(listOf("VISIONOS"), calls)
-        assertTrue(retryFromProducer?.url?.contains("c=VISIONOS") == true)
+        assertTrue(second?.url?.contains("c=VISIONOS") == true)
+
+        // Evicting stream cache preserves getLastResolvedStreamUrl until replaced
+        repo.evictStreamCache("t2")
+        assertEquals(second?.url, repo.getLastResolvedStreamUrl("t2"))
+
+        // After cooldown expires, IOS_PRODUCER resumes as primary
+        nowMs += InnerTubeClient.CLIENT_COOLDOWN_MS + 1L
+        calls.clear()
+        val third = repo.resolveStreamInfo("t3", AudioQuality.HIGH_QUALITY)
+        assertEquals(listOf("IOS_PRODUCER"), calls)
+        assertTrue(third?.url?.contains("c=IOS_PRODUCER") == true)
     }
 
     @Test

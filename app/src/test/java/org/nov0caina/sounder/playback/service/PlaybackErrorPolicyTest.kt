@@ -276,4 +276,67 @@ class PlaybackErrorPolicyTest {
             )
         )
     }
+
+    @Test
+    fun extractUpstreamHttpFailure_extractsResolvedUrlAndResponseCodeFromCauseChain() {
+        val resolvedUrl = "https://rr1---sn.googlevideo.com/videoplayback?c=VISIONOS&itag=140"
+        val http403 = HttpDataSource.InvalidResponseCodeException(
+            403,
+            "Forbidden",
+            null,
+            emptyMap(),
+            DataSpec(TestUri.parse(resolvedUrl)),
+            ByteArray(0),
+        )
+        val wrapped = RuntimeException("source error", http403)
+
+        val extracted = PlaybackErrorPolicy.extractUpstreamHttpFailure(wrapped)
+        assertEquals(resolvedUrl, extracted.url)
+        assertEquals(403, extracted.responseCode)
+
+        val nonHttp = PlaybackErrorPolicy.extractUpstreamHttpFailure(IOException("plain io"))
+        assertEquals(null, nonHttp.url)
+        assertEquals(null, nonHttp.responseCode)
+    }
+
+    @Test
+    fun resolveFailedStreamUrl_prefersResolvedUpstreamOrLastResolvedOverUnresolvedMediaItemUri() {
+        val unresolvedWatch = "https://music.youtube.com/watch?v=1sFMPJHjWmI"
+        val unresolvedScheme = "sounder://stream/1sFMPJHjWmI"
+        val upstreamVisionOs = "https://rr1---sn.googlevideo.com/videoplayback?c=VISIONOS&itag=140"
+        val lastResolvedProducer = "https://rr2---sn.googlevideo.com/videoplayback?c=IOS_PRODUCER&itag=140"
+
+        assertEquals(
+            upstreamVisionOs,
+            PlaybackErrorPolicy.resolveFailedStreamUrl(
+                upstreamUrl = upstreamVisionOs,
+                lastResolvedUrl = lastResolvedProducer,
+                mediaItemUrl = unresolvedWatch,
+            ),
+        )
+        assertEquals(
+            lastResolvedProducer,
+            PlaybackErrorPolicy.resolveFailedStreamUrl(
+                upstreamUrl = null,
+                lastResolvedUrl = lastResolvedProducer,
+                mediaItemUrl = unresolvedScheme,
+            ),
+        )
+        assertEquals(
+            lastResolvedProducer,
+            PlaybackErrorPolicy.resolveFailedStreamUrl(
+                upstreamUrl = unresolvedWatch,
+                lastResolvedUrl = lastResolvedProducer,
+                mediaItemUrl = unresolvedWatch,
+            ),
+        )
+        assertEquals(
+            unresolvedScheme,
+            PlaybackErrorPolicy.resolveFailedStreamUrl(
+                upstreamUrl = null,
+                lastResolvedUrl = null,
+                mediaItemUrl = unresolvedScheme,
+            ),
+        )
+    }
 }

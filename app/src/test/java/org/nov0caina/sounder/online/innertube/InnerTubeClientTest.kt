@@ -498,14 +498,14 @@ class InnerTubeClientTest {
 
     @Test
     fun testResolveStreamInfoZeroOverheadForAtvAndSelfHealsLegacyOmvWithoutVideoFallback() = runBlocking {
-        var iosProducerCalls = 0
+        var visionOsCalls = 0
         var iosCalls = 0
         var androidCalls = 0
         var pipedCalls = 0
         var altCalls = 0
 
         val atvClient = object : InnerTubeClient() {
-            override fun tryResolveVisionOsPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+            override fun tryResolveIosProducerPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
                 return PlayerResolutionResult(
                     streamInfo = StreamInfo(url = "https://atv.direct/audio", durationMs = 200_000L, resolvedVideoId = videoId, musicVideoType = InnerTubeParser.MUSIC_VIDEO_TYPE_ATV),
                     detectedTitle = "Track",
@@ -515,8 +515,8 @@ class InnerTubeClientTest {
                 )
             }
 
-            override fun tryResolveIosProducerPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
-                iosProducerCalls++
+            override fun tryResolveVisionOsPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+                visionOsCalls++
                 return PlayerResolutionResult(null)
             }
 
@@ -545,16 +545,16 @@ class InnerTubeClientTest {
         assertNotNull(directAtv)
         assertEquals("https://atv.direct/audio", directAtv?.url)
         assertEquals("atv_id", directAtv?.resolvedVideoId)
-        assertEquals(0, iosProducerCalls)
+        assertEquals(0, visionOsCalls)
         assertEquals(0, iosCalls)
         assertEquals(0, androidCalls)
         assertEquals(0, altCalls)
         assertEquals(0, pipedCalls)
 
-        // Legacy OMV track: must NOT try IOS_PRODUCER/iOS/Android/Piped fallback; must self-heal via alternative ATV search
-        iosProducerCalls = 0; iosCalls = 0; androidCalls = 0; pipedCalls = 0; altCalls = 0
+        // Legacy OMV track: must NOT try VISIONOS/iOS/Android/Piped fallback; must self-heal via alternative ATV search
+        visionOsCalls = 0; iosCalls = 0; androidCalls = 0; pipedCalls = 0; altCalls = 0
         val healingClient = object : InnerTubeClient() {
-            override fun tryResolveVisionOsPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+            override fun tryResolveIosProducerPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
                 return PlayerResolutionResult(
                     streamInfo = null,
                     detectedTitle = "Bohemian Rhapsody (Official Video)",
@@ -564,8 +564,8 @@ class InnerTubeClientTest {
                 )
             }
 
-            override fun tryResolveIosProducerPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
-                iosProducerCalls++
+            override fun tryResolveVisionOsPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+                visionOsCalls++
                 return PlayerResolutionResult(StreamInfo("https://should.not.use", resolvedVideoId = videoId))
             }
 
@@ -600,7 +600,7 @@ class InnerTubeClientTest {
         assertNotNull(healed)
         assertEquals("https://atv.healed/audio", healed?.url)
         assertEquals("healed_atv_id", healed?.resolvedVideoId)
-        assertEquals(0, iosProducerCalls)
+        assertEquals(0, visionOsCalls)
         assertEquals(0, iosCalls)
         assertEquals(0, androidCalls)
         assertEquals(1, altCalls)
@@ -609,7 +609,7 @@ class InnerTubeClientTest {
         // Legacy UGC track with NO ATV counterpart: must return null and NEVER fall back to Piped video
         pipedCalls = 0
         val noAtvClient = object : InnerTubeClient() {
-            override fun tryResolveVisionOsPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+            override fun tryResolveIosProducerPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
                 return PlayerResolutionResult(
                     streamInfo = null,
                     detectedTitle = "Fan Cover",
@@ -1215,5 +1215,61 @@ class InnerTubeClientTest {
         }
         val auroraResult = tieClient.searchCategorized("Runaway", isCategory = false)
         assertEquals("v_aurora", auroraResult.tracks.first().id)
+    }
+
+    @Test
+    fun testClientCooldownDemotesFailingClientsAndFallsBackWhenAllDegraded() = runBlocking {
+        var nowMs = 10_000L
+        val attempted = mutableListOf<String>()
+        val client = object : InnerTubeClient() {
+            override fun tryResolveIosProducerPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+                attempted.add("IOS_PRODUCER")
+                return PlayerResolutionResult(
+                    StreamInfo("https://rr.googlevideo.com/videoplayback?c=IOS_PRODUCER", resolvedVideoId = videoId)
+                )
+            }
+
+            override fun tryResolveVisionOsPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+                attempted.add("VISIONOS")
+                return PlayerResolutionResult(null)
+            }
+
+            override fun tryResolveIosPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+                attempted.add("IOS")
+                return PlayerResolutionResult(
+                    StreamInfo("https://rr.googlevideo.com/videoplayback?c=IOS", resolvedVideoId = videoId)
+                )
+            }
+
+            override fun tryResolveAndroidPlayerInfo(videoId: String, quality: AudioQuality): PlayerResolutionResult {
+                attempted.add("ANDROID")
+                return PlayerResolutionResult(null)
+            }
+        }.apply {
+            clockMs = { nowMs }
+        }
+
+        // Demote IOS_PRODUCER and VISIONOS -> healthy IOS is attempted first
+        client.markClientTemporarilyDegraded(InnerTubeClient.Companion.StreamClient.IOS_PRODUCER, cooldownMs = 60_000L)
+        client.markClientTemporarilyDegraded(InnerTubeClient.Companion.StreamClient.VISIONOS, cooldownMs = 60_000L)
+        val healthyResult = client.resolveStreamInfo("v1", AudioQuality.HIGH_QUALITY)
+        assertTrue(healthyResult?.url?.contains("c=IOS") == true)
+        assertEquals(listOf("IOS"), attempted)
+
+        // Demote remaining clients too -> degraded clients stay at tail as last-resort fallback
+        attempted.clear()
+        client.markClientTemporarilyDegraded(InnerTubeClient.Companion.StreamClient.IOS, cooldownMs = 60_000L)
+        client.markClientTemporarilyDegraded(InnerTubeClient.Companion.StreamClient.ANDROID, cooldownMs = 60_000L)
+        val fallbackResult = client.resolveStreamInfo("v2", AudioQuality.HIGH_QUALITY)
+        assertTrue(fallbackResult?.url?.contains("c=IOS_PRODUCER") == true)
+        assertEquals(listOf("IOS_PRODUCER"), attempted)
+
+        // Advance past cooldown -> IOS_PRODUCER is healthy again
+        attempted.clear()
+        nowMs += 60_001L
+        assertFalse(client.isClientDegraded(InnerTubeClient.Companion.StreamClient.IOS_PRODUCER))
+        val recovered = client.resolveStreamInfo("v3", AudioQuality.HIGH_QUALITY)
+        assertTrue(recovered?.url?.contains("c=IOS_PRODUCER") == true)
+        assertEquals(listOf("IOS_PRODUCER"), attempted)
     }
 }

@@ -794,7 +794,8 @@ class ExoPlaybackStateHolder(
             ) {
                 retryAttemptsForTrack++
                 val attempt = retryAttemptsForTrack
-                val failedUrl = currentUri?.toString()
+                val upstreamFailure = PlaybackErrorPolicy.extractUpstreamHttpFailure(error)
+                val mediaItemUrl = currentUri?.toString()
                 val resumePosMs = player.currentPosition.coerceAtLeast(0L)
                 val shouldResume = player.playWhenReady || !playbackSettings.rememberPause
                 isRetryingOnlineTrack = true
@@ -806,6 +807,14 @@ class ExoPlaybackStateHolder(
                         delay(500L)
                     }
                     val repo = repoProvider.get()
+                    val failedUrl = PlaybackErrorPolicy.resolveFailedStreamUrl(
+                        upstreamUrl = upstreamFailure.url,
+                        lastResolvedUrl = repo.getLastResolvedStreamUrl(videoId),
+                        mediaItemUrl = mediaItemUrl,
+                    )
+                    if (upstreamFailure.responseCode == 403) {
+                        repo.reportStreamClientFailure(failedUrl, upstreamFailure.responseCode)
+                    }
                     repo.evictStreamCache(videoId)
                     streamingCacheManager.invalidateCachedAudio(videoId)
                     val freshInfo = try {

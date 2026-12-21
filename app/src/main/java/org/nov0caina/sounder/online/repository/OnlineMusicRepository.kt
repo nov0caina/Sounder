@@ -80,6 +80,8 @@ interface OnlineMusicRepository {
         attempt: Int = 1,
     ): StreamInfo? = resolveStreamInfo(trackId, title, artist)
     fun evictStreamCache(trackId: String) {}
+    fun getLastResolvedStreamUrl(trackId: String): String? = null
+    fun reportStreamClientFailure(failedUrl: String?, httpCode: Int? = null) {}
     fun getCachedAlbum(browseId: String): OnlineAlbumDetail? = null
     fun getCachedArtist(browseId: String): OnlineArtistDetail? = null
     fun getCachedTrack(trackId: String): OnlineTrack?
@@ -247,6 +249,7 @@ class OnlineMusicRepositoryImpl @Inject constructor(
     private val homeFeedCache = BoundedTtlCache<String, org.nov0caina.sounder.online.model.HomeFeedData>(16, HOME_FEED_CACHE_TTL_MS)
     private val querySongsCache = BoundedTtlCache<String, List<OnlineTrack>>(64, QUERY_SONGS_CACHE_TTL_MS)
     private val streamInfoCache = BoundedTtlCache<String, StreamInfo>(128, DEFAULT_STREAM_TTL_MS)
+    private val lastResolvedStreamUrls = BoundedTtlCache<String, String>(128, DEFAULT_STREAM_TTL_MS)
     private val radioCache = BoundedTtlCache<String, List<OnlineTrack>>(48, RADIO_CACHE_TTL_MS)
     private val localAtvBridgeCache = BoundedTtlCache<String, String>(128, NO_EXPIRY_TTL)
 
@@ -625,6 +628,9 @@ class OnlineMusicRepositoryImpl @Inject constructor(
         if (cacheKey != null && info.url.isNotBlank()) {
             streamInfoCache.put(cacheKey, info, expiresAtMs = computeExpiryMs(info.url, clockMs()))
         }
+        if (trackId.isNotBlank() && info.url.isNotBlank()) {
+            lastResolvedStreamUrls.put(trackId, info.url, expiresAtMs = computeExpiryMs(info.url, clockMs()))
+        }
         trackCache.get(trackId)?.let { cached ->
             val updatedDuration = when {
                 info.resolvedVideoId != null && info.resolvedVideoId != trackId && info.durationMs > 0L -> info.durationMs
@@ -661,6 +667,15 @@ class OnlineMusicRepositoryImpl @Inject constructor(
         streamInfoCache.removeIf { it.startsWith(prefix) }
     }
 
+    override fun getLastResolvedStreamUrl(trackId: String): String? {
+        if (trackId.isBlank()) return null
+        return lastResolvedStreamUrls.get(trackId)
+    }
+
+    override fun reportStreamClientFailure(failedUrl: String?, httpCode: Int?) {
+        client.markStreamUrlTemporarilyDegraded(failedUrl, httpCode)
+    }
+
     override suspend fun resolveFreshStreamInfo(
         trackId: String,
         title: String?,
@@ -678,6 +693,9 @@ class OnlineMusicRepositoryImpl @Inject constructor(
         val cacheKey = if (trackId.isNotBlank()) "${trackId}|${quality.name}" else null
         if (cacheKey != null && info.url.isNotBlank()) {
             streamInfoCache.put(cacheKey, info, expiresAtMs = computeExpiryMs(info.url, clockMs()))
+        }
+        if (trackId.isNotBlank() && info.url.isNotBlank()) {
+            lastResolvedStreamUrls.put(trackId, info.url, expiresAtMs = computeExpiryMs(info.url, clockMs()))
         }
         trackCache.get(trackId)?.let { cached ->
             val updatedDuration = when {
