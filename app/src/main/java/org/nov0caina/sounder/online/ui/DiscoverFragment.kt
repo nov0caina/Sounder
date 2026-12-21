@@ -409,7 +409,7 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             layoutManager = LinearLayoutManager(requireContext())
             adapter = resultsConcat
             itemAnimator = null
-            setItemViewCacheSize(24)
+            setItemViewCacheSize(8)
             setHasFixedSize(false)
         }
 
@@ -482,7 +482,7 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             }
             adapter = artistsConcatAdapter
             itemAnimator = null
-            setItemViewCacheSize(36)
+            setItemViewCacheSize(8)
         }
 
         // --- TAB 3 (SONGS): True Recycling Hybrid GridLayoutManager(2) + ConcatAdapter ---
@@ -532,7 +532,7 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             }
             adapter = songsConcatAdapter
             itemAnimator = null
-            setItemViewCacheSize(36)
+            setItemViewCacheSize(8)
         }
 
         songsTabTouchHelper = ItemTouchHelper(

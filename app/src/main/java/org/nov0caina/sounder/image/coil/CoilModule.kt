@@ -18,6 +18,7 @@
  
 package org.nov0caina.sounder.image.coil
 
+import android.app.ActivityManager
 import android.content.Context
 import coil3.ImageLoader
 import coil3.disk.DiskCache
@@ -31,6 +32,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Singleton
 import okhttp3.OkHttpClient
 import okio.Path.Companion.toOkioPath
@@ -53,11 +55,13 @@ class CoilModule {
         stackFetcherFactory: StackCompositionFetcher.Factory,
         gridKeyer: GridCompositionFetcher.Keyer,
         gridFetcherFactory: GridCompositionFetcher.Factory,
-    ): ImageLoader =
-        ImageLoader.Builder(context)
+    ): ImageLoader {
+        imageLoaderInitialized.set(true)
+        val cachePercent = resolveMemoryCachePercent(context)
+        return ImageLoader.Builder(context)
             .memoryCache {
                 MemoryCache.Builder()
-                    .maxSizePercent(context, MEMORY_CACHE_PERCENT)
+                    .maxSizePercent(context, cachePercent)
                     .build()
             }
             .diskCache {
@@ -84,10 +88,45 @@ class CoilModule {
             .transitionFactory(ErrorCrossfadeTransitionFactory())
             .diskCachePolicy(CachePolicy.ENABLED)
             .build()
+    }
 
-    private companion object {
-        const val MEMORY_CACHE_PERCENT = 0.22
+    companion object {
+        internal const val FOUR_GIB_BYTES = 4L * 1024L * 1024L * 1024L
+        internal const val SIX_GIB_BYTES = 6L * 1024L * 1024L * 1024L
+        internal const val LOW_RAM_MEMORY_CACHE_PERCENT = 0.12
+        internal const val MID_RAM_MEMORY_CACHE_PERCENT = 0.16
+        internal const val HIGH_RAM_MEMORY_CACHE_PERCENT = 0.20
         const val IMAGE_DISK_CACHE_DIR = "image_cache"
         const val IMAGE_DISK_CACHE_MAX_BYTES = 120L * 1024L * 1024L
+
+        internal val imageLoaderInitialized = AtomicBoolean(false)
+
+        internal fun isLowRamTier(isLowRamDevice: Boolean, totalRamBytes: Long): Boolean =
+            isLowRamDevice || (totalRamBytes in 1L..FOUR_GIB_BYTES)
+
+        internal fun computeMemoryCachePercent(
+            isLowRamDevice: Boolean,
+            totalRamBytes: Long,
+        ): Double = when {
+            isLowRamTier(isLowRamDevice, totalRamBytes) -> LOW_RAM_MEMORY_CACHE_PERCENT
+            totalRamBytes in 1L..SIX_GIB_BYTES -> MID_RAM_MEMORY_CACHE_PERCENT
+            else -> HIGH_RAM_MEMORY_CACHE_PERCENT
+        }
+
+        internal fun isLowRamTier(context: Context): Boolean {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                ?: return false
+            val info = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(info)
+            return isLowRamTier(am.isLowRamDevice, info.totalMem)
+        }
+
+        private fun resolveMemoryCachePercent(context: Context): Double {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                ?: return HIGH_RAM_MEMORY_CACHE_PERCENT
+            val info = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(info)
+            return computeMemoryCachePercent(am.isLowRamDevice, info.totalMem)
+        }
     }
 }

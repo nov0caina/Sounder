@@ -20,6 +20,7 @@
 package org.nov0caina.sounder
 
 import android.app.Application
+import android.content.ComponentCallbacks2
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.work.Configuration
 import coil3.ImageLoader
@@ -37,6 +38,7 @@ import org.nov0caina.sounder.home.HomeSettings
 import org.nov0caina.sounder.image.ArtistCoverManager
 import org.nov0caina.sounder.image.ImageSettings
 import org.nov0caina.sounder.image.PlaylistCoverManager
+import org.nov0caina.sounder.image.coil.CoilModule
 import org.nov0caina.sounder.online.download.DownloadManager
 import org.nov0caina.sounder.playback.PlaybackSettings
 import org.nov0caina.sounder.ui.UISettings
@@ -64,7 +66,45 @@ class SounderApplication : Application(), Configuration.Provider, SingletonImage
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().build()
 
-    override fun newImageLoader(context: PlatformContext): ImageLoader = imageLoaderLazy.get()
+    override fun newImageLoader(context: PlatformContext): ImageLoader {
+        CoilModule.imageLoaderInitialized.set(true)
+        return imageLoaderLazy.get()
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        applyMemoryTrim(level)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onLowMemory() {
+        super.onLowMemory()
+        applyMemoryTrim(ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
+    }
+
+    private fun applyMemoryTrim(level: Int) {
+        if (!CoilModule.imageLoaderInitialized.get()) return
+        val action = MemoryTrimPolicy.evaluate(
+            level = level,
+            isLowRamTier = CoilModule.isLowRamTier(this),
+        )
+        if (action == MemoryTrimAction.NONE) return
+        val memoryCache = imageLoaderLazy.get().memoryCache ?: return
+        val beforeBytes = memoryCache.size
+        when (action) {
+            MemoryTrimAction.CLEAR -> memoryCache.clear()
+            MemoryTrimAction.TRIM_TO_QUARTER -> memoryCache.trimToSize(memoryCache.maxSize / 4L)
+            MemoryTrimAction.NONE -> Unit
+        }
+        Timber.d(
+            "Memory trim level=%d action=%s cacheBytes=%d->%d maxBytes=%d",
+            level,
+            action,
+            beforeBytes,
+            memoryCache.size,
+            memoryCache.maxSize,
+        )
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -101,5 +141,22 @@ class SounderApplication : Application(), Configuration.Provider, SingletonImage
     companion object {
         /** The [android.content.Intent] name for the "Shuffle All" shortcut. */
         const val INTENT_KEY_SHORTCUT_SHUFFLE = BuildConfig.APPLICATION_ID + ".action.SHUFFLE_ALL"
+    }
+}
+
+internal enum class MemoryTrimAction {
+    NONE,
+    TRIM_TO_QUARTER,
+    CLEAR,
+}
+
+internal object MemoryTrimPolicy {
+    fun evaluate(level: Int, isLowRamTier: Boolean): MemoryTrimAction = when {
+        level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND -> MemoryTrimAction.CLEAR
+        level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> MemoryTrimAction.CLEAR
+        level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ->
+            if (isLowRamTier) MemoryTrimAction.CLEAR else MemoryTrimAction.TRIM_TO_QUARTER
+        else -> MemoryTrimAction.NONE
     }
 }
