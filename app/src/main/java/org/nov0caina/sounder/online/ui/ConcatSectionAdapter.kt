@@ -2,13 +2,90 @@ package org.nov0caina.sounder.online.ui
 
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
+
+/**
+ * Pure lifecycle state machine governing ownership of a single reusable section [content] across
+ * distinct per-[RecyclerView.ViewHolder] wrapper containers [C].
+ *
+ * Guarantees that:
+ * - Every `onCreateViewHolder` allocates a distinct container [C] without mutating [RecyclerView]
+ *   child attachment behind `LayoutManager`'s back.
+ * - `onBindViewHolder` transfers [content] strictly between adapter-owned containers [C].
+ * - `onViewRecycled` / `onDetachedFromRecyclerView` cleanly release [content] from recycled slots.
+ */
+internal class ConcatSectionSlotController<C : Any, V : Any>(
+    private val content: V,
+    initiallyVisible: Boolean,
+    private val getParent: (V) -> C?,
+    private val detachFromParent: (V, C) -> Unit,
+    private val attachToContainer: (V, C) -> Unit,
+    private val setContentVisible: (V, Boolean) -> Unit,
+) {
+    var visible: Boolean = initiallyVisible
+        private set
+
+    var activeContainer: C? = null
+        private set
+
+    init {
+        setContentVisible(content, initiallyVisible)
+    }
+
+    fun setVisible(
+        isVisible: Boolean,
+        onInserted: () -> Unit,
+        onRemoved: () -> Unit,
+    ) {
+        setContentVisible(content, isVisible)
+        if (visible == isVisible) return
+        visible = isVisible
+        if (isVisible) {
+            onInserted()
+        } else {
+            onRemoved()
+        }
+    }
+
+    fun bind(container: C) {
+        val currentParent = getParent(content)
+        if (currentParent != null && currentParent !== container) {
+            detachFromParent(content, currentParent)
+        }
+        if (getParent(content) !== container) {
+            attachToContainer(content, container)
+        }
+        activeContainer = container
+        setContentVisible(content, visible)
+    }
+
+    fun recycle(container: C) {
+        if (getParent(content) === container) {
+            detachFromParent(content, container)
+        }
+        if (activeContainer === container) {
+            activeContainer = null
+        }
+    }
+
+    fun detachAll() {
+        val currentParent = getParent(content)
+        if (currentParent != null) {
+            detachFromParent(content, currentParent)
+        }
+        activeContainer = null
+    }
+}
 
 /**
  * Wraps a single section header, hero card, or nested horizontal carousel [view] as an atomic
  * item inside a vertical [androidx.recyclerview.widget.ConcatAdapter], taking zero slots and zero
  * space whenever hidden.
+ *
+ * Each [Holder] owns a distinct [FrameLayout] wrapper as its `itemView` so [RecyclerView] never
+ * observes two `ViewHolder`s referencing the same attached `View` across scrap/cache transitions.
  */
 internal class ConcatSectionAdapter(
     val view: View,
@@ -16,22 +93,34 @@ internal class ConcatSectionAdapter(
     private val customViewType: Int = view.id.takeIf { it != View.NO_ID } ?: System.identityHashCode(view),
 ) : RecyclerView.Adapter<ConcatSectionAdapter.Holder>() {
 
-    var visible: Boolean = initiallyVisible
-        private set
+    private val controller: ConcatSectionSlotController<ViewGroup, View>
+
+    val visible: Boolean
+        get() = controller.visible
 
     init {
-        view.isVisible = initiallyVisible
+        // Detach once from the off-screen XML inflation parent (never a RecyclerView) and normalize
+        // layoutParams to FrameLayout.LayoutParams while preserving original margins (and allowing
+        // callers such as HomeFeedFragment to update MarginLayoutParams dynamically at runtime).
+        (view.parent as? ViewGroup)?.removeView(view)
+        view.layoutParams = toFrameLayoutParams(view.layoutParams)
+
+        controller = ConcatSectionSlotController(
+            content = view,
+            initiallyVisible = initiallyVisible,
+            getParent = { v -> v.parent as? ViewGroup },
+            detachFromParent = { v, parent -> parent.removeView(v) },
+            attachToContainer = { v, container -> container.addView(v) },
+            setContentVisible = { v, isVis -> v.isVisible = isVis },
+        )
     }
 
     fun setVisible(isVisible: Boolean) {
-        view.isVisible = isVisible
-        if (visible == isVisible) return
-        visible = isVisible
-        if (isVisible) {
-            notifyItemInserted(0)
-        } else {
-            notifyItemRemoved(0)
-        }
+        controller.setVisible(
+            isVisible = isVisible,
+            onInserted = { notifyItemInserted(0) },
+            onRemoved = { notifyItemRemoved(0) },
+        )
     }
 
     override fun getItemCount(): Int = if (visible) 1 else 0
@@ -39,28 +128,62 @@ internal class ConcatSectionAdapter(
     override fun getItemViewType(position: Int): Int = customViewType
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
-        (view.parent as? ViewGroup)?.removeView(view)
-        val lp = view.layoutParams
-        if (lp !is RecyclerView.LayoutParams) {
-            val marginLp = lp as? ViewGroup.MarginLayoutParams
-            view.layoutParams = RecyclerView.LayoutParams(
-                lp?.width ?: ViewGroup.LayoutParams.MATCH_PARENT,
-                lp?.height ?: ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply {
-                if (marginLp != null) {
-                    setMargins(
-                        marginLp.leftMargin,
-                        marginLp.topMargin,
-                        marginLp.rightMargin,
-                        marginLp.bottomMargin,
-                    )
-                }
-            }
+        val container = FrameLayout(parent.context).apply {
+            clipChildren = false
+            clipToPadding = false
+            layoutParams = RecyclerView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            )
         }
-        return Holder(view)
+        return Holder(container)
     }
 
-    override fun onBindViewHolder(holder: Holder, position: Int) = Unit
+    override fun onBindViewHolder(holder: Holder, position: Int) {
+        controller.bind(holder.container)
+    }
 
-    class Holder(itemView: View) : RecyclerView.ViewHolder(itemView)
+    override fun onViewRecycled(holder: Holder) {
+        super.onViewRecycled(holder)
+        controller.recycle(holder.container)
+    }
+
+    override fun onFailedToRecycleView(holder: Holder): Boolean {
+        // Detach the singleton content view before RecyclerView discards this wrapper holder.
+        // MUST return false: AndroidX ConcatAdapterController.onFailedToRecycleView() removes
+        // the holder from mBinderLookup unconditionally before returning; returning true would
+        // cause RecyclerView to still invoke ConcatAdapter.onViewRecycled(holder) and crash with
+        // IllegalStateException("Cannot find wrapper for Holder...").
+        controller.recycle(holder.container)
+        return false
+    }
+
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        super.onDetachedFromRecyclerView(recyclerView)
+        controller.detachAll()
+    }
+
+    class Holder(val container: FrameLayout) : RecyclerView.ViewHolder(container)
+
+    private companion object {
+        fun toFrameLayoutParams(existing: ViewGroup.LayoutParams?): FrameLayout.LayoutParams {
+            val width = existing?.width ?: ViewGroup.LayoutParams.MATCH_PARENT
+            val height = existing?.height ?: ViewGroup.LayoutParams.WRAP_CONTENT
+            val lp = FrameLayout.LayoutParams(width, height)
+            val marginLp = existing as? ViewGroup.MarginLayoutParams
+            if (marginLp != null) {
+                lp.setMargins(
+                    marginLp.leftMargin,
+                    marginLp.topMargin,
+                    marginLp.rightMargin,
+                    marginLp.bottomMargin,
+                )
+                if (marginLp.isMarginRelative) {
+                    lp.marginStart = marginLp.marginStart
+                    lp.marginEnd = marginLp.marginEnd
+                }
+            }
+            return lp
+        }
+    }
 }
