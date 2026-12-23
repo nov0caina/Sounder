@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.Assert.assertNotNull
 import org.nov0caina.sounder.online.model.AudioQuality
+import org.nov0caina.sounder.online.model.OnlineAlbumDetail
 import org.nov0caina.sounder.online.model.OnlineArtistSummary
 import org.nov0caina.sounder.online.model.OnlineSearchResult
 import org.nov0caina.sounder.online.model.OnlineTrack
@@ -812,6 +813,138 @@ class InnerTubeClientTest {
     }
 
     @Test
+    fun browseAlbum_sehnsuchtRejectsLiveBatchResultAndFallsBackToPerTrackStudio() = runBlocking {
+        val sehnsuchtJson = """
+        {
+          "contents": {
+            "twoColumnBrowseResultsRenderer": {
+              "tabs": [{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[{"musicResponsiveHeaderRenderer":{"title":{"runs":[{"text":"Sehnsucht"}]},"straplineTextOne":{"runs":[{"text":"Rammstein","navigationEndpoint":{"browseEndpoint":{"browseId":"UC_rammstein"}}}]},"subtitle":{"runs":[{"text":"Album • 1997"}]}}}]}}}}],
+              "secondaryContents": {"sectionListRenderer":{"contents":[{"musicShelfRenderer":{"contents":[
+                {"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"x2rQzv8OWEY"},"doubleTapCommand":{"watchEndpoint":{"watchEndpointMusicSupportedConfigs":{"watchEndpointMusicConfig":{"musicVideoType":"MUSIC_VIDEO_TYPE_OMV"}}}},"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Engel"}]}}}],"fixedColumns":[{"musicResponsiveListItemFixedColumnRenderer":{"text":{"runs":[{"text":"4:25"}]}}}]}}
+              ]}}]}}
+            }
+          }
+        }
+        """.trimIndent()
+
+        val recordedQueries = mutableListOf<String>()
+        val client = object : InnerTubeClient() {
+            override internal fun fetchAlbumBrowseJson(browseId: String): String = sehnsuchtJson
+            override internal suspend fun fetchSearchPayload(query: String, params: String?): OnlineSearchResult {
+                recordedQueries += query
+                return when (query) {
+                    "Rammstein Sehnsucht" -> OnlineSearchResult(
+                        tracks = listOf(
+                            OnlineTrack(
+                                id = "FHfxDubcOQQ",
+                                title = "Engel (Live)",
+                                artist = "Rammstein",
+                                album = "Live aus Berlin",
+                                durationMs = 357_000L,
+                                artworkUrl = null,
+                                albumId = "MPREb_P9mCt07O0NB",
+                            )
+                        )
+                    )
+                    "Engel Rammstein" -> OnlineSearchResult(
+                        tracks = listOf(
+                            OnlineTrack(
+                                id = "FHfxDubcOQQ",
+                                title = "Engel (Live)",
+                                artist = "Rammstein",
+                                album = "Live aus Berlin",
+                                durationMs = 357_000L,
+                                artworkUrl = null,
+                                albumId = "MPREb_P9mCt07O0NB",
+                            ),
+                            OnlineTrack(
+                                id = "jQjdEDWDeQ8",
+                                title = "Engel",
+                                artist = "Rammstein",
+                                album = "Sehnsucht",
+                                durationMs = 265_000L,
+                                artworkUrl = null,
+                                albumId = "MPREb_1aVRMvtQMe2",
+                            ),
+                        )
+                    )
+                    else -> OnlineSearchResult()
+                }
+            }
+        }
+
+        val healed = client.browseAlbum("MPREb_1aVRMvtQMe2")
+        assertEquals(listOf("Rammstein Sehnsucht", "Engel Rammstein"), recordedQueries)
+        assertEquals(listOf("jQjdEDWDeQ8"), healed.tracks.map { it.id })
+        assertEquals(listOf(265_000L), healed.tracks.map { it.durationMs })
+    }
+
+    @Test
+    fun selectBestAlbumAtvCandidate_rejectsLiveAlbumLabelPreservesLiveTargetAndScoresDuration() {
+        val client = InnerTubeClient()
+        val studioAlbum = OnlineAlbumDetail("MPREb_sehnsucht", "Sehnsucht", "Rammstein", "1997", null)
+        val targetStudioTrack = OnlineTrack("omv_engel", "Engel", "Rammstein", "Sehnsucht", 265_000L, null, isStudioTrack = false)
+
+        // Track title omits "(Live)" but album is "Live aus Berlin" -> must still be rejected for studio album
+        val untaggedLiveAlbumCandidate = OnlineTrack(
+            id = "atv_live_untagged",
+            title = "Engel",
+            artist = "Rammstein",
+            album = "Live aus Berlin",
+            durationMs = 357_000L,
+            artworkUrl = null,
+            albumId = "MPREb_live",
+        )
+        assertNull(
+            client.selectBestAlbumAtvCandidate(
+                listOf(untaggedLiveAlbumCandidate),
+                targetStudioTrack,
+                studioAlbum,
+            )
+        )
+
+        // Genuine live album preserves live ATV counterpart
+        val liveAlbum = OnlineAlbumDetail("MPREb_live", "Live aus Berlin", "Rammstein", "1999", null)
+        val targetLiveTrack = OnlineTrack("omv_live_engel", "Engel", "Rammstein", "Live aus Berlin", 357_000L, null, isStudioTrack = false)
+        assertEquals(
+            "atv_live_untagged",
+            client.selectBestAlbumAtvCandidate(
+                listOf(untaggedLiveAlbumCandidate),
+                targetLiveTrack,
+                liveAlbum,
+            )?.id
+        )
+
+        // Duration proximity prefers matching studio duration when neither candidate has target albumId
+        val wrongDuration = OnlineTrack(
+            id = "atv_extended",
+            title = "Engel",
+            artist = "Rammstein",
+            album = "Rarities",
+            durationMs = 370_000L,
+            artworkUrl = null,
+            albumId = "MPREb_other_1",
+        )
+        val matchingDuration = OnlineTrack(
+            id = "atv_exact_dur",
+            title = "Engel",
+            artist = "Rammstein",
+            album = "Made In Germany",
+            durationMs = 265_000L,
+            artworkUrl = null,
+            albumId = "MPREb_other_2",
+        )
+        assertEquals(
+            "atv_exact_dur",
+            client.selectBestAlbumAtvCandidate(
+                listOf(wrongDuration, matchingDuration),
+                targetStudioTrack,
+                studioAlbum,
+            )?.id
+        )
+    }
+
+    @Test
     fun testFetchWatchNextRadioPagesContinuationAndRejectsVideos() = runBlocking {
         val page1Json = """
         {
@@ -1271,5 +1404,151 @@ class InnerTubeClientTest {
         val recovered = client.resolveStreamInfo("v3", AudioQuality.HIGH_QUALITY)
         assertTrue(recovered?.url?.contains("c=IOS_PRODUCER") == true)
         assertEquals(listOf("IOS_PRODUCER"), attempted)
+    }
+
+    @Test
+    fun testCategoryIndependentQueriesOverlapWithPhase1WithoutAffectingManualSearch() = runBlocking {
+        val phase1PrimaryDone = java.util.concurrent.atomic.AtomicBoolean(false)
+        val independentStartedWhilePhase1Active = java.util.concurrent.atomic.AtomicBoolean(false)
+        val independentStartedSignal = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val browseCount = java.util.concurrent.atomic.AtomicInteger(0)
+        val observedQueries = java.util.Collections.synchronizedList(mutableListOf<Pair<String, String?>>())
+
+        val categoryClient = object : InnerTubeClient() {
+            init {
+                deviceLanguageProvider = { "en" }
+                randomProvider = { kotlin.random.Random(42) }
+            }
+
+            override internal suspend fun resolveNativeCategoryContent(cleanQuery: String): OnlineSearchResult =
+                OnlineSearchResult()
+
+            override internal suspend fun fetchSearchPayload(query: String, params: String?): OnlineSearchResult {
+                observedQueries.add(query to params)
+                // Hold the first Phase 1 song query briefly until an independent category seed starts.
+                val isInitialSongsQuery = params == PARAMS_SONGS && observedQueries.count { it.second == PARAMS_SONGS } == 1
+                if (isInitialSongsQuery) {
+                    kotlinx.coroutines.withTimeoutOrNull(2000L) { independentStartedSignal.await() }
+                    phase1PrimaryDone.set(true)
+                    return OnlineSearchResult(
+                        tracks = listOf(
+                            OnlineTrack("t_rock_1", "Rock Track 1", "Queen", "A Night at the Opera", 210_000L, "https://art/r1.jpg", artistId = "UC_queen")
+                        )
+                    )
+                }
+                if (params == PARAMS_ARTISTS && observedQueries.count { it.second == PARAMS_ARTISTS } >= 3) {
+                    if (!phase1PrimaryDone.get()) {
+                        independentStartedWhilePhase1Active.set(true)
+                    }
+                    independentStartedSignal.complete(Unit)
+                    return OnlineSearchResult(
+                        artists = listOf(
+                            OnlineArtistSummary("UC_seed_${query.hashCode()}", "Rock Band ${query.take(8)}", "https://art/s.jpg", "4M monthly audience")
+                        )
+                    )
+                }
+                return OnlineSearchResult(
+                    artists = listOf(
+                        OnlineArtistSummary("UC_queen", "Queen", "https://art/queen.jpg", "50M monthly audience")
+                    ),
+                    tracks = listOf(
+                        OnlineTrack("t_rock_2", "Rock Track 2", "Queen", "News of the World", 200_000L, "https://art/r2.jpg", artistId = "UC_queen")
+                    )
+                )
+            }
+
+            override suspend fun browseArtist(browseId: String): org.nov0caina.sounder.online.model.OnlineArtistDetail {
+                browseCount.incrementAndGet()
+                return org.nov0caina.sounder.online.model.OnlineArtistDetail(
+                    id = browseId,
+                    name = "Queen",
+                    avatarUrl = "https://art/queen.jpg",
+                    description = null,
+                    relatedArtists = emptyList(),
+                )
+            }
+        }
+
+        val emissions = mutableListOf<Pair<OnlineSearchResult, Int>>()
+        categoryClient.searchCategorizedProgressive("Rock", isCategory = true).collect { result ->
+            emissions.add(result to browseCount.get())
+        }
+
+        assertTrue(
+            "Independent category seed queries must start concurrently before Phase 1 completes",
+            independentStartedWhilePhase1Active.get()
+        )
+        assertTrue(emissions.isNotEmpty())
+        assertEquals(0, emissions.first().second)
+
+        // Manual search (isCategory = false) must NOT launch any extra category seed queries
+        val manualQueries = java.util.Collections.synchronizedList(mutableListOf<Pair<String, String?>>())
+        val manualClient = object : InnerTubeClient() {
+            override internal suspend fun fetchSearchPayload(query: String, params: String?): OnlineSearchResult {
+                manualQueries.add(query to params)
+                return OnlineSearchResult(
+                    artists = listOf(OnlineArtistSummary("UC_m1", "Metallica", "https://art/m1.jpg", "25M monthly audience")),
+                    tracks = listOf(OnlineTrack("tm1", "One", "Metallica", "AJFA", 446_000L, "https://art/tm1.jpg", artistId = "UC_m1")),
+                )
+            }
+
+            override suspend fun browseArtist(browseId: String): org.nov0caina.sounder.online.model.OnlineArtistDetail =
+                org.nov0caina.sounder.online.model.OnlineArtistDetail(browseId, "Metallica", "https://art/m1.jpg", null)
+        }
+        val manualEmissions = mutableListOf<OnlineSearchResult>()
+        manualClient.searchCategorizedProgressive("Metallica", isCategory = false).collect { manualEmissions.add(it) }
+        assertEquals(3, manualQueries.size)
+        assertTrue(manualQueries.all { it.first.equals("Metallica", ignoreCase = true) })
+    }
+
+    @Test
+    fun testPrewarmMoodsDirectoryAvoidsDuplicateFetchOnCategoryOpen() = runBlocking {
+        val dirFetches = java.util.concurrent.atomic.AtomicInteger(0)
+        val dirJson = """
+        {
+          "contents": {
+            "singleColumnBrowseResultsRenderer": {
+              "tabs": [{
+                "tabRenderer": {
+                  "content": {
+                    "sectionListRenderer": {
+                      "contents": [{
+                        "gridRenderer": {
+                          "items": [{
+                            "musicNavigationButtonRenderer": {
+                              "buttonText": { "runs": [{ "text": "Workout" }] },
+                              "clickCommand": {
+                                "browseEndpoint": {
+                                  "browseId": "FEmusic_moods_and_genres_category",
+                                  "params": "gg_workout"
+                                }
+                              }
+                            }
+                          }]
+                        }
+                      }]
+                    }
+                  }
+                }
+              }]
+            }
+          }
+        }
+        """.trimIndent()
+        val client = object : InnerTubeClient() {
+            override internal suspend fun fetchMoodsAndGenresDirectoryJson(): String {
+                dirFetches.incrementAndGet()
+                return dirJson
+            }
+
+            override internal suspend fun fetchCategoryBrowseJson(browseId: String, params: String?): String = "{}"
+        }
+
+        client.prewarmMoodsDirectory()
+        assertEquals(1, dirFetches.get())
+
+        // Subsequent category browse reuses prewarmed directory with zero extra directory fetches
+        client.resolveNativeCategoryContent("workout")
+        assertEquals(1, dirFetches.get())
     }
 }

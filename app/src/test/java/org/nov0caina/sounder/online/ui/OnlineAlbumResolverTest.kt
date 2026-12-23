@@ -289,4 +289,34 @@ class OnlineAlbumResolverTest {
         assertEquals(listOf("UC_official"), repo.overviewBrowseCalls)
         assertEquals(emptyList<String>(), repo.fullBrowseCalls)
     }
+
+    @Test
+    fun findBestCanonicalAlbumTrack_prefersStudioAlbumOverLiveAlbumEvenWithoutLiveTitleSuffix() {
+        val liveAlbumTrack = OnlineTrack(
+            id = "live_1",
+            title = "Engel",
+            artist = "Rammstein",
+            album = "Live aus Berlin",
+            durationMs = 357_000L,
+            artworkUrl = null,
+            albumId = "MPREb_live",
+        )
+        val studioAlbumTrack = OnlineTrack(
+            id = "studio_1",
+            title = "Engel",
+            artist = "Rammstein",
+            album = "Sehnsucht",
+            durationMs = 265_000L,
+            artworkUrl = null,
+            albumId = "MPREb_1aVRMvtQMe2",
+        )
+
+        val picked = findBestCanonicalAlbumTrack(
+            tracks = listOf(liveAlbumTrack, studioAlbumTrack),
+            cleanTrackTitle = "Engel",
+            cleanArtistName = "Rammstein",
+        )
+
+        assertEquals("studio_1", picked?.id)
+    }
 }

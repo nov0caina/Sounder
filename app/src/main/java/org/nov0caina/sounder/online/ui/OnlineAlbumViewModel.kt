@@ -462,8 +462,12 @@ internal fun findBestCanonicalAlbumTrack(
             if (!cand.album.isNullOrBlank() && SongMatcher.normalizeTitle(cand.album) != normTrackTitle) {
                 score += 15
             }
-            if (!targetIsLive && InnerTubeParser.LIVE_TITLE_REGEX.containsMatchIn(cand.title)) score -= 40
-            if (!targetIsRemix && InnerTubeParser.REMIX_TITLE_REGEX.containsMatchIn(cand.title)) score -= 40
+            val candIsLive = InnerTubeParser.LIVE_TITLE_REGEX.containsMatchIn(cand.title) ||
+                (!cand.album.isNullOrBlank() && InnerTubeParser.LIVE_TITLE_REGEX.containsMatchIn(cand.album))
+            val candIsRemix = InnerTubeParser.REMIX_TITLE_REGEX.containsMatchIn(cand.title) ||
+                (!cand.album.isNullOrBlank() && InnerTubeParser.REMIX_TITLE_REGEX.containsMatchIn(cand.album))
+            if (!targetIsLive && candIsLive) score -= 40
+            if (!targetIsRemix && candIsRemix) score -= 40
             if (cand.isExplicit) score += 10
             if (InnerTubeParser.CLEAN_TITLE_REGEX.containsMatchIn(cand.title)) score -= 10
             score

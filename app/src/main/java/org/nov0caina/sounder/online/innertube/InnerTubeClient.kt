@@ -22,6 +22,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.Dispatcher
@@ -39,6 +40,7 @@ import org.nov0caina.sounder.online.model.OnlineAlbumSummary
 import org.nov0caina.sounder.online.model.OnlineArtistDetail
 import org.nov0caina.sounder.online.model.OnlineArtistSummary
 import org.nov0caina.sounder.online.model.OnlineSearchResult
+import org.nov0caina.sounder.online.model.OnlineSearchSuggestions
 import org.nov0caina.sounder.online.model.OnlineTrack
 import org.nov0caina.sounder.online.model.StreamInfo
 import org.nov0caina.sounder.search.FuzzySearchMatcher
@@ -83,6 +85,14 @@ open class InnerTubeClient(
             .connectTimeout(3500, TimeUnit.MILLISECONDS)
             .readTimeout(3500, TimeUnit.MILLISECONDS)
             .callTimeout(5000, TimeUnit.MILLISECONDS)
+            .build()
+    }
+
+    private val suggestionsHttpClient: OkHttpClient by lazy {
+        httpClient.newBuilder()
+            .connectTimeout(1500, TimeUnit.MILLISECONDS)
+            .readTimeout(2000, TimeUnit.MILLISECONDS)
+            .callTimeout(2500, TimeUnit.MILLISECONDS)
             .build()
     }
 
@@ -244,29 +254,75 @@ open class InnerTubeClient(
         }
 
         try {
-            val (primaryResult, artistsPage1, songsResult, nativeCategoryResult) = withContext(Dispatchers.IO) {
-                coroutineScope {
-                    val primaryDeferred = if (isCategory && !isChristian) {
-                        async {
+            coroutineScope {
+                val searchSemaphore = Semaphore(12)
+                val localeSeeds = when {
+                    isChristian -> categoryArtistSeeds(cleanQuery, deviceLang, rng)
+                    isCategory -> categoryAnchors.drop(2).take(6)
+                    else -> emptyList()
+                }
+                val globalChristianSeeds = if (isChristian && deviceLang != "en") {
+                    listOf("Elevation Worship Hillsong", "Maverick City Bethel")
+                } else {
+                    emptyList()
+                }
+                val extraCategorySongQueries = if (isCategory) {
+                    when {
+                        isChristian && deviceLang == "es" -> listOf(
+                            "alabanza y adoracion canciones",
+                            "coros cristianos adoracion",
+                        )
+                        isChristian && deviceLang == "pt" -> listOf(
+                            "musicas gospel mais tocadas",
+                            "louvor gospel adoracao",
+                        )
+                        isChristian -> listOf("contemporary christian worship songs")
+                        else -> listOfNotNull(
+                            phase1Anchor2,
+                            categoryAnchors.getOrNull(2),
+                            cleanQuery.takeIf { it != phase1Anchor1 && it != phase1Anchor2 },
+                        ).distinct().take(2)
+                    }
+                } else {
+                    emptyList()
+                }
+
+                // Launch Phase 1 burst first so it acquires permits immediately, then overlap
+                // independent category seed/song queries concurrently from t = 0.
+                val primaryDeferred = if (isCategory && !isChristian) {
+                    async(Dispatchers.IO) {
+                        searchSemaphore.withPermit {
                             try {
                                 fetchSearchPayload(primaryQuery, params = PARAMS_ARTISTS)
+                            } catch (e: CancellationException) {
+                                throw e
                             } catch (e: Exception) {
                                 L.w(e, "Category anchor query 1 failed for: %s", primaryQuery)
                                 OnlineSearchResult()
                             }
                         }
-                    } else {
-                        async { fetchSearchPayload(primaryQuery) }
                     }
-                    val artistsPage1Deferred = async {
+                } else {
+                    async(Dispatchers.IO) {
+                        searchSemaphore.withPermit {
+                            fetchSearchPayload(primaryQuery)
+                        }
+                    }
+                }
+                val artistsPage1Deferred = async(Dispatchers.IO) {
+                    searchSemaphore.withPermit {
                         try {
                             fetchSearchPayload(dedicatedArtistQuery, params = PARAMS_ARTISTS)
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (e: Exception) {
                             L.w(e, "Dedicated artist query failed for: %s", dedicatedArtistQuery)
                             null
                         }
                     }
-                    val songsDeferred = async {
+                }
+                val songsDeferred = async(Dispatchers.IO) {
+                    searchSemaphore.withPermit {
                         try {
                             val resolvedSongQuery = when {
                                 isChristian && deviceLang == "es" -> "musica cristiana alabanza exitos"
@@ -276,32 +332,75 @@ open class InnerTubeClient(
                                 else -> query
                             }
                             fetchSearchPayload(resolvedSongQuery, params = PARAMS_SONGS)
+                        } catch (e: CancellationException) {
+                            throw e
                         } catch (e: Exception) {
                             L.w(e, "Dedicated songs query failed for: %s", query)
                             null
                         }
                     }
-                    val nativeCategoryDeferred = if (isCategory && !isChristian) {
-                        async {
+                }
+                // Native moods/genres browse runs concurrently from t = 0 without blocking Phase 1
+                // or delaying Phase 2 continuations; its result is merged in Phase 2 under a bounded budget.
+                val nativeCategoryDeferred = if (isCategory && !isChristian) {
+                    async(Dispatchers.IO) {
+                        try {
+                            resolveNativeCategoryContent(cleanQuery)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            L.w(e, "Native moods/genres category browse failed for: %s", cleanQuery)
+                            OnlineSearchResult()
+                        }
+                    }
+                } else null
+
+                val localeSeedDeferred = localeSeeds.map { seed ->
+                    seed to async(Dispatchers.IO) {
+                        searchSemaphore.withPermit {
                             try {
-                                resolveNativeCategoryContent(cleanQuery)
+                                fetchSearchPayload(seed, params = PARAMS_ARTISTS)
                             } catch (e: CancellationException) {
                                 throw e
-                            } catch (e: Exception) {
-                                L.w(e, "Native moods/genres category browse failed for: %s", cleanQuery)
+                            } catch (_: Exception) {
                                 OnlineSearchResult()
                             }
                         }
-                    } else null
-
-                    Quadruple(
-                        primaryDeferred.await(),
-                        artistsPage1Deferred.await(),
-                        songsDeferred.await(),
-                        nativeCategoryDeferred?.await() ?: OnlineSearchResult()
-                    )
+                    }
                 }
-            }
+                val globalSeedDeferred = globalChristianSeeds.map { seed ->
+                    seed to async(Dispatchers.IO) {
+                        searchSemaphore.withPermit {
+                            try {
+                                fetchSearchPayload(seed, params = PARAMS_ARTISTS)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                                OnlineSearchResult()
+                            }
+                        }
+                    }
+                }
+                val extraCategorySongsDeferred = extraCategorySongQueries.map { extraSongQuery ->
+                    async(Dispatchers.IO) {
+                        searchSemaphore.withPermit {
+                            try {
+                                fetchSearchPayload(extraSongQuery, params = PARAMS_SONGS)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                L.w(e, "Extra category songs query failed for: %s", cleanQuery)
+                                null
+                            }
+                        }
+                    }
+                }
+
+                val (primaryResult, artistsPage1, songsResult) = Triple(
+                    primaryDeferred.await(),
+                    artistsPage1Deferred.await(),
+                    songsDeferred.await(),
+                )
 
             val seenArtistIds = mutableSetOf<String>()
             val seenArtistNames = mutableSetOf<String>()
@@ -445,7 +544,6 @@ open class InnerTubeClient(
             }
 
             val rawMergedPhase1Tracks = mergeUniqueTracks(
-                nativeCategoryResult.tracks,
                 primaryResult.tracks,
                 songsResult?.tracks.orEmpty()
             )
@@ -454,11 +552,9 @@ open class InnerTubeClient(
             } else {
                 rawMergedPhase1Tracks
             }
-            val nativeBackfilled = nativeCategoryResult.artists.map { backfillArtistAvatar(it, rawPhase1Tracks) }
             val primaryBackfilled = primaryResult.artists.map { backfillArtistAvatar(it, rawPhase1Tracks) }
             val page1Dedicated = artistsPage1?.artists.orEmpty().map { backfillArtistAvatar(it, rawPhase1Tracks) }
             if (isCategory) {
-                recordSeedPresence(nativeBackfilled)
                 recordSeedPresence(primaryBackfilled)
                 recordSeedPresence(page1Dedicated)
                 recordTrackArtists(rawPhase1Tracks)
@@ -472,9 +568,6 @@ open class InnerTubeClient(
                 for (artist in page1Dedicated.filter { matchesDirectSearchQuery(it.name) }) {
                     addVerifiedInto(phase1Artists, artist)
                 }
-            }
-            for (artist in nativeBackfilled) {
-                addVerifiedInto(phase1Artists, artist)
             }
             for (artist in primaryBackfilled) {
                 addVerifiedInto(phase1Artists, artist)
@@ -540,75 +633,10 @@ open class InnerTubeClient(
                 else -> query
             }
 
-            // Phase 2: bounded parallel enrichment for expanded tracks, continuations, and artists
+            // Phase 2: await already-launched independent category queries and run dependent
+            // continuations / artist graph enrichment under the shared Semaphore(8).
             val enrichedResult = withContext(Dispatchers.IO) {
                 coroutineScope {
-                    val searchSemaphore = Semaphore(8)
-                    val localeSeeds = when {
-                        isChristian -> categoryArtistSeeds(cleanQuery, deviceLang, rng)
-                        isCategory -> categoryAnchors.drop(2).take(6)
-                        else -> emptyList()
-                    }
-                    val globalChristianSeeds = if (isChristian && deviceLang != "en") {
-                        listOf("Elevation Worship Hillsong", "Maverick City Bethel")
-                    } else {
-                        emptyList()
-                    }
-                    val localeSeedDeferred = localeSeeds.map { seed ->
-                        seed to async {
-                            searchSemaphore.withPermit {
-                                try {
-                                    fetchSearchPayload(seed, params = PARAMS_ARTISTS)
-                                } catch (_: Exception) {
-                                    OnlineSearchResult()
-                                }
-                            }
-                        }
-                    }
-                    val globalSeedDeferred = globalChristianSeeds.map { seed ->
-                        seed to async {
-                            searchSemaphore.withPermit {
-                                try {
-                                    fetchSearchPayload(seed, params = PARAMS_ARTISTS)
-                                } catch (_: Exception) {
-                                    OnlineSearchResult()
-                                }
-                            }
-                        }
-                    }
-                    val extraCategorySongQueries = if (isCategory) {
-                        when {
-                            isChristian && deviceLang == "es" -> listOf(
-                                "alabanza y adoracion canciones",
-                                "coros cristianos adoracion",
-                            )
-                            isChristian && deviceLang == "pt" -> listOf(
-                                "musicas gospel mais tocadas",
-                                "louvor gospel adoracao",
-                            )
-                            isChristian -> listOf("contemporary christian worship songs")
-                            else -> listOfNotNull(
-                                phase1Anchor2,
-                                categoryAnchors.getOrNull(2),
-                                cleanQuery.takeIf { it != phase1Anchor1 && it != phase1Anchor2 },
-                            ).distinct().take(2)
-                        }
-                    } else {
-                        emptyList()
-                    }
-                    val extraCategorySongsDeferred = extraCategorySongQueries.map { extraSongQuery ->
-                        async {
-                            searchSemaphore.withPermit {
-                                try {
-                                    fetchSearchPayload(extraSongQuery, params = PARAMS_SONGS)
-                                } catch (e: Exception) {
-                                    L.w(e, "Extra category songs query failed for: %s", cleanQuery)
-                                    null
-                                }
-                            }
-                        }
-                    }
-
                     val songContinuationToken1 = latestSearchContinuationToken.remove(songQueryUsed to PARAMS_SONGS)
                     val songContinuationDeferred = if (!songContinuationToken1.isNullOrBlank()) {
                         async {
@@ -647,8 +675,12 @@ open class InnerTubeClient(
                     val extraCategorySongsResults = extraCategorySongsDeferred.awaitAll().filterNotNull()
                     val songContinuationTracks = songContinuationDeferred?.await().orEmpty()
                     val (contPage1, contToken2) = continuationPageDeferred?.await() ?: (OnlineSearchResult() to null)
+                    val nativeCategoryResult = nativeCategoryDeferred?.let { deferred ->
+                        withTimeoutOrNull(NATIVE_CATEGORY_TIMEOUT_MS) { deferred.await() }
+                    } ?: OnlineSearchResult()
 
                     val phase2TrackSources = mutableListOf<List<OnlineTrack>>(
+                        nativeCategoryResult.tracks,
                         rawPhase1Tracks,
                         songContinuationTracks,
                     )
@@ -657,8 +689,10 @@ open class InnerTubeClient(
                         if (isCategory) merged.filterNot { isOffGenreCategoryTrack(it, cleanQuery, deviceLang) } else merged
                     }
 
+                    val nativeBackfilled = nativeCategoryResult.artists.map { backfillArtistAvatar(it, initialPhase2Tracks) }
                     val phase2Extras = mutableListOf<OnlineArtistSummary>()
                     val allLocaleExtras = buildList {
+                        addAll(nativeBackfilled)
                         addAll(contPage1.artists)
                         for ((seed, res) in localeSeedResults) {
                             if (ES_CHRISTIAN_EMERGING_SEEDS.any { it.equals(seed, ignoreCase = true) }) {
@@ -675,6 +709,7 @@ open class InnerTubeClient(
                         }
                     }
                     if (isCategory) {
+                        recordSeedPresence(nativeBackfilled)
                         recordSeedPresence(contPage1.artists)
                         for ((_, res) in localeSeedResults) {
                             recordSeedPresence(res.artists)
@@ -763,22 +798,27 @@ open class InnerTubeClient(
                                 .mapNotNull { it.artistId?.takeIf { id -> id.startsWith("UC") && id !in directTrackArtistIds } }
                                 .distinct()
                         }
+                        val maxSeedBrowses = if (isCategory) CATEGORY_SINGLE_WAVE_BROWSE_CAP else 18
                         val seedBrowseIds = (combinedSoFar.take(8).map { it.id } + trackArtistIds)
                             .filterNot { it in directTrackArtistIds }
                             .distinct()
-                            .take(18)
+                            .take(maxSeedBrowses)
 
                         val artistDetails = seedBrowseIds.map { artistId ->
                             async {
                                 searchSemaphore.withPermit {
-                                    try {
-                                        if (this@InnerTubeClient::class.java == InnerTubeClient::class.java) {
-                                            browseArtistCore(artistId, fetchFullDiscography = false)
-                                        } else {
-                                            browseArtist(artistId)
+                                    withTimeoutOrNull(ARTIST_BROWSE_HOP_TIMEOUT_MS) {
+                                        try {
+                                            if (this@InnerTubeClient::class.java == InnerTubeClient::class.java) {
+                                                browseArtistCore(artistId, fetchFullDiscography = false)
+                                            } else {
+                                                browseArtist(artistId)
+                                            }
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (_: Exception) {
+                                            null
                                         }
-                                    } catch (_: Exception) {
-                                        null
                                     }
                                 }
                             }
@@ -927,6 +967,7 @@ open class InnerTubeClient(
                 enrichedResult.tracks != phase1Result.tracks
             if (!emittedPhase1 || changedAfterPhase1) {
                 emit(enrichedResult)
+            }
             }
         } catch (e: CancellationException) {
             throw e
@@ -1078,6 +1119,36 @@ open class InnerTubeClient(
 
     @Volatile
     private var cachedMoodsDirectory: CachedMoodsDirectory? = null
+    private val moodsDirectoryMutex = Mutex()
+
+    private suspend fun getOrFetchMoodsDirectory(): List<InnerTubeParser.MoodGenreEntry> {
+        val nowMs = System.currentTimeMillis()
+        cachedMoodsDirectory?.takeIf { nowMs - it.fetchedAtMs < MOODS_DIRECTORY_TTL_MS }?.let {
+            return it.entries
+        }
+        return moodsDirectoryMutex.withLock {
+            val lockedNow = System.currentTimeMillis()
+            cachedMoodsDirectory?.takeIf { lockedNow - it.fetchedAtMs < MOODS_DIRECTORY_TTL_MS }?.let {
+                return@withLock it.entries
+            }
+            val rawDir = fetchMoodsAndGenresDirectoryJson()
+            val parsed = if (!rawDir.isNullOrBlank()) InnerTubeParser.parseMoodsAndGenresDirectory(rawDir) else emptyList()
+            if (parsed.isNotEmpty()) {
+                cachedMoodsDirectory = CachedMoodsDirectory(parsed, lockedNow)
+            }
+            parsed
+        }
+    }
+
+    /** Silently prewarms the `FEmusic_moods_and_genres` directory in memory for faster category opens. */
+    open suspend fun prewarmMoodsDirectory() {
+        try {
+            getOrFetchMoodsDirectory()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+    }
 
     open internal suspend fun fetchMoodsAndGenresDirectoryJson(): String? = withContext(Dispatchers.IO) {
         if (this@InnerTubeClient::class.java == InnerTubeClient::class.java) {
@@ -1103,19 +1174,8 @@ open class InnerTubeClient(
         }
     }
 
-    internal suspend fun resolveNativeCategoryContent(cleanQuery: String): OnlineSearchResult {
-        val nowMs = System.currentTimeMillis()
-        val cached = cachedMoodsDirectory?.takeIf { nowMs - it.fetchedAtMs < MOODS_DIRECTORY_TTL_MS }
-        val directoryEntries = if (cached != null) {
-            cached.entries
-        } else {
-            val rawDir = fetchMoodsAndGenresDirectoryJson()
-            val parsed = if (!rawDir.isNullOrBlank()) InnerTubeParser.parseMoodsAndGenresDirectory(rawDir) else emptyList()
-            if (parsed.isNotEmpty()) {
-                cachedMoodsDirectory = CachedMoodsDirectory(parsed, nowMs)
-            }
-            parsed
-        }
+    open internal suspend fun resolveNativeCategoryContent(cleanQuery: String): OnlineSearchResult {
+        val directoryEntries = getOrFetchMoodsDirectory()
         val matched = matchMoodGenreEntry(directoryEntries, cleanQuery) ?: return OnlineSearchResult()
         val catJson = fetchCategoryBrowseJson(matched.browseId, matched.params) ?: return OnlineSearchResult()
         val catPayload = InnerTubeParser.parseCategoryBrowsePayload(catJson)
@@ -1130,13 +1190,15 @@ open class InnerTubeClient(
                 playlistIdsToFetch.map { plId ->
                     async {
                         playlistSemaphore.withPermit {
-                            try {
-                                fetchPlaylistBrowseJson(plId)?.let(InnerTubeParser::parsePlaylistBrowseTracks).orEmpty()
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                                emptyList()
-                            }
+                            withTimeoutOrNull(NATIVE_PLAYLIST_TIMEOUT_MS) {
+                                try {
+                                    fetchPlaylistBrowseJson(plId)?.let(InnerTubeParser::parsePlaylistBrowseTracks).orEmpty()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    emptyList()
+                                }
+                            }.orEmpty()
                         }
                     }
                 }.awaitAll()
@@ -1770,6 +1832,10 @@ open class InnerTubeClient(
         const val MIN_TARGET_ARTISTS = 90
         private const val MAX_GLOBAL_ARTISTS_IN_LOCALE_CHRISTIAN = 6
         private const val MOODS_DIRECTORY_TTL_MS = 24L * 60L * 60L * 1000L
+        private const val NATIVE_CATEGORY_TIMEOUT_MS = 2500L
+        private const val NATIVE_PLAYLIST_TIMEOUT_MS = 1500L
+        private const val ARTIST_BROWSE_HOP_TIMEOUT_MS = 1500L
+        private const val CATEGORY_SINGLE_WAVE_BROWSE_CAP = 12
 
         const val VISIONOS_USER_AGENT =
             "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
@@ -2229,6 +2295,55 @@ open class InnerTubeClient(
         } catch (e: Exception) {
             L.w(e, "Error executing search for query: %s", query)
             return@withContext OnlineSearchResult()
+        }
+    }
+
+    /**
+     * Fetches predictive search suggestions and direct music entity shortcuts from YouTube Music's
+     * `/youtubei/v1/music/get_search_suggestions` endpoint. Degrades silently to
+     * [OnlineSearchSuggestions.EMPTY] on network/HTTP/parse errors while respecting cancellation.
+     */
+    open suspend fun fetchSearchSuggestions(input: String): OnlineSearchSuggestions = withContext(Dispatchers.IO) {
+        val trimmed = input.trim()
+        if (trimmed.isEmpty()) return@withContext OnlineSearchSuggestions.EMPTY
+
+        try {
+            val lang = deviceLanguageProvider().ifBlank { "en" }
+            val requestBodyJson = JSONObject().apply {
+                put("context", JSONObject().apply {
+                    put("client", JSONObject().apply {
+                        put("clientName", "WEB_REMIX")
+                        put("clientVersion", "1.20240101.01.00")
+                        put("hl", lang)
+                        put("gl", deviceCountryProvider())
+                    })
+                })
+                put("input", trimmed)
+            }
+
+            val request = Request.Builder()
+                .url("https://music.youtube.com/youtubei/v1/music/get_search_suggestions")
+                .post(requestBodyJson.toString().toRequestBody(jsonMediaType))
+                .header(
+                    "User-Agent",
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+                )
+                .header("Referer", "https://music.youtube.com/")
+                .build()
+
+            suggestionsHttpClient.newCall(request).awaitResponse().use { response ->
+                if (!response.isSuccessful) {
+                    L.d("Search suggestions failed with HTTP code: %d", response.code)
+                    return@withContext OnlineSearchSuggestions.EMPTY
+                }
+                val body = response.body?.string() ?: return@withContext OnlineSearchSuggestions.EMPTY
+                return@withContext InnerTubeParser.parseSearchSuggestions(body)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            L.d(e, "Search suggestions request failed silently for input: %s", trimmed)
+            return@withContext OnlineSearchSuggestions.EMPTY
         }
     }
 
@@ -2715,7 +2830,12 @@ open class InnerTubeClient(
 
         albumDetail.tracks.forEachIndexed { index, track ->
             if (!track.isStudioTrack) {
-                val batchMatch = selectBestAlbumAtvCandidate(batchCandidates, track, albumDetail)
+                val batchMatch = selectBestAlbumAtvCandidate(
+                    candidates = batchCandidates,
+                    track = track,
+                    albumDetail = albumDetail,
+                    requireAlbumMatch = true,
+                )
                 if (batchMatch != null) {
                     healedMatches[index] = batchMatch
                 } else {
@@ -2835,6 +2955,14 @@ open class InnerTubeClient(
         }
     }
 
+    internal fun isLiveRelease(title: String?, album: String?): Boolean =
+        (!title.isNullOrBlank() && InnerTubeParser.LIVE_TITLE_REGEX.containsMatchIn(title)) ||
+            (!album.isNullOrBlank() && InnerTubeParser.LIVE_TITLE_REGEX.containsMatchIn(album))
+
+    internal fun isRemixRelease(title: String?, album: String?): Boolean =
+        (!title.isNullOrBlank() && InnerTubeParser.REMIX_TITLE_REGEX.containsMatchIn(title)) ||
+            (!album.isNullOrBlank() && InnerTubeParser.REMIX_TITLE_REGEX.containsMatchIn(album))
+
     internal fun selectMatchingAtvCandidates(
         candidates: List<OnlineTrack>,
         cleanTitle: String,
@@ -2859,8 +2987,8 @@ open class InnerTubeClient(
                 var score = 0.0
                 if (cand.isExplicit) score += 10.0
                 if (InnerTubeParser.CLEAN_TITLE_REGEX.containsMatchIn(cand.title)) score -= 10.0
-                if (!targetIsLive && InnerTubeParser.LIVE_TITLE_REGEX.containsMatchIn(cand.title)) score -= 40.0
-                if (!targetIsRemix && InnerTubeParser.REMIX_TITLE_REGEX.containsMatchIn(cand.title)) score -= 40.0
+                if (!targetIsLive && isLiveRelease(cand.title, cand.album)) score -= 40.0
+                if (!targetIsRemix && isRemixRelease(cand.title, cand.album)) score -= 40.0
                 ScoredItem(cand, score, index)
             }
             .sortedWith(compareByDescending<ScoredItem<OnlineTrack>> { it.score }.thenBy { it.index })
@@ -2872,6 +3000,7 @@ open class InnerTubeClient(
         candidates: List<OnlineTrack>,
         track: OnlineTrack,
         albumDetail: OnlineAlbumDetail,
+        requireAlbumMatch: Boolean = false,
     ): OnlineTrack? {
         val cleanArtist = albumDetail.artist.trim().takeUnless {
             it.equals("Unknown Artist", ignoreCase = true) ||
@@ -2880,22 +3009,26 @@ open class InnerTubeClient(
         }?.let { LyricsSanitizer.cleanArtist(it) } ?: ""
         val normTrackTitle = SongMatcher.normalizeTitle(track.title)
         val normAlbumTitle = SongMatcher.normalizeTitle(albumDetail.title)
-        val targetIsLive = InnerTubeParser.LIVE_TITLE_REGEX.containsMatchIn(track.title)
-        val targetIsRemix = InnerTubeParser.REMIX_TITLE_REGEX.containsMatchIn(track.title)
+        val targetIsLive = isLiveRelease(track.title, albumDetail.title)
+        val targetIsRemix = isRemixRelease(track.title, albumDetail.title)
 
         return candidates
             .filter { cand ->
-                cand.id.isNotBlank() &&
-                    cand.id != track.id &&
-                    cand.isStudioTrack &&
-                    if (cleanArtist.isNotBlank()) {
-                        SongMatcher.matches(cand.title, cand.artist, track.title, cleanArtist)
-                    } else {
-                        normTrackTitle.isNotEmpty() &&
-                            SongMatcher.normalizeTitle(cand.title) == normTrackTitle &&
-                            (cand.albumId == albumDetail.id ||
-                                (normAlbumTitle.isNotEmpty() && SongMatcher.normalizeTitle(cand.album) == normAlbumTitle))
-                    }
+                if (cand.id.isBlank() || cand.id == track.id || !cand.isStudioTrack) return@filter false
+                if (!targetIsLive && isLiveRelease(cand.title, cand.album)) return@filter false
+                if (!targetIsRemix && isRemixRelease(cand.title, cand.album)) return@filter false
+
+                val matchesAlbum = (albumDetail.id.isNotBlank() && cand.albumId == albumDetail.id) ||
+                    (normAlbumTitle.isNotEmpty() && SongMatcher.normalizeTitle(cand.album) == normAlbumTitle)
+                if (requireAlbumMatch && !matchesAlbum) return@filter false
+
+                if (cleanArtist.isNotBlank()) {
+                    SongMatcher.matches(cand.title, cand.artist, track.title, cleanArtist)
+                } else {
+                    normTrackTitle.isNotEmpty() &&
+                        SongMatcher.normalizeTitle(cand.title) == normTrackTitle &&
+                        matchesAlbum
+                }
             }
             .maxByOrNull { cand ->
                 var score = 0
@@ -2904,8 +3037,14 @@ open class InnerTubeClient(
                 } else if (normAlbumTitle.isNotEmpty() && SongMatcher.normalizeTitle(cand.album) == normAlbumTitle) {
                     score += 30
                 }
-                if (!targetIsLive && InnerTubeParser.LIVE_TITLE_REGEX.containsMatchIn(cand.title)) score -= 40
-                if (!targetIsRemix && InnerTubeParser.REMIX_TITLE_REGEX.containsMatchIn(cand.title)) score -= 40
+                if (track.durationMs > 0L && cand.durationMs > 0L) {
+                    val diffMs = kotlin.math.abs(cand.durationMs - track.durationMs)
+                    when {
+                        diffMs <= 5_000L -> score += 20
+                        diffMs <= 15_000L -> score += 10
+                        diffMs > 30_000L -> score -= 15
+                    }
+                }
                 if (cand.isExplicit) score += 10
                 if (InnerTubeParser.CLEAN_TITLE_REGEX.containsMatchIn(cand.title)) score -= 10
                 score

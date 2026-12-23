@@ -182,7 +182,7 @@ class OnlineMusicRepositoryTest {
     }
 
     @Test
-    fun testProgressiveSearchEndsLoadingAfterPhase1AndUpdatesCacheInPhase2() = runTest {
+    fun testSingleShotSearchHoldsLoadingUntilPhase2CompletesAndPopulatesCache() = runTest {
         val phase1Delivered = CompletableDeferred<Unit>()
         val allowPhase2 = CompletableDeferred<Unit>()
         val phase1Result = OnlineSearchResult(
@@ -214,10 +214,10 @@ class OnlineMusicRepositoryTest {
         }
         phase1Delivered.await()
 
-        // After Phase 1 only, results publish immediately and loading clears while Phase 2 enriches
-        assertFalse(repo.isSearching.value)
-        assertEquals(1, repo.categorizedResults.value.artists.size)
-        assertEquals(1, repo.categorizedResults.value.tracks.size)
+        // After Phase 1 only, loading stays true and results remain empty until Phase 2 completes
+        assertTrue(repo.isSearching.value)
+        assertTrue(repo.categorizedResults.value.artists.isEmpty())
+        assertTrue(repo.categorizedResults.value.tracks.isEmpty())
 
         allowPhase2.complete(Unit)
         job.join()

@@ -13,6 +13,7 @@ import javax.inject.Singleton
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
+import org.nov0caina.sounder.online.cache.CategoryResultsSnapshotCache
 import org.nov0caina.sounder.online.db.CachedTrackDao
 import org.nov0caina.sounder.online.db.ExcludedRecommendationDao
 import org.nov0caina.sounder.online.db.FavoriteArtistDao
@@ -104,6 +105,12 @@ abstract class OnlineModule {
         fun providePlaybackRecordDao(database: OnlineDatabase): PlaybackRecordDao {
             return database.playbackRecordDao()
         }
+
+        @Provides
+        @Singleton
+        fun provideCategoryResultsSnapshotCache(
+            @ApplicationContext context: Context,
+        ): CategoryResultsSnapshotCache = CategoryResultsSnapshotCache.forContext(context)
 
         @Provides
         @Singleton

@@ -9,7 +9,11 @@ import org.nov0caina.sounder.online.model.OnlineAlbumSummary
 import org.nov0caina.sounder.online.model.OnlineArtistDetail
 import org.nov0caina.sounder.online.model.OnlineArtistSummary
 import org.nov0caina.sounder.online.model.OnlineSearchResult
+import org.nov0caina.sounder.online.model.OnlineSearchSuggestionEntity
+import org.nov0caina.sounder.online.model.OnlineSearchSuggestions
 import org.nov0caina.sounder.online.model.OnlineTrack
+import org.nov0caina.sounder.online.model.SearchQuerySuggestion
+import org.nov0caina.sounder.online.model.SearchSuggestionRun
 import org.nov0caina.sounder.online.model.StreamInfo
 import org.nov0caina.sounder.util.SongMatcher
 import timber.log.Timber as L
@@ -22,6 +26,8 @@ object InnerTubeParser {
     internal const val MUSIC_VIDEO_TYPE_ATV = "MUSIC_VIDEO_TYPE_ATV"
     internal const val MUSIC_VIDEO_TYPE_OMV = "MUSIC_VIDEO_TYPE_OMV"
     internal const val CATEGORY_MIN_SUBSCRIBERS = 10_000.0
+    internal const val MAX_SUGGESTION_QUERIES = 10
+    internal const val MAX_SUGGESTION_ENTITIES = 8
 
     internal data class MoodGenreEntry(
         val title: String,
@@ -341,6 +347,245 @@ object InnerTubeParser {
         @Suppress("UNUSED_PARAMETER") pageType: String?
     ): Boolean = isLowQualityUserChannel(title, subtitle)
 
+
+    /**
+     * Parses YouTube Music `/youtubei/v1/music/get_search_suggestions` responses into
+     * bold-annotated text query completions and filtered direct entity shortcuts (verified artists,
+     * official `ATV` songs, and albums).
+     */
+    fun parseSearchSuggestions(jsonString: String): OnlineSearchSuggestions {
+        if (jsonString.isBlank()) return OnlineSearchSuggestions.EMPTY
+        return try {
+            val root = JSONObject(jsonString)
+            parseSearchSuggestions(root)
+        } catch (e: Exception) {
+            L.w(e, "Failed to parse InnerTube search suggestions JSON")
+            OnlineSearchSuggestions.EMPTY
+        }
+    }
+
+    internal fun parseSearchSuggestions(root: JSONObject): OnlineSearchSuggestions {
+        val contents = root.optJSONArray("contents") ?: return OnlineSearchSuggestions.EMPTY
+        val queries = mutableListOf<SearchQuerySuggestion>()
+        val seenQueries = HashSet<String>()
+        val entities = mutableListOf<OnlineSearchSuggestionEntity>()
+        val seenEntityIds = HashSet<String>()
+
+        for (i in 0 until contents.length()) {
+            val sectionContents = contents.optJSONObject(i)
+                ?.optJSONObject("searchSuggestionsSectionRenderer")
+                ?.optJSONArray("contents") ?: continue
+
+            for (j in 0 until sectionContents.length()) {
+                val item = sectionContents.optJSONObject(j) ?: continue
+
+                item.optJSONObject("searchSuggestionRenderer")?.let { suggestionRenderer ->
+                    if (queries.size < MAX_SUGGESTION_QUERIES) {
+                        parseQuerySuggestion(suggestionRenderer)?.let { parsed ->
+                            if (seenQueries.add(parsed.query.lowercase())) {
+                                queries.add(parsed)
+                            }
+                        }
+                    }
+                    return@let
+                }
+
+                item.optJSONObject("musicResponsiveListItemRenderer")?.let { entityRenderer ->
+                    if (entities.size < MAX_SUGGESTION_ENTITIES) {
+                        parseSuggestionEntity(entityRenderer)?.let { entity ->
+                            if (seenEntityIds.add(entity.stableId)) {
+                                entities.add(entity)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return OnlineSearchSuggestions(queries = queries, entities = entities)
+    }
+
+    private fun parseQuerySuggestion(renderer: JSONObject): SearchQuerySuggestion? {
+        val runsArray = renderer.optJSONObject("suggestion")?.optJSONArray("runs")
+        val runs = mutableListOf<SearchSuggestionRun>()
+        if (runsArray != null) {
+            for (k in 0 until runsArray.length()) {
+                val runObj = runsArray.optJSONObject(k) ?: continue
+                val text = runObj.optString("text", "")
+                if (text.isNotEmpty()) {
+                    runs.add(SearchSuggestionRun(text = text, isBold = runObj.optBoolean("bold", false)))
+                }
+            }
+        }
+
+        val endpointQuery = renderer.optJSONObject("navigationEndpoint")
+            ?.optJSONObject("searchEndpoint")
+            ?.optString("query")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        val joinedRuns = runs.joinToString("") { it.text }.trim()
+        val query = endpointQuery ?: joinedRuns
+        if (query.isBlank()) return null
+
+        val finalRuns = if (runs.isNotEmpty() && joinedRuns.equals(query, ignoreCase = true)) {
+            runs
+        } else {
+            listOf(SearchSuggestionRun(text = query, isBold = false))
+        }
+        return SearchQuerySuggestion(query = query, runs = finalRuns)
+    }
+
+    private fun parseSuggestionEntity(renderer: JSONObject): OnlineSearchSuggestionEntity? {
+        val flexColumns = renderer.optJSONArray("flexColumns") ?: return null
+        if (flexColumns.length() < 1) return null
+
+        val col0Runs = flexColumns.optJSONObject(0)
+            ?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")
+            ?.optJSONObject("text")
+            ?.optJSONArray("runs")
+        val title = col0Runs?.optJSONObject(0)?.optString("text")?.trim()
+        if (title.isNullOrBlank()) return null
+
+        var navEndpoint = renderer.optJSONObject("navigationEndpoint")
+        if (navEndpoint == null && col0Runs.length() > 0) {
+            navEndpoint = col0Runs.optJSONObject(0)?.optJSONObject("navigationEndpoint")
+        }
+        val browseEndpoint = navEndpoint?.optJSONObject("browseEndpoint")
+        val browseId = browseEndpoint?.optString("browseId")?.trim().orEmpty()
+        val pageType = browseEndpoint?.optJSONObject("browseEndpointContextSupportedConfigs")
+            ?.optJSONObject("browseEndpointContextMusicConfig")
+            ?.optString("pageType")
+            ?.trim()
+            .orEmpty()
+
+        val col1Runs = if (flexColumns.length() > 1) {
+            flexColumns.optJSONObject(1)
+                ?.optJSONObject("musicResponsiveListItemFlexColumnRenderer")
+                ?.optJSONObject("text")
+                ?.optJSONArray("runs")
+        } else {
+            null
+        }
+        val subtitleParts = mutableListOf<String>()
+        if (col1Runs != null) {
+            for (k in 0 until col1Runs.length()) {
+                val text = col1Runs.optJSONObject(k)?.optString("text")?.trim().orEmpty()
+                if (text.isNotEmpty() && text != "•" && text != "·") {
+                    subtitleParts.add(text)
+                }
+            }
+        }
+
+        if (NON_ARTIST_PAGE_TYPES.contains(pageType) ||
+            browseId.startsWith("MPSP") ||
+            browseId.startsWith("MPED") ||
+            subtitleParts.any { NON_MUSIC_AUDIO_LABELS.contains(it.lowercase()) }
+        ) {
+            return null
+        }
+
+        val isPlaylist = pageType == "MUSIC_PAGE_TYPE_PLAYLIST" ||
+            browseId.startsWith("VL") ||
+            browseId.startsWith("PL") ||
+            subtitleParts.any {
+                it.equals("Playlist", ignoreCase = true) ||
+                    it.equals("Lista de reproducción", ignoreCase = true) ||
+                    it.equals("Lista de reproduccion", ignoreCase = true)
+            }
+        if (isPlaylist) return null
+
+        val hasTopWatchEndpoint = navEndpoint?.optJSONObject("watchEndpoint") != null
+
+        // 1. Album shortcut
+        val isAlbum = !hasTopWatchEndpoint && (
+            pageType == "MUSIC_PAGE_TYPE_ALBUM" ||
+                browseId.startsWith("MPREb_") ||
+                browseId.startsWith("OLAK5uy_")
+            )
+        if (isAlbum) {
+            val baseAlbum = parseResponsiveAlbumItem(renderer) ?: return null
+            var artistName: String? = baseAlbum.artistName
+            var artistId: String? = baseAlbum.artistId
+            if (col1Runs != null) {
+                for (k in 0 until col1Runs.length()) {
+                    val runObj = col1Runs.optJSONObject(k) ?: continue
+                    val text = runObj.optString("text").trim()
+                    if (text.isEmpty() || text == "•" || text == "·") continue
+                    val lower = text.lowercase()
+                    if (lower in ALBUM_TYPE_LABELS || WORD_YEAR_REGEX.matches(text)) continue
+                    val runBrowse = runObj.optJSONObject("navigationEndpoint")?.optJSONObject("browseEndpoint")
+                    val runBrowseId = runBrowse?.optString("browseId")?.trim().orEmpty()
+                    val runPageType = runBrowse?.optJSONObject("browseEndpointContextSupportedConfigs")
+                        ?.optJSONObject("browseEndpointContextMusicConfig")
+                        ?.optString("pageType")
+                        ?.trim()
+                        .orEmpty()
+                    if (runPageType == "MUSIC_PAGE_TYPE_ARTIST" || runBrowseId.startsWith("UC")) {
+                        artistName = text
+                        if (runBrowseId.isNotBlank()) artistId = runBrowseId
+                        break
+                    } else if (artistName == null) {
+                        artistName = text
+                    }
+                }
+            }
+            if (artistId == null) {
+                artistId = extractMenuArtistBrowseId(renderer)
+            }
+            return OnlineSearchSuggestionEntity.Album(
+                baseAlbum.copy(artistName = artistName, artistId = artistId)
+            )
+        }
+
+        // 2. Artist shortcut
+        val isFirstBadgeArtist = subtitleParts.firstOrNull()?.equals("Artist", ignoreCase = true) == true ||
+            subtitleParts.firstOrNull()?.equals("Artista", ignoreCase = true) == true
+        val hasArtistBadge = subtitleParts.any {
+            it.equals("Artist", ignoreCase = true) || it.equals("Artista", ignoreCase = true)
+        }
+        val hasArtistMetric = subtitleParts.any(::hasArtistMetricPart)
+        val hasNonArtistSubtitle = subtitleParts.any { part ->
+            NON_ARTIST_SUBTITLE_LABELS.any { part.equals(it, ignoreCase = true) }
+        }
+        val isArtist = !hasTopWatchEndpoint &&
+            !hasNonArtistSubtitle &&
+            browseId.isNotBlank() &&
+            (pageType == "MUSIC_PAGE_TYPE_ARTIST" || (browseId.startsWith("UC") && (isFirstBadgeArtist || hasArtistBadge || hasArtistMetric))) &&
+            !title.equals("Various Artists", ignoreCase = true) &&
+            !title.equals("Varios Artistas", ignoreCase = true)
+        if (isArtist) {
+            val subtitle = subtitleParts
+                .filterNot { it.equals("Artist", ignoreCase = true) || it.equals("Artista", ignoreCase = true) }
+                .joinToString(" • ")
+                .ifBlank { null }
+            if (shouldDiscardArtistInParser(title, subtitle, pageType)) return null
+            val thumbnails = renderer.optJSONObject("thumbnail")
+                ?.optJSONObject("musicThumbnailRenderer")
+                ?.optJSONObject("thumbnail")
+                ?.optJSONArray("thumbnails")
+            val thumbUrl = if (thumbnails != null && thumbnails.length() > 0) {
+                upgradeArtworkResolution(thumbnails.getJSONObject(thumbnails.length() - 1).optString("url"))
+            } else {
+                null
+            }
+            return OnlineSearchSuggestionEntity.Artist(
+                OnlineArtistSummary(
+                    id = browseId,
+                    name = title,
+                    avatarUrl = thumbUrl,
+                    subtitle = subtitle,
+                )
+            )
+        }
+
+        // 3. Official ATV Song shortcut
+        val track = parseTrackItem(renderer, isSongsOnlyContext = false) ?: return null
+        return OnlineSearchSuggestionEntity.Song(track)
+    }
+
+    private val ALBUM_TYPE_LABELS = setOf(
+        "album", "álbum", "ep", "single", "sencillo"
+    )
 
     /**
      * Parses search response JSON into categorized artists and official ATV tracks.
@@ -826,6 +1071,20 @@ object InnerTubeParser {
         if (videoId.isNullOrBlank()) {
             val doubleTapCommand = renderer.optJSONObject("doubleTapCommand")
             videoId = doubleTapCommand?.optJSONObject("watchEndpoint")?.optString("videoId")
+        }
+        if (videoId.isNullOrBlank()) {
+            videoId = renderer.optJSONObject("navigationEndpoint")
+                ?.optJSONObject("watchEndpoint")
+                ?.optString("videoId")
+        }
+        if (videoId.isNullOrBlank()) {
+            videoId = renderer.optJSONObject("overlay")
+                ?.optJSONObject("musicItemThumbnailOverlayRenderer")
+                ?.optJSONObject("content")
+                ?.optJSONObject("musicPlayButtonRenderer")
+                ?.optJSONObject("playNavigationEndpoint")
+                ?.optJSONObject("watchEndpoint")
+                ?.optString("videoId")
         }
 
         val flexColumns = renderer.optJSONArray("flexColumns") ?: return null

@@ -7,8 +7,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +20,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.lastOrNull
 import kotlinx.coroutines.flow.map
 import org.nov0caina.sounder.online.OnlineSettings
+import org.nov0caina.sounder.online.cache.CategoryResultsSnapshotCache
 import org.nov0caina.sounder.online.cache.StreamingCacheManager
 import org.nov0caina.sounder.online.db.RecentArtistEntity
 import org.nov0caina.sounder.online.db.RecentArtistsDao
@@ -28,6 +31,8 @@ import org.nov0caina.sounder.online.model.AudioQuality
 import org.nov0caina.sounder.online.model.OnlineAlbumDetail
 import org.nov0caina.sounder.online.model.OnlineArtistDetail
 import org.nov0caina.sounder.online.model.OnlineSearchResult
+import org.nov0caina.sounder.online.model.OnlineSearchSuggestionEntity
+import org.nov0caina.sounder.online.model.OnlineSearchSuggestions
 import org.nov0caina.sounder.online.model.OnlineTrack
 import org.nov0caina.sounder.online.model.RecentArtist
 import org.nov0caina.sounder.online.model.StreamInfo
@@ -45,6 +50,8 @@ interface OnlineMusicRepository {
     val isSearching: StateFlow<Boolean>
 
     suspend fun search(query: String): List<OnlineTrack>
+    suspend fun prewarmMoodsDirectory() {}
+    suspend fun getSearchSuggestions(query: String): OnlineSearchSuggestions = OnlineSearchSuggestions.EMPTY
     suspend fun searchCategorized(query: String): OnlineSearchResult
     suspend fun searchCategorized(query: String, isCategory: Boolean): OnlineSearchResult =
         searchCategorized(query)
@@ -94,6 +101,7 @@ class OnlineMusicRepositoryImpl @Inject constructor(
     private val recentArtistsDao: RecentArtistsDao? = null,
     private val settings: OnlineSettings? = null,
     private val streamingCacheManager: StreamingCacheManager? = null,
+    private val categorySnapshotCache: CategoryResultsSnapshotCache? = null,
 ) : OnlineMusicRepository {
 
     private val _searchResults = MutableStateFlow<List<OnlineTrack>>(emptyList())
@@ -248,6 +256,7 @@ class OnlineMusicRepositoryImpl @Inject constructor(
     private val albumDetailCache = BoundedTtlCache<String, OnlineAlbumDetail>(48, ALBUM_CACHE_TTL_MS)
     private val homeFeedCache = BoundedTtlCache<String, org.nov0caina.sounder.online.model.HomeFeedData>(16, HOME_FEED_CACHE_TTL_MS)
     private val querySongsCache = BoundedTtlCache<String, List<OnlineTrack>>(64, QUERY_SONGS_CACHE_TTL_MS)
+    private val searchSuggestionsCache = BoundedTtlCache<String, OnlineSearchSuggestions>(64, SEARCH_SUGGESTIONS_CACHE_TTL_MS)
     private val streamInfoCache = BoundedTtlCache<String, StreamInfo>(128, DEFAULT_STREAM_TTL_MS)
     private val lastResolvedStreamUrls = BoundedTtlCache<String, String>(128, DEFAULT_STREAM_TTL_MS)
     private val radioCache = BoundedTtlCache<String, List<OnlineTrack>>(48, RADIO_CACHE_TTL_MS)
@@ -255,6 +264,7 @@ class OnlineMusicRepositoryImpl @Inject constructor(
 
     private val inFlightCategorizedSearch = ConcurrentHashMap<String, CompletableDeferred<OnlineSearchResult>>()
     private val inFlightQuerySongs = ConcurrentHashMap<String, CompletableDeferred<List<OnlineTrack>>>()
+    private val inFlightSearchSuggestions = ConcurrentHashMap<String, CompletableDeferred<OnlineSearchSuggestions>>()
     private val inFlightArtistBrowse = ConcurrentHashMap<String, CompletableDeferred<OnlineArtistDetail>>()
     private val inFlightArtistOverview = ConcurrentHashMap<String, CompletableDeferred<OnlineArtistDetail>>()
     private val inFlightAlbumBrowse = ConcurrentHashMap<String, CompletableDeferred<OnlineAlbumDetail>>()
@@ -270,6 +280,35 @@ class OnlineMusicRepositoryImpl @Inject constructor(
 
     override suspend fun search(query: String): List<OnlineTrack> {
         return searchCategorized(query).tracks
+    }
+
+    override suspend fun prewarmMoodsDirectory() {
+        client.prewarmMoodsDirectory()
+    }
+
+    override suspend fun getSearchSuggestions(query: String): OnlineSearchSuggestions {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return OnlineSearchSuggestions.EMPTY
+        val cacheKey = "${java.util.Locale.getDefault().language.lowercase()}|${trimmed.lowercase()}"
+        searchSuggestionsCache.get(cacheKey)?.let { return it }
+        return coalesce(inFlightSearchSuggestions, cacheKey) {
+            searchSuggestionsCache.get(cacheKey)?.let { return@coalesce it }
+            try {
+                val result = client.fetchSearchSuggestions(trimmed)
+                result.entities
+                    .filterIsInstance<OnlineSearchSuggestionEntity.Song>()
+                    .forEach { cacheTrack(it.track) }
+                if (!result.isEmpty) {
+                    searchSuggestionsCache.put(cacheKey, result)
+                }
+                result
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                L.d(e, "Failed to fetch search suggestions for: %s", trimmed)
+                OnlineSearchSuggestions.EMPTY
+            }
+        }
     }
 
     override suspend fun queryCategorized(query: String): OnlineSearchResult =
@@ -379,22 +418,41 @@ class OnlineMusicRepositoryImpl @Inject constructor(
             _categorizedResults.value = OnlineSearchResult()
         }
         return try {
-            var finalResult = OnlineSearchResult()
-            var clearedSearching = false
-            client.searchCategorizedProgressive(query, isCategory = isCategory).collect { emission ->
-                finalResult = emission
-                emission.tracks.forEach(::cacheTrack)
-                if (activeSearchSeq.get() == requestId) {
-                    _searchResults.value = emission.tracks
-                    _categorizedResults.value = emission
-                    if (!clearedSearching && (emission.tracks.isNotEmpty() || emission.artists.isNotEmpty())) {
-                        clearedSearching = true
-                        _isSearching.value = false
+            if (isCategory && !forceRefresh && categorySnapshotCache != null) {
+                val diskCached = withContext(Dispatchers.IO) {
+                    categorySnapshotCache.readFresh(cacheKey, clockMs())
+                }
+                if (diskCached != null) {
+                    diskCached.tracks.forEach(::cacheTrack)
+                    searchCache.put(cacheKey, diskCached)
+                    if (activeSearchSeq.get() == requestId) {
+                        _searchResults.value = diskCached.tracks
+                        _categorizedResults.value = diskCached
                     }
+                    return diskCached
+                }
+            } else if (isCategory && forceRefresh && categorySnapshotCache != null) {
+                withContext(Dispatchers.IO) {
+                    categorySnapshotCache.remove(cacheKey)
                 }
             }
-            if (finalResult.tracks.isNotEmpty() || finalResult.artists.isNotEmpty()) {
+
+            val finalResult = client
+                .searchCategorizedProgressive(query, isCategory = isCategory)
+                .lastOrNull() ?: OnlineSearchResult()
+            finalResult.tracks.forEach(::cacheTrack)
+            val hasResults = finalResult.tracks.isNotEmpty() || finalResult.artists.isNotEmpty()
+            if (hasResults) {
                 searchCache.put(cacheKey, finalResult)
+            }
+            if (activeSearchSeq.get() == requestId) {
+                _searchResults.value = finalResult.tracks
+                _categorizedResults.value = finalResult
+            }
+            if (isCategory && hasResults && categorySnapshotCache != null) {
+                withContext(Dispatchers.IO) {
+                    categorySnapshotCache.write(cacheKey, finalResult, clockMs())
+                }
             }
             finalResult
         } catch (e: CancellationException) {
@@ -731,6 +789,7 @@ class OnlineMusicRepositoryImpl @Inject constructor(
         const val SEARCH_CACHE_TTL_MS = 10L * 60L * 1000L
         const val QUICK_SEARCH_CACHE_TTL_MS = 5L * 60L * 1000L
         const val QUERY_SONGS_CACHE_TTL_MS = 5L * 60L * 1000L
+        const val SEARCH_SUGGESTIONS_CACHE_TTL_MS = 5L * 60L * 1000L
         const val ARTIST_CACHE_TTL_MS = 10L * 60L * 1000L
         const val ALBUM_CACHE_TTL_MS = 15L * 60L * 1000L
         const val HOME_FEED_CACHE_TTL_MS = 15L * 60L * 1000L
