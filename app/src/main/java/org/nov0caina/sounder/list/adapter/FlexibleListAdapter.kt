@@ -113,6 +113,103 @@ sealed interface UpdateInstructions {
 }
 
 /**
+ * Validates structural [UpdateInstructions] against [oldSize] and [newSize] before dispatching
+ * incremental RecyclerView notifications. When an instruction is stale or conflated across rapid
+ * queue/list transitions (e.g., an [UpdateInstructions.Add] whose delta does not match the adapter's
+ * current item count), falls back to [UpdateInstructions.Replace] from index 0 so RecyclerView's
+ * internal adapter position state cannot become inconsistent.
+ */
+internal fun resolveSafeUpdateInstructions(
+    oldSize: Int,
+    newSize: Int,
+    instructions: UpdateInstructions?,
+): UpdateInstructions? =
+    when (instructions) {
+        is UpdateInstructions.Add -> {
+            if (
+                instructions.size > 0 &&
+                    instructions.at in 0..oldSize &&
+                    newSize == oldSize + instructions.size
+            ) {
+                instructions
+            } else {
+                L.w(
+                    "Inconsistent Add(at=%d, size=%d) for %d -> %d items; falling back to Replace(0)",
+                    instructions.at,
+                    instructions.size,
+                    oldSize,
+                    newSize,
+                )
+                UpdateInstructions.Replace(0)
+            }
+        }
+        is UpdateInstructions.Remove -> {
+            if (
+                instructions.size > 0 &&
+                    instructions.at in 0 until oldSize &&
+                    instructions.at + instructions.size <= oldSize &&
+                    newSize == oldSize - instructions.size
+            ) {
+                instructions
+            } else {
+                L.w(
+                    "Inconsistent Remove(at=%d, size=%d) for %d -> %d items; falling back to Replace(0)",
+                    instructions.at,
+                    instructions.size,
+                    oldSize,
+                    newSize,
+                )
+                UpdateInstructions.Replace(0)
+            }
+        }
+        is UpdateInstructions.Move -> {
+            if (
+                oldSize == newSize &&
+                    instructions.from in 0 until oldSize &&
+                    instructions.to in 0 until newSize
+            ) {
+                instructions
+            } else {
+                L.w(
+                    "Inconsistent Move(from=%d, to=%d) for %d -> %d items; falling back to Replace(0)",
+                    instructions.from,
+                    instructions.to,
+                    oldSize,
+                    newSize,
+                )
+                UpdateInstructions.Replace(0)
+            }
+        }
+        is UpdateInstructions.Replace -> {
+            if (instructions.from in 0..oldSize && instructions.from in 0..newSize) {
+                instructions
+            } else {
+                L.w(
+                    "Inconsistent Replace(from=%d) for %d -> %d items; falling back to Replace(0)",
+                    instructions.from,
+                    oldSize,
+                    newSize,
+                )
+                UpdateInstructions.Replace(0)
+            }
+        }
+        is UpdateInstructions.Silent -> {
+            if (oldSize == newSize) {
+                instructions
+            } else {
+                L.w(
+                    "Inconsistent Silent for %d -> %d items; falling back to Replace(0)",
+                    oldSize,
+                    newSize,
+                )
+                UpdateInstructions.Replace(0)
+            }
+        }
+        is UpdateInstructions.Diff,
+        null -> instructions
+    }
+
+/**
  * Vendor of AsyncListDiffer with more flexible update functionality.
  *
  * @author Alexander Capehart (OxygenCobalt)
@@ -141,29 +238,33 @@ private class FlexibleListDiffer<T>(
     fun update(newList: List<T>, instructions: UpdateInstructions?, callback: (() -> Unit)?) {
         // incrementing generation means any currently-running diffs are discarded when they finish
         val runGeneration = ++maxScheduledGeneration
-        when (instructions) {
+        val oldSize = currentList.size
+        when (val safeInstructions = resolveSafeUpdateInstructions(oldSize, newList.size, instructions)) {
             is UpdateInstructions.Replace -> {
-                updateCallback.onRemoved(instructions.from, currentList.size - instructions.from)
+                val removeCount = oldSize - safeInstructions.from
+                val insertCount = newList.size - safeInstructions.from
                 currentList = newList
-                if (newList.lastIndex >= instructions.from) {
-                    // Need to re-insert the new data.
-                    updateCallback.onInserted(instructions.from, newList.size - instructions.from)
+                if (removeCount > 0) {
+                    updateCallback.onRemoved(safeInstructions.from, removeCount)
+                }
+                if (insertCount > 0) {
+                    updateCallback.onInserted(safeInstructions.from, insertCount)
                 }
                 callback?.invoke()
             }
             is UpdateInstructions.Add -> {
                 currentList = newList
-                updateCallback.onInserted(instructions.at, instructions.size)
+                updateCallback.onInserted(safeInstructions.at, safeInstructions.size)
                 callback?.invoke()
             }
             is UpdateInstructions.Move -> {
                 currentList = newList
-                updateCallback.onMoved(instructions.from, instructions.to)
+                updateCallback.onMoved(safeInstructions.from, safeInstructions.to)
                 callback?.invoke()
             }
             is UpdateInstructions.Remove -> {
                 currentList = newList
-                updateCallback.onRemoved(instructions.at, instructions.size)
+                updateCallback.onRemoved(safeInstructions.at, safeInstructions.size)
                 callback?.invoke()
             }
             is UpdateInstructions.Silent -> {

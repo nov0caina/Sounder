@@ -153,4 +153,42 @@ class ConcatSectionAdapterTest {
         assertEquals(1, holder.children.size)
         assertSame(holder, sectionView.parent)
     }
+
+    @Test
+    fun failedRecycleWithTransientState_preservesParentUntilRebindOrDetach() {
+        val sectionView = FakeSectionView()
+        val controller = newController(sectionView, initiallyVisible = true)
+
+        val holder1 = FakeContainer(1)
+        controller.bind(holder1)
+        assertSame(holder1, sectionView.parent)
+        assertSame(holder1, controller.activeContainer)
+
+        // When RecyclerView calls onFailedToRecycleView because a child inside sectionView has
+        // transient state, onFailedRecycle must clear activeContainer WITHOUT detaching
+        // sectionView synchronously from holder1 (keeping transient state intact during
+        // recycleViewHolderInternal).
+        controller.onFailedRecycle(holder1)
+        assertNull(controller.activeContainer)
+        assertSame(holder1, sectionView.parent)
+        assertEquals(listOf(sectionView), holder1.children)
+
+        // Subsequent bind onto a fresh Holder 2 cleanly transfers sectionView out of the
+        // discarded Holder 1 into Holder 2.
+        val holder2 = FakeContainer(2)
+        controller.bind(holder2)
+        assertSame(holder2, sectionView.parent)
+        assertSame(holder2, controller.activeContainer)
+        assertTrue(holder1.children.isEmpty())
+        assertEquals(listOf(sectionView), holder2.children)
+
+        // If onFailedRecycle is followed directly by onDetachedFromRecyclerView without another
+        // bind, detachAll still releases sectionView cleanly from the discarded container.
+        controller.onFailedRecycle(holder2)
+        assertNull(controller.activeContainer)
+        assertSame(holder2, sectionView.parent)
+        controller.detachAll()
+        assertNull(sectionView.parent)
+        assertTrue(holder2.children.isEmpty())
+    }
 }

@@ -66,10 +66,22 @@ class QueueViewModel @Inject constructor(private val playbackManager: PlaybackSt
         this.index.value = index
     }
 
+    private fun emitQueueInstructions(next: UpdateInstructions) {
+        val merged =
+            if (_queueInstructions.flow.value == null) {
+                next
+            } else {
+                // Multiple structural queue updates occurred before UI consumption;
+                // a full Replace(0) prevents applying an incremental delta to a stale list.
+                UpdateInstructions.Replace(0)
+            }
+        _queueInstructions.put(merged)
+    }
+
     override fun onQueueChanged(queue: List<Song>, index: Int, change: QueueChange) {
         // Queue changed trivially due to item mo -> Diff queue, stay at current index.
         L.d("Updating queue display")
-        _queueInstructions.put(change.instructions)
+        emitQueueInstructions(change.instructions)
         _queue.value = queue
         if (change.type != QueueChange.Type.MAPPING) {
             // Index changed, make sure it remains updated without actually scrolling to it.
@@ -81,7 +93,7 @@ class QueueViewModel @Inject constructor(private val playbackManager: PlaybackSt
     override fun onQueueReordered(queue: List<Song>, index: Int, isShuffled: Boolean) {
         // Queue changed completely -> Replace queue, update index
         L.d("Queue changed completely, replacing queue and position")
-        _queueInstructions.put(UpdateInstructions.Replace(0))
+        emitQueueInstructions(UpdateInstructions.Replace(0))
         scrollTo.put(index)
         _queue.value = queue
         this.index.value = index
@@ -95,7 +107,7 @@ class QueueViewModel @Inject constructor(private val playbackManager: PlaybackSt
     ) {
         // Entirely new queue -> Replace queue, update index
         L.d("New playback, replacing queue and position")
-        _queueInstructions.put(UpdateInstructions.Replace(0))
+        emitQueueInstructions(UpdateInstructions.Replace(0))
         scrollTo.put(index)
         _queue.value = queue
         this.index.value = index

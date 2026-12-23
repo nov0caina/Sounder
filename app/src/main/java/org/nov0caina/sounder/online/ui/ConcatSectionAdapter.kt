@@ -70,6 +70,12 @@ internal class ConcatSectionSlotController<C : Any, V : Any>(
         }
     }
 
+    fun onFailedRecycle(container: C) {
+        if (activeContainer === container) {
+            activeContainer = null
+        }
+    }
+
     fun detachAll() {
         val currentParent = getParent(content)
         if (currentParent != null) {
@@ -149,12 +155,20 @@ internal class ConcatSectionAdapter(
     }
 
     override fun onFailedToRecycleView(holder: Holder): Boolean {
-        // Detach the singleton content view before RecyclerView discards this wrapper holder.
-        // MUST return false: AndroidX ConcatAdapterController.onFailedToRecycleView() removes
-        // the holder from mBinderLookup unconditionally before returning; returning true would
-        // cause RecyclerView to still invoke ConcatAdapter.onViewRecycled(holder) and crash with
-        // IllegalStateException("Cannot find wrapper for Holder...").
-        controller.recycle(holder.container)
+        // Mark the holder non-recyclable AND avoid detaching `view` synchronously here:
+        // 1) AndroidX ConcatAdapterController.onFailedToRecycleView() removes `holder` from
+        //    mBinderLookup unconditionally before returning.
+        // 2) Immediately afterward, RecyclerView$Recycler.recycleViewHolderInternal() checks
+        //    `if (forceRecycle || holder.isRecyclable())`. Detaching an animated `view` here would
+        //    clear `holder.container.hasTransientState()` back to false, flipping
+        //    `holder.isRecyclable()` to true and caching an unbound holder in `mCachedViews`
+        //    (which crashes later in ConcatAdapterController.onViewRecycled() or
+        //    onViewAttachedToWindow() with "Cannot find wrapper for Holder...").
+        // Setting `setIsRecyclable(false)` guarantees RecyclerView discards this wrapper holder;
+        // the next `onBindViewHolder()` or `onDetachedFromRecyclerView()` cleanly transfers or
+        // detaches `view` from the discarded container.
+        holder.setIsRecyclable(false)
+        controller.onFailedRecycle(holder.container)
         return false
     }
 

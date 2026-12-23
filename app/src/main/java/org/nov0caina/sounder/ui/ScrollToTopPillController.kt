@@ -7,6 +7,7 @@ import androidx.core.widget.NestedScrollView
 import androidx.dynamicanimation.animation.DynamicAnimation
 import androidx.dynamicanimation.animation.FloatValueHolder
 import androidx.dynamicanimation.animation.SpringAnimation
+import androidx.dynamicanimation.animation.SpringForce
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
 import org.nov0caina.sounder.R
@@ -34,12 +35,15 @@ class ScrollToTopPillController(
     private var manageNestedListener: Boolean = false
     private var lastAnimatedVisibility: Boolean = false
 
-    private val spatialSpringForce = Spatial.DEFAULT.resolve(pillView.context)
-    private val alphaSpringForce = Effect.FAST.resolve(pillView.context)
+    private val springForces =
+        createPillSpringForces(
+            spatialTemplate = Spatial.DEFAULT.resolve(pillView.context),
+            alphaTemplate = Effect.FAST.resolve(pillView.context),
+        )
 
     private val scaleAnim: SpringAnimation by lazy {
         SpringAnimation(FloatValueHolder(HIDDEN_SCALE)).apply {
-            spring = spatialSpringForce
+            spring = springForces.scale
             setMinimumVisibleChange(DynamicAnimation.MIN_VISIBLE_CHANGE_SCALE)
             addUpdateListener { _, value, _ -> pillView.scale = value }
             addEndListener { _, canceled, value, _ ->
@@ -50,7 +54,7 @@ class ScrollToTopPillController(
 
     private val translateAnim: SpringAnimation by lazy {
         SpringAnimation(FloatValueHolder(hiddenTranslationYPx)).apply {
-            spring = spatialSpringForce
+            spring = springForces.translation
             setMinimumVisibleChange(DynamicAnimation.MIN_VISIBLE_CHANGE_PIXELS)
             addUpdateListener { _, value, _ -> pillView.translationY = value }
         }
@@ -58,7 +62,7 @@ class ScrollToTopPillController(
 
     private val alphaAnim: SpringAnimation by lazy {
         SpringAnimation(FloatValueHolder(0f)).apply {
-            spring = alphaSpringForce
+            spring = springForces.alpha
             setMinimumVisibleChange(DynamicAnimation.MIN_VISIBLE_CHANGE_ALPHA)
             addUpdateListener { _, value, _ ->
                 pillView.alpha = value
@@ -230,4 +234,23 @@ class ScrollToTopPillController(
     private companion object {
         const val HIDDEN_SCALE = 0.90f
     }
+}
+
+internal data class PillSpringForces(
+    val scale: SpringForce,
+    val translation: SpringForce,
+    val alpha: SpringForce,
+)
+
+internal fun createPillSpringForces(
+    spatialTemplate: SpringForce,
+    alphaTemplate: SpringForce,
+): PillSpringForces {
+    fun SpringForce.copyIsolated(): SpringForce =
+        SpringForce().setStiffness(stiffness).setDampingRatio(dampingRatio)
+    return PillSpringForces(
+        scale = spatialTemplate.copyIsolated(),
+        translation = spatialTemplate.copyIsolated(),
+        alpha = alphaTemplate.copyIsolated(),
+    )
 }
