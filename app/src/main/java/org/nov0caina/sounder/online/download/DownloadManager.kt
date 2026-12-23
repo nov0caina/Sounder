@@ -177,7 +177,7 @@ class DownloadManager @Inject constructor(
                 val file = java.io.File(path)
                 val artistName = file.parentFile?.parentFile?.name ?: ""
                 val albumName = file.parentFile?.name ?: ""
-                val titleName = file.nameWithoutExtension
+                val titleName = parseDisplayTitleFromFileName(file.nameWithoutExtension, artistName)
                 val item = DownloadItem(
                     trackId = key,
                     title = titleName,
@@ -1230,6 +1230,34 @@ class DownloadManager @Inject constructor(
                 activeQueueKeys = activeKeys,
                 activeCount = activeCount,
             )
+        }
+
+        private val TRACK_NUMBER_PREFIX_REGEX = Regex("""^\d{1,3}\s*-\s+""")
+
+        /**
+         * Strips `DownloadWorker` filename prefixes (`"02 - Title"` or `"Artist - Title"`)
+         * when hydrating persisted local downloads so raw filename prefixes never surface in UI
+         * or break metadata deduplication.
+         */
+        internal fun parseDisplayTitleFromFileName(
+            fileNameWithoutExtension: String,
+            artistName: String = "",
+        ): String {
+            val trimmed = fileNameWithoutExtension.trim()
+            if (trimmed.isEmpty()) return ""
+            val withoutTrackNum = TRACK_NUMBER_PREFIX_REGEX.replaceFirst(trimmed, "").trim()
+            if (withoutTrackNum.isNotEmpty() && withoutTrackNum != trimmed) {
+                return withoutTrackNum
+            }
+            val cleanArtist = artistName.trim()
+            if (cleanArtist.isNotEmpty()) {
+                val artistPrefix = "$cleanArtist - "
+                if (trimmed.startsWith(artistPrefix, ignoreCase = true)) {
+                    val stripped = trimmed.substring(artistPrefix.length).trim()
+                    if (stripped.isNotEmpty()) return stripped
+                }
+            }
+            return trimmed
         }
 
         internal fun buildDownloadInputData(track: OnlineTrack) = workDataOf(

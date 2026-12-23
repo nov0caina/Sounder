@@ -405,4 +405,100 @@ class HomeFeedViewModelTest {
         assertEquals("Fresh Seed", resolvedArtist)
         assertEquals("Fresh Seed", snapshotCache.readFresh(nowMs + 10L, "es-MX")?.becauseYouListenArtist)
     }
+
+    @Test
+    fun warmSnapshotHydrationAwaitsSuspendingShelfComputationBeforeReleasingGate() = runTest {
+        val nowMs = 8_000_000L
+        snapshotCache.write(
+            HomeFeedSnapshot(
+                savedAtMs = nowMs - 5_000L,
+                locale = "es-MX",
+                becauseYouListenArtist = "Linkin Park",
+                becauseYouListenTracks = listOf(track("lp1", "Somewhere I Belong", "Linkin Park")),
+                multiSeedDiscoveryTracks = listOf(track("t1", "Forty Six & 2", "TOOL")),
+                favoriteArtistTracks = emptyList(),
+                heroTimeRadioTracks = listOf(track("lp1", "Somewhere I Belong", "Linkin Park")),
+                artistRecommendedAlbums = emptyList(),
+                recommendedPopularArtists = emptyList(),
+                feedData = sampleFeed("warm_atomic"),
+            )
+        )
+
+        val shelfComputeGate = CompletableDeferred<Unit>()
+        val events = mutableListOf<String>()
+        val coordinator = HomeStartupGateCoordinator(
+            timeoutMs = 4500L,
+            nowProvider = { nowMs },
+            localeProvider = { "es-MX" },
+        )
+
+        val job = launch {
+            coordinator.executeStartupLoad(
+                hasExistingData = false,
+                force = false,
+                insightsEnabled = true,
+                hasLocalSignals = true,
+                readFreshSnapshot = { snapshotCache.readFresh(nowMs = nowMs, expectedLocale = "es-MX") },
+                fetchCatalogFeed = { error("Warm snapshot must not call network") },
+                fetchPersonalization = { error("Warm snapshot must not call network") },
+                writeSnapshot = {},
+                onAwaitingPersonalizationChanged = { awaiting -> events.add("awaiting=$awaiting") },
+                onHydratedFromSnapshot = {
+                    events.add("hydrate_start")
+                    shelfComputeGate.await()
+                    events.add("shelves_committed")
+                },
+                onResolvedAtomic = { _, _ -> error("Should hydrate from snapshot") },
+            )
+        }
+
+        runCurrent()
+        // While shelf computation is suspended, gate MUST NOT have been released yet
+        assertEquals(listOf("hydrate_start"), events)
+
+        shelfComputeGate.complete(Unit)
+        job.join()
+
+        assertEquals(listOf("hydrate_start", "shelves_committed", "awaiting=false"), events)
+    }
+
+    @Test
+    fun coldStartAwaitsSuspendingShelfComputationBeforeReleasingGate() = runTest {
+        val nowMs = 9_000_000L
+        val shelfComputeGate = CompletableDeferred<Unit>()
+        val events = mutableListOf<String>()
+        val coordinator = HomeStartupGateCoordinator(
+            timeoutMs = 4500L,
+            nowProvider = { nowMs },
+            localeProvider = { "es-MX" },
+        )
+
+        val job = launch {
+            coordinator.executeStartupLoad(
+                hasExistingData = false,
+                force = false,
+                insightsEnabled = true,
+                hasLocalSignals = true,
+                readFreshSnapshot = { null },
+                fetchCatalogFeed = { sampleFeed("cold_atomic") },
+                fetchPersonalization = { samplePersonal("Deftones") },
+                writeSnapshot = {},
+                onAwaitingPersonalizationChanged = { awaiting -> events.add("awaiting=$awaiting") },
+                onHydratedFromSnapshot = {},
+                onResolvedAtomic = { _, _ ->
+                    events.add("resolve_start")
+                    shelfComputeGate.await()
+                    events.add("shelves_committed")
+                },
+            )
+        }
+
+        runCurrent()
+        assertEquals(listOf("awaiting=true", "resolve_start"), events)
+
+        shelfComputeGate.complete(Unit)
+        job.join()
+
+        assertEquals(listOf("awaiting=true", "resolve_start", "shelves_committed", "awaiting=false"), events)
+    }
 }

@@ -69,8 +69,6 @@ import org.nov0caina.sounder.playback.ui.loadWithPairedGlow
 import org.nov0caina.sounder.InnerDirections
 import org.nov0caina.sounder.home.HomeViewModel
 import org.nov0caina.sounder.list.ListViewModel
-import org.nov0caina.sounder.list.menu.Menu
-import org.nov0caina.sounder.music.PlaylistDecision
 import org.nov0caina.sounder.playback.PlaySong
 import org.nov0caina.sounder.support.SupportBottomSheetDialogFragment
 import org.nov0caina.sounder.support.SupportLinks
@@ -656,13 +654,18 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
             }
         }
 
+        var sawIndexingCompleted = false
         collect(musicModel.indexingState) { state ->
+            if (state is IndexingState.Completed) {
+                sawIndexingCompleted = true
+            }
             if (state !is IndexingState.Completed && state != null) return@collect
             trendingTracksAdapter?.refreshTrackStates()
             quickPicksAdapter?.refreshTrackStates()
             becauseYouListenAdapter?.refreshTrackStates()
             offlineBackupAdapter?.refreshTrackStates()
-            if (state == null) {
+            if (state == null && sawIndexingCompleted) {
+                sawIndexingCompleted = false
                 feedModel.refreshPersonalizationState()
             }
         }
@@ -682,24 +685,6 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
 
         collect(feedModel.loadingTrackId) {
             updateLoadingState()
-        }
-
-        collect(listModel.menu.flow) { menu ->
-            if (menu is Menu.ForSong) {
-                findNavController().navigateSafe(
-                    InnerDirections.actionGlobalSongMenu(menu.parcel)
-                )
-            }
-        }
-
-        collect(musicModel.playlistDecision.flow) { decision ->
-            if (decision is PlaylistDecision.Add) {
-                findNavController().navigateSafe(
-                    InnerDirections.actionGlobalAddToPlaylist(
-                        decision.songs.map { it.uid }.toTypedArray()
-                    )
-                )
-            }
         }
     }
 
@@ -964,11 +949,17 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
         }
 
         val targetRotation = if (isExpanded) 180f else 0f
-        sections.trendingTracksToggleChevron.animate()
-            .rotation(targetRotation)
-            .setDuration(250)
-            .setInterpolator(AccelerateDecelerateInterpolator())
-            .start()
+        val chevron = sections.trendingTracksToggleChevron
+        if (!chevron.isLaidOut || chevron.rotation == targetRotation) {
+            chevron.animate().cancel()
+            chevron.rotation = targetRotation
+        } else {
+            chevron.animate()
+                .rotation(targetRotation)
+                .setDuration(250)
+                .setInterpolator(AccelerateDecelerateInterpolator())
+                .start()
+        }
 
         trendingTracksAdapter?.submitList(tracksToShow) {
             revealContent()
@@ -1499,7 +1490,7 @@ class HomeFeedFragment : ViewBindingFragment<FragmentHomeFeedBinding>(), Scrolla
             return
         }
 
-        if (!hasData) {
+        if (!hasData || feedModel.isAwaitingInitialPersonalization.value) {
             updateViewState(data, feedModel.isLoading.value, isOffline, feedModel.error.value)
             return
         }

@@ -191,14 +191,14 @@ internal class HomeStartupGateCoordinator(
         fetchPersonalization: suspend () -> HomePersonalizationPayload?,
         writeSnapshot: suspend (HomeFeedSnapshot) -> Unit,
         onAwaitingPersonalizationChanged: (Boolean) -> Unit,
-        onHydratedFromSnapshot: (HomeFeedSnapshot) -> Unit,
-        onResolvedAtomic: (HomeFeedData, HomePersonalizationPayload?) -> Unit,
+        onHydratedFromSnapshot: suspend (HomeFeedSnapshot) -> Unit,
+        onResolvedAtomic: suspend (HomeFeedData, HomePersonalizationPayload?) -> Unit,
         onStaleWhileRevalidateRefresh: (() -> Unit)? = null,
     ) {
         if (!insightsEnabled || !hasLocalSignals) {
-            onAwaitingPersonalizationChanged(false)
             val feed = fetchCatalogFeed()
             onResolvedAtomic(feed, null)
+            onAwaitingPersonalizationChanged(false)
             return
         }
 
@@ -542,8 +542,12 @@ class HomeFeedViewModel @Inject constructor(
         }
     }
 
+    private fun isStartupGateActive(): Boolean =
+        loadFeedJob?.isActive == true && _isAwaitingInitialPersonalization.value
+
     /** Re-evaluates privacy-aware personalization widgets (e.g. after returning from Settings). */
     fun refreshPersonalizationState() {
+        if (isStartupGateActive()) return
         val nowMs = System.currentTimeMillis()
         lastPersonalizationInsightsEnabled = onlineSettings.enableLocalListeningInsights
         lastPersonalizationTimeBucket = PlaybackRecord.currentContext(nowMs)
@@ -560,6 +564,7 @@ class HomeFeedViewModel @Inject constructor(
      * or current time-of-day / day-of-week bucket actually changed since the last render.
      */
     fun refreshPersonalizationStateIfNeeded() {
+        if (isStartupGateActive()) return
         val insightsEnabled = onlineSettings.enableLocalListeningInsights
         val bucket = PlaybackRecord.currentContext(System.currentTimeMillis())
         if (
@@ -571,7 +576,7 @@ class HomeFeedViewModel @Inject constructor(
     }
 
     private fun refreshBecauseYouListen(records: List<PlaybackRecord>) {
-        if (loadFeedJob?.isActive == true && _isAwaitingInitialPersonalization.value) {
+        if (isStartupGateActive()) {
             return
         }
         val insightsEnabled = onlineSettings.enableLocalListeningInsights
@@ -1269,16 +1274,16 @@ class HomeFeedViewModel @Inject constructor(
                         )
                         applyPersonalizationPayload(hydratedPayload)
                         currentLoadedCategory = null
+                        computeAndApplyQuickAccessAndSections(snapshot.feedData, signals.records)
                         _feedData.value = snapshot.feedData
-                        rebuildQuickAccess(snapshot.feedData, signals.records)
                     },
                     onResolvedAtomic = { feed, personal ->
                         if (personal != null) {
                             applyPersonalizationPayload(personal)
                         }
                         currentLoadedCategory = null
+                        computeAndApplyQuickAccessAndSections(feed, signals.records)
                         _feedData.value = feed
-                        rebuildQuickAccess(feed, signals.records)
                         if (personal == null && !signals.hasAnySignals) {
                             refreshBecauseYouListen(signals.records)
                         }
@@ -1352,7 +1357,6 @@ class HomeFeedViewModel @Inject constructor(
                     val personal = personalDeferred.await()
                     if (currentLoadedCategory != null) return@coroutineScope
                     if (personal != null) {
-                        applyPersonalizationPayload(personal)
                         val snapshot = HomeFeedSnapshot(
                             savedAtMs = nowMs,
                             locale = HomeFeedSnapshotCache.currentLocaleKey(),
@@ -1366,12 +1370,9 @@ class HomeFeedViewModel @Inject constructor(
                             feedData = feed,
                         )
                         if (snapshot.hasPersonalizedContent()) {
+                            // Persist silently for the next launch without reshuffling visible shelves.
                             withContext(Dispatchers.IO) { snapshotCache.write(snapshot) }
                         }
-                    }
-                    if (feed.trendingTracks.isNotEmpty() || feed.trendingAlbums.isNotEmpty() || feed.popularArtists.isNotEmpty()) {
-                        _feedData.value = feed
-                        rebuildQuickAccess(feed, _recentRecords.value.ifEmpty { signals.records })
                     }
                 }
             } catch (e: CancellationException) {
@@ -1396,6 +1397,22 @@ class HomeFeedViewModel @Inject constructor(
         records: List<PlaybackRecord> = _recentRecords.value,
         debounceMs: Long = 0L,
     ) {
+        if (isStartupGateActive()) return
+        quickAccessRebuildJob?.cancel()
+        personalizedSectionsRebuildJob?.cancel()
+        quickAccessRebuildJob = viewModelScope.launch {
+            if (debounceMs > 0L) delay(debounceMs)
+            if (isStartupGateActive()) return@launch
+            computeAndApplyQuickAccessAndSections(feed, records)
+        }
+    }
+
+    private suspend fun computeAndApplyQuickAccessAndSections(
+        feed: HomeFeedData,
+        records: List<PlaybackRecord>,
+    ) {
+        quickAccessRebuildJob?.cancel()
+        personalizedSectionsRebuildJob?.cancel()
         val favoritesHeaderTitle = context.getString(org.nov0caina.sounder.R.string.home_quick_favorites)
         val favoritesHeaderSubtitle = context.getString(org.nov0caina.sounder.R.string.lbl_favorites_playlist)
         val favTracks = collectAllFavoritedTracks()
@@ -1407,111 +1424,105 @@ class HomeFeedViewModel @Inject constructor(
         val artistRecommendedAlbums = _artistRecommendedAlbums.value
         val heroTimeRadioTracks = _heroTimeRadioTracks.value
         val multiSeedDiscoveryTracks = _multiSeedDiscoveryTracks.value
-
-        quickAccessRebuildJob?.cancel()
-        personalizedSectionsRebuildJob?.cancel()
-        quickAccessRebuildJob = viewModelScope.launch {
-            if (debounceMs > 0L) delay(debounceMs)
-            val nowMs = System.currentTimeMillis()
-            val (currentTimeOfDay, currentDayOfWeek) = PlaybackRecord.currentContext(nowMs)
-            lastPersonalizationInsightsEnabled = insightsEnabled
-            lastPersonalizationTimeBucket = currentTimeOfDay to currentDayOfWeek
-            val (quickAccessList, sections) = withContext(Dispatchers.Default) {
-                val combinedSnapshot =
-                    if (insightsEnabled && (records.isNotEmpty() || favTracks.isNotEmpty() || downloadedTracks.isNotEmpty())) {
-                        OnDeviceAffinityEngine.buildSnapshot(
-                            records = records,
-                            favoritedTracks = favTracks,
-                            downloadedTracks = downloadedTracks,
-                            nowMs = nowMs,
-                            currentTimeOfDay = currentTimeOfDay,
-                            currentDayOfWeek = currentDayOfWeek,
-                            insightsEnabled = true,
-                            exclusionFilter = exclusionFilter,
-                        )
-                    } else {
-                        null
-                    }
-                val recordsOnlySnapshot =
-                    if (insightsEnabled && records.isNotEmpty()) {
-                        OnDeviceAffinityEngine.buildSnapshot(
-                            records = records,
-                            nowMs = nowMs,
-                            currentTimeOfDay = currentTimeOfDay,
-                            currentDayOfWeek = currentDayOfWeek,
-                            insightsEnabled = true,
-                            exclusionFilter = exclusionFilter,
-                        )
-                    } else {
-                        null
-                    }
-
-                val qaList = buildList {
-                    add(
-                        QuickAccessItem(
-                            id = "quick_favorites",
-                            title = favoritesHeaderTitle,
-                            subtitle = favoritesHeaderSubtitle,
-                            iconRes = org.nov0caina.sounder.R.drawable.ic_favorite_24,
-                            isFavorites = true,
-                        )
-                    )
-                    val selectedTracks = scoreAndSelectQuickAccessTracks(
+        val nowMs = System.currentTimeMillis()
+        val (currentTimeOfDay, currentDayOfWeek) = PlaybackRecord.currentContext(nowMs)
+        lastPersonalizationInsightsEnabled = insightsEnabled
+        lastPersonalizationTimeBucket = currentTimeOfDay to currentDayOfWeek
+        val (quickAccessList, sections) = withContext(Dispatchers.Default) {
+            val combinedSnapshot =
+                if (insightsEnabled && (records.isNotEmpty() || favTracks.isNotEmpty() || downloadedTracks.isNotEmpty())) {
+                    OnDeviceAffinityEngine.buildSnapshot(
                         records = records,
-                        feed = feed,
-                        currentTimeOfDay = currentTimeOfDay,
-                        currentDayOfWeek = currentDayOfWeek,
-                        insightsEnabled = insightsEnabled,
-                        maxTracks = 5,
-                        exclusionFilter = exclusionFilter,
                         favoritedTracks = favTracks,
                         downloadedTracks = downloadedTracks,
                         nowMs = nowMs,
-                        precomputedSnapshot = combinedSnapshot,
-                    ).map(::enrichTrackArtwork)
-                    for (track in selectedTracks) {
-                        add(
-                            QuickAccessItem(
-                                id = "track_${track.id}",
-                                title = track.title,
-                                subtitle = track.artist,
-                                imageUrl = track.artworkUrl,
-                                track = track,
-                            )
-                        )
-                    }
+                        currentTimeOfDay = currentTimeOfDay,
+                        currentDayOfWeek = currentDayOfWeek,
+                        insightsEnabled = true,
+                        exclusionFilter = exclusionFilter,
+                    )
+                } else {
+                    null
                 }
-                val quickAccessTrackIds = qaList
-                    .mapNotNull { it.track?.id }
-                    .filter { it.isNotBlank() }
-                    .toSet()
+            val recordsOnlySnapshot =
+                if (insightsEnabled && records.isNotEmpty()) {
+                    OnDeviceAffinityEngine.buildSnapshot(
+                        records = records,
+                        nowMs = nowMs,
+                        currentTimeOfDay = currentTimeOfDay,
+                        currentDayOfWeek = currentDayOfWeek,
+                        insightsEnabled = true,
+                        exclusionFilter = exclusionFilter,
+                    )
+                } else {
+                    null
+                }
 
-                val sections = computePersonalizedSectionsOffMain(
-                    feed = feed,
+            val qaList = buildList {
+                add(
+                    QuickAccessItem(
+                        id = "quick_favorites",
+                        title = favoritesHeaderTitle,
+                        subtitle = favoritesHeaderSubtitle,
+                        iconRes = org.nov0caina.sounder.R.drawable.ic_favorite_24,
+                        isFavorites = true,
+                    )
+                )
+                val selectedTracks = scoreAndSelectQuickAccessTracks(
                     records = records,
-                    quickAccessTracks = qaList.mapNotNull { it.track },
-                    quickAccessTrackIds = quickAccessTrackIds,
-                    becauseYouListenTracks = becauseYouListenTracks,
-                    favoriteArtistTracks = favoriteArtistTracks,
-                    artistRecommendedAlbums = artistRecommendedAlbums,
-                    heroTimeRadioTracks = heroTimeRadioTracks,
-                    multiSeedDiscoveryTracks = multiSeedDiscoveryTracks,
-                    favTracks = favTracks,
-                    downloadedTracks = downloadedTracks,
-                    insightsEnabled = insightsEnabled,
-                    exclusionFilter = exclusionFilter,
+                    feed = feed,
                     currentTimeOfDay = currentTimeOfDay,
                     currentDayOfWeek = currentDayOfWeek,
+                    insightsEnabled = insightsEnabled,
+                    maxTracks = 5,
+                    exclusionFilter = exclusionFilter,
+                    favoritedTracks = favTracks,
+                    downloadedTracks = downloadedTracks,
                     nowMs = nowMs,
-                    recordsOnlySnapshot = recordsOnlySnapshot,
-                    combinedSnapshot = combinedSnapshot,
-                )
-                qaList to sections
+                    precomputedSnapshot = combinedSnapshot,
+                ).map(::enrichTrackArtwork)
+                for (track in selectedTracks) {
+                    add(
+                        QuickAccessItem(
+                            id = "track_${track.id}",
+                            title = track.title,
+                            subtitle = track.artist,
+                            imageUrl = track.artworkUrl,
+                            track = track,
+                        )
+                    )
+                }
             }
+            val quickAccessTrackIds = qaList
+                .mapNotNull { it.track?.id }
+                .filter { it.isNotBlank() }
+                .toSet()
 
-            _quickAccessItems.value = quickAccessList
-            applyPersonalizedSectionsResult(sections)
+            val sections = computePersonalizedSectionsOffMain(
+                feed = feed,
+                records = records,
+                quickAccessTracks = qaList.mapNotNull { it.track },
+                quickAccessTrackIds = quickAccessTrackIds,
+                becauseYouListenTracks = becauseYouListenTracks,
+                favoriteArtistTracks = favoriteArtistTracks,
+                artistRecommendedAlbums = artistRecommendedAlbums,
+                heroTimeRadioTracks = heroTimeRadioTracks,
+                multiSeedDiscoveryTracks = multiSeedDiscoveryTracks,
+                favTracks = favTracks,
+                downloadedTracks = downloadedTracks,
+                insightsEnabled = insightsEnabled,
+                exclusionFilter = exclusionFilter,
+                currentTimeOfDay = currentTimeOfDay,
+                currentDayOfWeek = currentDayOfWeek,
+                nowMs = nowMs,
+                recordsOnlySnapshot = recordsOnlySnapshot,
+                combinedSnapshot = combinedSnapshot,
+            )
+            qaList to sections
         }
+
+        _quickAccessItems.value = quickAccessList
+        applyPersonalizedSectionsResult(sections)
     }
 
     private fun rebuildPersonalizedFeedSections(
