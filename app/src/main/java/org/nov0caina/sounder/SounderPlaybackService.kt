@@ -153,6 +153,23 @@ class SounderPlaybackService :
             private set
 
         const val INTENT_KEY_START_ID = BuildConfig.APPLICATION_ID + ".service.START_ID"
+
+        fun startFromActivity(context: Context): Boolean {
+            return try {
+                context.startService(
+                    Intent(context, SounderPlaybackService::class.java)
+                        .setAction(ACTION_START)
+                        .putExtra(INTENT_KEY_START_ID, IntegerTable.START_ID_ACTIVITY)
+                )
+                true
+            } catch (e: IllegalStateException) {
+                Timber.w(e, "Unable to start SounderPlaybackService while app is backgrounded")
+                false
+            } catch (e: SecurityException) {
+                Timber.w(e, "SecurityException starting SounderPlaybackService")
+                false
+            }
+        }
     }
 }
 

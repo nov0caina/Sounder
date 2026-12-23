@@ -69,6 +69,9 @@ interface PlaybackStateManager {
     /** The audio session ID of the internal player. Null if no internal player exists. */
     val currentAudioSessionId: Int?
 
+    /** Whether a [PlaybackStateHolder] is currently registered and attached to this manager. */
+    val hasStateHolder: Boolean
+
     /**
      * Add a [Listener] to this instance. This can be used to receive changes in the playback state.
      * Will immediately invoke [Listener] methods to initialize the instance with the current state.
@@ -368,6 +371,7 @@ class PlaybackStateManagerImpl @Inject constructor() : PlaybackStateManager {
             rawQueue = RawQueue.nil(),
         )
     @Volatile private var stateHolder: PlaybackStateHolder? = null
+    @Volatile private var pendingCommand: PlaybackCommand? = null
     @Volatile private var pendingDeferredPlayback: DeferredPlayback? = null
     @Volatile private var isInitialized = false
 
@@ -394,6 +398,9 @@ class PlaybackStateManagerImpl @Inject constructor() : PlaybackStateManager {
 
     override val currentAudioSessionId: Int?
         get() = stateHolder?.audioSessionId
+
+    override val hasStateHolder: Boolean
+        get() = stateHolder != null
 
     @Synchronized
     override fun addListener(listener: Listener) {
@@ -429,6 +436,17 @@ class PlaybackStateManagerImpl @Inject constructor() : PlaybackStateManager {
         }
 
         this.stateHolder = stateHolder
+        val queuedCommand = pendingCommand
+        if (queuedCommand != null) {
+            pendingCommand = null
+            if (pendingDeferredPlayback is DeferredPlayback.RestoreState) {
+                pendingDeferredPlayback = null
+            }
+            L.d("Executing pending playback command on state holder attach: $queuedCommand")
+            isInitialized = true
+            stateHolder.newPlayback(queuedCommand)
+            return
+        }
         if (isInitialized && currentSong != null) {
             stateHolder.applySavedState(
                 stateMirror.parent,
@@ -457,7 +475,13 @@ class PlaybackStateManagerImpl @Inject constructor() : PlaybackStateManager {
 
     @Synchronized
     override fun play(command: PlaybackCommand) {
-        val stateHolder = stateHolder ?: return
+        val stateHolder = stateHolder
+        if (stateHolder == null) {
+            L.d("Internal player not present, queueing pending playback command: $command")
+            pendingCommand = command
+            return
+        }
+        pendingCommand = null
         L.d("Playing $command")
         // Played something, so we are initialized now
         isInitialized = true
@@ -593,6 +617,7 @@ class PlaybackStateManagerImpl @Inject constructor() : PlaybackStateManager {
 
     @Synchronized
     override fun endSession() {
+        pendingCommand = null
         val stateHolder = stateHolder ?: return
         L.d("Ending session")
         stateHolder.endSession()

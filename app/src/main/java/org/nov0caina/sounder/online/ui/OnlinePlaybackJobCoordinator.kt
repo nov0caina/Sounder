@@ -65,14 +65,25 @@ internal fun isSameActiveTrack(
  * preventing stale tasks from outliving a user's rapid track switch.
  */
 internal class OnlinePlaybackJobCoordinator {
+    private var playbackResolutionJob: Job? = null
     private var queueEnrichmentJob: Job? = null
     private var prefetchJob: Job? = null
 
     fun cancelBackgroundWork() {
+        playbackResolutionJob?.cancel()
+        playbackResolutionJob = null
         queueEnrichmentJob?.cancel()
         queueEnrichmentJob = null
         prefetchJob?.cancel()
         prefetchJob = null
+    }
+
+    fun launchPlaybackResolution(
+        scope: CoroutineScope,
+        block: suspend CoroutineScope.() -> Unit,
+    ): Job {
+        playbackResolutionJob?.cancel()
+        return scope.launch(block = block).also { playbackResolutionJob = it }
     }
 
     fun launchQueueEnrichment(

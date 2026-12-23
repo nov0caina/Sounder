@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.nov0caina.sounder.SounderPlaybackService
 import org.nov0caina.sounder.list.ListSettings
 import org.nov0caina.sounder.list.adapter.UpdateInstructions
 import org.nov0caina.sounder.music.MusicRepository
@@ -177,6 +178,17 @@ constructor(
     val currentAudioSessionId: Int?
         get() = playbackManager.currentAudioSessionId
 
+    /** Whether [SounderPlaybackService] currently has an active state holder attached. */
+    val isPlaybackServiceAttached: Boolean
+        get() = playbackManager.hasStateHolder
+
+    private fun ensurePlaybackServiceRunning() {
+        if (!playbackManager.hasStateHolder) {
+            L.d("Playback service detached, starting SounderPlaybackService")
+            SounderPlaybackService.startFromActivity(context)
+        }
+    }
+
     init {
         playbackManager.addListener(this)
         playbackSettings.registerListener(this)
@@ -187,13 +199,25 @@ constructor(
         playbackSettings.unregisterListener(this)
     }
 
+    private fun emitPagerCommand(update: UpdateInstructions?, scroll: Int?) {
+        val existing = pagerCommand.flow.value
+        val mergedUpdate =
+            when {
+                existing?.update == null -> update
+                update == null -> existing.update
+                else -> UpdateInstructions.Replace(0)
+            }
+        val mergedScroll = scroll ?: existing?.scroll
+        pagerCommand.put(PagerCommand(update = mergedUpdate, scroll = mergedScroll))
+    }
+
     override fun onIndexMoved(index: Int) {
         L.d("Index moved, updating current song")
         emitProgressionState(playbackManager.progression)
         song.value = playbackManager.currentSong
         playbackHistoryTracker.onSongOrStateChanged(song.value, isPlaying.value)
 
-        pagerCommand.put(PagerCommand(update = null, scroll = index))
+        emitPagerCommand(update = null, scroll = index)
         _pagerQueue.value = _pagerQueue.value.copy(index = index)
     }
 
@@ -205,11 +229,9 @@ constructor(
             playbackHistoryTracker.onSongOrStateChanged(song.value, isPlaying.value)
         }
 
-        pagerCommand.put(
-            PagerCommand(
-                update = change.instructions,
-                scroll = index.takeIf { change.type != QueueChange.Type.MAPPING },
-            )
+        emitPagerCommand(
+            update = change.instructions,
+            scroll = index.takeIf { change.type != QueueChange.Type.MAPPING },
         )
         _pagerQueue.value = PagerQueue(queue = queue, index = index)
     }
@@ -218,7 +240,7 @@ constructor(
         L.d("Queue completely changed, updating current song")
         this.isShuffled.value = isShuffled
 
-        pagerCommand.put(PagerCommand(update = UpdateInstructions.Replace(0), scroll = index))
+        emitPagerCommand(update = UpdateInstructions.Replace(0), scroll = index)
         _pagerQueue.value = PagerQueue(queue = queue, index = index)
     }
 
@@ -234,7 +256,7 @@ constructor(
         this.isShuffled.value = isShuffled
         playbackHistoryTracker.onSongOrStateChanged(song.value, isPlaying.value)
 
-        pagerCommand.put(PagerCommand(update = UpdateInstructions.Replace(0), scroll = index))
+        emitPagerCommand(update = UpdateInstructions.Replace(0), scroll = index)
         _pagerQueue.value = PagerQueue(queue = queue, index = index)
     }
 
@@ -365,6 +387,7 @@ constructor(
     }
 
     private fun playItselfImpl(song: Song, shuffle: ShuffleMode) {
+        ensurePlaybackServiceRunning()
         playbackManager.play(
             requireNotNull(commandFactory.song(song, shuffle)) {
                 "Invalid playback parameters [$song $shuffle]"
@@ -391,6 +414,7 @@ constructor(
     private fun playFromArtistImpl(song: Song, artist: Artist?, shuffle: ShuffleMode) {
         val params = commandFactory.songFromArtist(song, artist, shuffle)
         if (params != null) {
+            ensurePlaybackServiceRunning()
             playbackManager.play(params)
             return
         }
@@ -403,6 +427,7 @@ constructor(
     private fun playFromGenreImpl(song: Song, genre: Genre?, shuffle: ShuffleMode) {
         val params = commandFactory.songFromGenre(song, genre, shuffle)
         if (params != null) {
+            ensurePlaybackServiceRunning()
             playbackManager.play(params)
             return
         }
@@ -615,6 +640,7 @@ constructor(
     }
 
     private fun playImpl(command: PlaybackCommand?) {
+        ensurePlaybackServiceRunning()
         playbackManager.play(requireNotNull(command) { "Invalid playback parameters" })
     }
 
@@ -682,6 +708,7 @@ constructor(
      */
     fun playNext(song: Song) {
         L.d("Playing $song next")
+        ensurePlaybackServiceRunning()
         playbackManager.playNext(song)
     }
 
@@ -692,6 +719,7 @@ constructor(
      */
     fun playNext(album: Album) {
         L.d("Playing $album next")
+        ensurePlaybackServiceRunning()
         playbackManager.playNext(listSettings.albumSongSort.songs(album.songs))
     }
 
@@ -702,6 +730,7 @@ constructor(
      */
     fun playNext(artist: Artist) {
         L.d("Playing $artist next")
+        ensurePlaybackServiceRunning()
         playbackManager.playNext(listSettings.artistSongSort.songs(artist.songs))
     }
 
@@ -712,6 +741,7 @@ constructor(
      */
     fun playNext(genre: Genre) {
         L.d("Playing $genre next")
+        ensurePlaybackServiceRunning()
         playbackManager.playNext(listSettings.genreSongSort.songs(genre.songs))
     }
 
@@ -722,6 +752,7 @@ constructor(
      */
     fun playNext(playlist: Playlist) {
         L.d("Playing $playlist next")
+        ensurePlaybackServiceRunning()
         playbackManager.playNext(playlist.songs)
     }
 
@@ -732,6 +763,7 @@ constructor(
      */
     fun playNext(songs: List<Song>) {
         L.d("Playing ${songs.size} songs next")
+        ensurePlaybackServiceRunning()
         playbackManager.playNext(songs)
     }
 
@@ -742,6 +774,7 @@ constructor(
      */
     fun addToQueue(song: Song) {
         L.d("Adding $song to queue")
+        ensurePlaybackServiceRunning()
         playbackManager.addToQueue(song)
     }
 
@@ -752,6 +785,7 @@ constructor(
      */
     fun addToQueue(album: Album) {
         L.d("Adding $album to queue")
+        ensurePlaybackServiceRunning()
         playbackManager.addToQueue(listSettings.albumSongSort.songs(album.songs))
     }
 
@@ -762,6 +796,7 @@ constructor(
      */
     fun addToQueue(artist: Artist) {
         L.d("Adding $artist to queue")
+        ensurePlaybackServiceRunning()
         playbackManager.addToQueue(listSettings.artistSongSort.songs(artist.songs))
     }
 
@@ -772,6 +807,7 @@ constructor(
      */
     fun addToQueue(genre: Genre) {
         L.d("Adding $genre to queue")
+        ensurePlaybackServiceRunning()
         playbackManager.addToQueue(listSettings.genreSongSort.songs(genre.songs))
     }
 
@@ -782,6 +818,7 @@ constructor(
      */
     fun addToQueue(playlist: Playlist) {
         L.d("Adding $playlist to queue")
+        ensurePlaybackServiceRunning()
         playbackManager.addToQueue(playlist.songs)
     }
 
@@ -792,6 +829,7 @@ constructor(
      */
     fun addToQueue(songs: List<Song>) {
         L.d("Adding ${songs.size} songs to queue")
+        ensurePlaybackServiceRunning()
         playbackManager.addToQueue(songs)
     }
 
@@ -821,6 +859,7 @@ constructor(
     /** Toggle [isPlaying] (i.e from playing to paused) */
     fun togglePlaying() {
         L.d("Toggling playing state")
+        ensurePlaybackServiceRunning()
         playbackManager.playing(!playbackManager.progression.isPlaying)
     }
 

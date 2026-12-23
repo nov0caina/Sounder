@@ -76,7 +76,7 @@ class MainActivity : AppCompatActivity() {
     private val musicModel: MusicViewModel by viewModels()
     @Inject lateinit var uiSettings: UISettings
     @Inject lateinit var updateManager: Lazy<UpdateManager>
-    private var hasStartedPlaybackService = false
+    private var hasPerformedInitialServiceStart = false
     private var hasTriggeredAutomaticUpdateCheck = false
     private var hasRequestedInitialRestore = false
 
@@ -131,6 +131,7 @@ class MainActivity : AppCompatActivity() {
         binding.root.post {
             if (isFinishing || isDestroyed) return@post
             ensurePlaybackServiceStarted()
+            hasPerformedInitialServiceStart = true
             (application as? SounderApplication)?.schedulePostStartupWork()
             if (!hasTriggeredAutomaticUpdateCheck) {
                 hasTriggeredAutomaticUpdateCheck = true
@@ -170,17 +171,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun ensurePlaybackServiceStarted() {
-        if (hasStartedPlaybackService) return
-        hasStartedPlaybackService = true
-        startService(
-            Intent(this, SounderPlaybackService::class.java)
-                .setAction(SounderPlaybackService.ACTION_START)
-                .putExtra(SounderPlaybackService.INTENT_KEY_START_ID, IntegerTable.START_ID_ACTIVITY)
-        )
+        if (playbackModel.isPlaybackServiceAttached) return
+        SounderPlaybackService.startFromActivity(this)
     }
 
     override fun onResume() {
         super.onResume()
+        if (hasPerformedInitialServiceStart && !playbackModel.isPlaybackServiceAttached) {
+            L.d("Playback service detached on resume, restarting SounderPlaybackService")
+            ensurePlaybackServiceStarted()
+        }
         if (!startIntentAction(intent) && !hasRequestedInitialRestore) {
             hasRequestedInitialRestore = true
             // No intent action to do, just restore the previously saved state once per launch.
