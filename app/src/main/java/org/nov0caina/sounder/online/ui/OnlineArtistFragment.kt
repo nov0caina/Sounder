@@ -35,11 +35,9 @@ import org.nov0caina.sounder.databinding.FragmentOnlineArtistBinding
 import org.nov0caina.sounder.databinding.LayoutOfflineStateBinding
 import org.nov0caina.sounder.databinding.LayoutOnlineArtistSectionsBinding
 import org.nov0caina.sounder.list.ListViewModel
-import org.nov0caina.sounder.list.menu.Menu
 import org.nov0caina.sounder.list.recycler.SwipeToQueueHelper
 import org.nov0caina.sounder.music.IndexingState
 import org.nov0caina.sounder.music.MusicViewModel
-import org.nov0caina.sounder.music.PlaylistDecision
 import org.nov0caina.sounder.music.resolve
 import org.nov0caina.sounder.music.resolveNames
 import org.nov0caina.sounder.online.download.DownloadStatus
@@ -467,24 +465,6 @@ class OnlineArtistFragment :
             if (state !is IndexingState.Completed && state != null) return@collect
             topSongsAdapter?.refreshTrackStates()
         }
-
-        collect(listModel.menu.flow) { menu ->
-            if (menu is Menu.ForSong) {
-                findNavController().navigateSafe(
-                    InnerDirections.actionGlobalSongMenu(menu.parcel)
-                )
-            }
-        }
-
-        collect(musicModel.playlistDecision.flow) { decision ->
-            if (decision is PlaylistDecision.Add) {
-                findNavController().navigateSafe(
-                    InnerDirections.actionGlobalAddToPlaylist(
-                        decision.songs.map { it.uid }.toTypedArray()
-                    )
-                )
-            }
-        }
     }
 
     private fun openSongMenu(track: OnlineTrack) {
@@ -642,13 +622,15 @@ class OnlineArtistFragment :
         sections.artistDescription.ellipsize =
             if (isExpanded) null else android.text.TextUtils.TruncateAt.END
         val targetRotation = if (isExpanded) 180f else 0f
-        if (animateChevron) {
-            sections.artistDescriptionChevron.animate()
+        val chevron = sections.artistDescriptionChevron
+        if (animateChevron && chevron.isLaidOut && chevron.rotation != targetRotation) {
+            chevron.animate()
                 .rotation(targetRotation)
                 .setDuration(200)
                 .start()
         } else {
-            sections.artistDescriptionChevron.rotation = targetRotation
+            chevron.animate().cancel()
+            chevron.rotation = targetRotation
         }
     }
 

@@ -41,11 +41,9 @@ import org.nov0caina.sounder.databinding.FragmentOnlineAlbumBinding
 import org.nov0caina.sounder.databinding.LayoutOfflineStateBinding
 import org.nov0caina.sounder.databinding.LayoutOnlineAlbumSectionsBinding
 import org.nov0caina.sounder.list.ListViewModel
-import org.nov0caina.sounder.list.menu.Menu
 import org.nov0caina.sounder.list.recycler.SwipeToQueueHelper
 import org.nov0caina.sounder.music.IndexingState
 import org.nov0caina.sounder.music.MusicViewModel
-import org.nov0caina.sounder.music.PlaylistDecision
 import org.nov0caina.sounder.music.resolve
 import org.nov0caina.sounder.music.resolveNames
 import org.nov0caina.sounder.online.download.DownloadStatus
@@ -525,24 +523,6 @@ class OnlineAlbumFragment :
             if (state !is IndexingState.Completed && state != null) return@collect
             updateAlbumDownloadButton()
             tracklistAdapter?.refreshTrackStates()
-        }
-
-        collect(listModel.menu.flow) { menu ->
-            if (menu is Menu.ForSong) {
-                findNavController().navigateSafe(
-                    InnerDirections.actionGlobalSongMenu(menu.parcel)
-                )
-            }
-        }
-
-        collect(musicModel.playlistDecision.flow) { decision ->
-            if (decision is PlaylistDecision.Add) {
-                findNavController().navigateSafe(
-                    InnerDirections.actionGlobalAddToPlaylist(
-                        decision.songs.map { it.uid }.toTypedArray()
-                    )
-                )
-            }
         }
     }
 

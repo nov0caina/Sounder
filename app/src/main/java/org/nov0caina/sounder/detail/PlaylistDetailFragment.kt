@@ -22,8 +22,6 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.view.MenuItem
-import androidx.activity.result.ActivityResultLauncher
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation.fragment.findNavController
@@ -43,11 +41,8 @@ import org.nov0caina.sounder.image.coil.GridCoverComposition
 import org.nov0caina.sounder.image.coil.extractOrderedDistinctCovers
 import org.nov0caina.sounder.list.Item
 import org.nov0caina.sounder.list.ListFragment
-import org.nov0caina.sounder.list.menu.Menu
 import org.nov0caina.sounder.music.IndexingState
 import org.nov0caina.sounder.music.MusicRepository
-import org.nov0caina.sounder.music.PlaylistDecision
-import org.nov0caina.sounder.music.PlaylistMessage
 import org.nov0caina.sounder.music.resolve
 import org.nov0caina.sounder.music.resolveName
 import org.nov0caina.sounder.online.download.BatchDownloadActionHelper
@@ -59,7 +54,6 @@ import org.nov0caina.sounder.online.model.OnlineCover
 import org.nov0caina.sounder.util.SongMatcher
 import org.nov0caina.sounder.online.model.OnlineSong
 import org.nov0caina.sounder.online.repository.OnlineMusicRepository
-import org.nov0caina.sounder.playback.PlaybackDecision
 import org.nov0caina.sounder.playback.formatDurationMs
 import org.nov0caina.sounder.ui.DialogAwareNavigationListener
 import org.nov0caina.sounder.util.ConnectivityObserver
@@ -73,7 +67,6 @@ import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.MusicParent
 import org.oxycblt.musikr.Playlist
 import org.oxycblt.musikr.Song
-import org.oxycblt.musikr.playlist.m3u.M3U
 import timber.log.Timber as L
 
 /**
@@ -89,8 +82,6 @@ class PlaylistDetailFragment :
     private val args: PlaylistDetailFragmentArgs by navArgs()
     private val playlistListAdapter = PlaylistDetailListAdapter(this)
     private var editNavigationListener: DialogAwareNavigationListener? = null
-    private var getContentLauncher: ActivityResultLauncher<String>? = null
-    private var pendingImportTarget: Playlist? = null
     private var currentDownloadSummary: PlaylistDownloadSummary = PlaylistDownloadSummary.HIDDEN
     private var lastSongDownloadStatuses: Map<String, DownloadStatus> = emptyMap()
     private var lastObservedConnected: Boolean? = null
@@ -123,17 +114,6 @@ class PlaylistDetailFragment :
 
         editNavigationListener = DialogAwareNavigationListener(detailModel::dropPlaylistEdit)
 
-        getContentLauncher =
-            registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-                if (uri == null) {
-                    L.w("No URI returned from file picker")
-                    return@registerForActivityResult
-                }
-
-                L.d("Received playlist URI $uri")
-                musicModel.importPlaylist(uri, pendingImportTarget)
-            }
-
         // --- UI SETUP ---
 
         binding.detailEditToolbar.apply {
@@ -152,17 +132,13 @@ class PlaylistDetailFragment :
         collectImmediately(detailModel.playlistSongList, ::updateList)
         collectImmediately(detailModel.editedPlaylist, ::updateEditedList)
         collect(detailModel.toShow.flow, ::handleShow)
-        collect(listModel.menu.flow, ::handleMenu)
         collectImmediately(listModel.selected, ::updateSelection)
-        collect(musicModel.playlistDecision.flow, ::handlePlaylistDecision)
-        collect(musicModel.playlistMessage.flow, ::handlePlaylistMessage)
         collectImmediately(
             playbackModel.song,
             playbackModel.parent,
             playbackModel.isPlaying,
             ::updatePlayback,
         )
-        collect(playbackModel.playbackDecision.flow, ::handlePlaybackDecision)
         lastObservedConnected = connectivityObserver.currentConnection
         lastSongDownloadStatuses = downloadManager.downloadStatuses.value
         collect(downloadManager.downloadStatuses) { statusMap ->
@@ -512,22 +488,6 @@ class PlaylistDetailFragment :
         }
     }
 
-    private fun handleMenu(menu: Menu?) {
-        if (menu == null) return
-        val directions =
-            when (menu) {
-                is Menu.ForSong -> PlaylistDetailFragmentDirections.openSongMenu(menu.parcel)
-                is Menu.ForPlaylist ->
-                    PlaylistDetailFragmentDirections.openPlaylistMenu(menu.parcel)
-                is Menu.ForSelection ->
-                    PlaylistDetailFragmentDirections.openSelectionMenu(menu.parcel)
-                is Menu.ForArtist,
-                is Menu.ForAlbum,
-                is Menu.ForGenre -> error("Unexpected menu $menu")
-            }
-        findNavController().navigateSafe(directions)
-    }
-
     private fun updateSelection(selected: List<Music>) {
         playlistListAdapter.setSelected(selected.toSet())
 
@@ -538,76 +498,12 @@ class PlaylistDetailFragment :
         updateMultiToolbar()
     }
 
-    private fun handlePlaylistDecision(decision: PlaylistDecision?) {
-        if (decision == null) return
-        val directions =
-            when (decision) {
-                is PlaylistDecision.Import -> {
-                    L.d("Importing playlist")
-                    pendingImportTarget = decision.target
-                    requireNotNull(getContentLauncher) {
-                            "Content picker launcher was not available"
-                        }
-                        .launch(M3U.MIME_TYPE)
-                    musicModel.playlistDecision.consume()
-                    return
-                }
-                is PlaylistDecision.Rename -> {
-                    L.d("Renaming ${decision.playlist}")
-                    PlaylistDetailFragmentDirections.renamePlaylist(
-                        decision.playlist.uid,
-                        decision.template,
-                        decision.applySongs.map { it.uid }.toTypedArray(),
-                        decision.reason,
-                    )
-                }
-                is PlaylistDecision.Export -> {
-                    L.d("Exporting ${decision.playlist}")
-                    PlaylistDetailFragmentDirections.exportPlaylist(decision.playlist.uid)
-                }
-                is PlaylistDecision.Delete -> {
-                    L.d("Deleting ${decision.playlist}")
-                    PlaylistDetailFragmentDirections.deletePlaylist(decision.playlist.uid)
-                }
-                is PlaylistDecision.Add -> {
-                    L.d("Adding ${decision.songs.size} songs to a playlist")
-                    PlaylistDetailFragmentDirections.addToPlaylist(
-                        decision.songs.map { it.uid }.toTypedArray()
-                    )
-                }
-                is PlaylistDecision.New -> error("Unexpected playlist decision $decision")
-            }
-        findNavController().navigateSafe(directions)
-    }
-
-    private fun handlePlaylistMessage(message: PlaylistMessage?) {
-        if (message == null) return
-        requireContext().showToast(message.stringRes)
-        musicModel.playlistMessage.consume()
-    }
-
     private fun updatePlayback(song: Song?, parent: MusicParent?, isPlaying: Boolean) {
         // Prefer songs that are playing from this playlist.
         playlistListAdapter.setPlaying(
             song.takeIf { parent == detailModel.currentPlaylist.value },
             isPlaying,
         )
-    }
-
-    private fun handlePlaybackDecision(decision: PlaybackDecision?) {
-        if (decision == null) return
-        val directions =
-            when (decision) {
-                is PlaybackDecision.PlayFromArtist -> {
-                    L.d("Launching play from artist dialog for $decision")
-                    PlaylistDetailFragmentDirections.playFromArtist(decision.song.uid)
-                }
-                is PlaybackDecision.PlayFromGenre -> {
-                    L.d("Launching play from artist dialog for $decision")
-                    PlaylistDetailFragmentDirections.playFromGenre(decision.song.uid)
-                }
-            }
-        findNavController().navigateSafe(directions)
     }
 
     private fun updateMultiToolbar() {

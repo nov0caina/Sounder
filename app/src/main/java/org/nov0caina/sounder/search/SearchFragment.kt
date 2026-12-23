@@ -22,8 +22,6 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.inputmethod.InputMethodManager
-import androidx.activity.result.ActivityResultLauncher
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.core.view.postDelayed
@@ -52,13 +50,9 @@ import org.nov0caina.sounder.list.ListViewModel
 import org.nov0caina.sounder.list.PlainDivider
 import org.nov0caina.sounder.list.PlainHeader
 import org.nov0caina.sounder.list.recycler.SwipeToQueueHelper
-import org.nov0caina.sounder.list.menu.Menu
 import org.nov0caina.sounder.music.MusicType
 import org.nov0caina.sounder.music.MusicViewModel
-import org.nov0caina.sounder.music.PlaylistDecision
-import org.nov0caina.sounder.music.PlaylistMessage
 import org.nov0caina.sounder.online.artist.ArtistCoverResolver
-import org.nov0caina.sounder.playback.PlaybackDecision
 import org.nov0caina.sounder.playback.PlaybackViewModel
 import org.nov0caina.sounder.ui.FadingToolbarOffsetListener
 import org.nov0caina.sounder.ui.ScrollToTopPillController
@@ -78,7 +72,6 @@ import org.oxycblt.musikr.Music
 import org.oxycblt.musikr.MusicParent
 import org.oxycblt.musikr.Playlist
 import org.oxycblt.musikr.Song
-import org.oxycblt.musikr.playlist.m3u.M3U
 import timber.log.Timber as L
 
 /**
@@ -99,8 +92,6 @@ class SearchFragment : ListFragment<Music, FragmentSearchBinding>(), ScrollableT
     private var lastObservedBulkCoverRev = 0L
     private val searchAdapter = SearchAdapter(this)
     private var touchHelper: ItemTouchHelper? = null
-    private var getContentLauncher: ActivityResultLauncher<String>? = null
-    private var pendingImportTarget: Playlist? = null
     private var imm: InputMethodManager? = null
     private var scrollToTopController: ScrollToTopPillController? = null
     private var lastScrolledGeneration: Long = -1L
@@ -122,17 +113,6 @@ class SearchFragment : ListFragment<Music, FragmentSearchBinding>(), ScrollableT
         super.onBindingCreated(binding, savedInstanceState)
 
         imm = binding.context.getSystemServiceCompat(InputMethodManager::class)
-
-        getContentLauncher =
-            registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-                if (uri == null) {
-                    L.w("No URI returned from file picker")
-                    return@registerForActivityResult
-                }
-
-                L.d("Received playlist URI $uri")
-                musicModel.importPlaylist(uri, pendingImportTarget)
-            }
 
         // --- UI SETUP ---
 
@@ -244,16 +224,12 @@ class SearchFragment : ListFragment<Music, FragmentSearchBinding>(), ScrollableT
         lastObservedBulkCoverRev = ArtistCoverManager.bulkCoverChanges.value
         collectImmediately(searchModel.searchResults, ::updateSearchResults)
         collectImmediately(listModel.selected, ::updateSelection)
-        collect(listModel.menu.flow, ::handleMenu)
-        collect(musicModel.playlistDecision.flow, ::handlePlaylistDecision)
-        collect(musicModel.playlistMessage.flow, ::handlePlaylistMessage)
         collectImmediately(
             playbackModel.song,
             playbackModel.parent,
             playbackModel.isPlaying,
             ::updatePlayback,
         )
-        collect(playbackModel.playbackDecision.flow, ::handlePlaybackDecision)
         collect(detailModel.toShow.flow, ::handleShow)
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -397,22 +373,6 @@ class SearchFragment : ListFragment<Music, FragmentSearchBinding>(), ScrollableT
         hideKeyboard()
     }
 
-    private fun handleMenu(menu: Menu?) {
-        if (menu == null) return
-        val directions =
-            when (menu) {
-                is Menu.ForSong -> SearchFragmentDirections.openSongMenu(menu.parcel)
-                is Menu.ForAlbum -> SearchFragmentDirections.openAlbumMenu(menu.parcel)
-                is Menu.ForArtist -> SearchFragmentDirections.openArtistMenu(menu.parcel)
-                is Menu.ForGenre -> SearchFragmentDirections.openGenreMenu(menu.parcel)
-                is Menu.ForPlaylist -> SearchFragmentDirections.openPlaylistMenu(menu.parcel)
-                is Menu.ForSelection -> SearchFragmentDirections.openSelectionMenu(menu.parcel)
-            }
-        findNavController().navigateSafe(directions)
-        // Keyboard is no longer needed.
-        hideKeyboard()
-    }
-
     private fun updateSelection(selected: List<Music>) {
         searchAdapter.setSelected(selected.toSet())
         val binding = requireBinding()
@@ -430,74 +390,8 @@ class SearchFragment : ListFragment<Music, FragmentSearchBinding>(), ScrollableT
         }
     }
 
-    private fun handlePlaylistDecision(decision: PlaylistDecision?) {
-        if (decision == null) return
-        val directions =
-            when (decision) {
-                is PlaylistDecision.Import -> {
-                    L.d("Importing playlist")
-                    pendingImportTarget = decision.target
-                    requireNotNull(getContentLauncher) {
-                            "Content picker launcher was not available"
-                        }
-                        .launch(M3U.MIME_TYPE)
-                    musicModel.playlistDecision.consume()
-                    return
-                }
-                is PlaylistDecision.Rename -> {
-                    L.d("Renaming ${decision.playlist}")
-                    SearchFragmentDirections.renamePlaylist(
-                        decision.playlist.uid,
-                        decision.template,
-                        decision.applySongs.map { it.uid }.toTypedArray(),
-                        decision.reason,
-                    )
-                }
-                is PlaylistDecision.Delete -> {
-                    L.d("Deleting ${decision.playlist}")
-                    SearchFragmentDirections.deletePlaylist(decision.playlist.uid)
-                }
-                is PlaylistDecision.Export -> {
-                    L.d("Exporting ${decision.playlist}")
-                    SearchFragmentDirections.exportPlaylist(decision.playlist.uid)
-                }
-                is PlaylistDecision.Add -> {
-                    L.d("Adding ${decision.songs.size} to a playlist")
-                    SearchFragmentDirections.addToPlaylist(
-                        decision.songs.map { it.uid }.toTypedArray()
-                    )
-                }
-                is PlaylistDecision.New -> {
-                    error("Unexpected decision $decision")
-                }
-            }
-        findNavController().navigateSafe(directions)
-    }
-
-    private fun handlePlaylistMessage(message: PlaylistMessage?) {
-        if (message == null) return
-        requireContext().showToast(message.stringRes)
-        musicModel.playlistMessage.consume()
-    }
-
     private fun updatePlayback(song: Song?, parent: MusicParent?, isPlaying: Boolean) {
         searchAdapter.setPlaying(parent ?: song, isPlaying)
-    }
-
-    private fun handlePlaybackDecision(decision: PlaybackDecision?) {
-        if (decision == null) return
-        val directions =
-            when (decision) {
-                is PlaybackDecision.PlayFromArtist -> {
-                    L.d("Launching play from artist dialog for $decision")
-                    SearchFragmentDirections.playFromArtist(decision.song.uid)
-                }
-                is PlaybackDecision.PlayFromGenre -> {
-                    L.d("Launching play from artist dialog for $decision")
-                    SearchFragmentDirections.playFromGenre(decision.song.uid)
-                }
-            }
-        findNavController().navigateSafe(directions)
     }
 
     /**

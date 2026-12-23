@@ -78,6 +78,30 @@
         app:destination="@id/add_to_playlist_dialog" />
 
     <action
+        android:id="@+id/action_global_new_playlist"
+        app:destination="@id/new_playlist_dialog" />
+
+    <action
+        android:id="@+id/action_global_rename_playlist"
+        app:destination="@id/rename_playlist_dialog" />
+
+    <action
+        android:id="@+id/action_global_export_playlist"
+        app:destination="@id/export_playlist_dialog" />
+
+    <action
+        android:id="@+id/action_global_delete_playlist"
+        app:destination="@id/delete_playlist_dialog" />
+
+    <action
+        android:id="@+id/action_global_play_from_artist"
+        app:destination="@id/play_from_artist_dialog" />
+
+    <action
+        android:id="@+id/action_global_play_from_genre"
+        app:destination="@id/play_from_genre_dialog" />
+
+    <action
         android:id="@+id/action_global_song_menu"
         app:destination="@id/song_menu_dialog" />
 

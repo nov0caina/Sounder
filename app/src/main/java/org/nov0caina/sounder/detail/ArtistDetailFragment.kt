@@ -32,18 +32,13 @@ import org.nov0caina.sounder.image.ArtistCoverManager
 import org.nov0caina.sounder.image.coil.SmatteringCoverComposition
 import org.nov0caina.sounder.list.Item
 import org.nov0caina.sounder.list.ListFragment
-import org.nov0caina.sounder.list.menu.Menu
-import org.nov0caina.sounder.music.PlaylistDecision
-import org.nov0caina.sounder.music.PlaylistMessage
 import org.nov0caina.sounder.music.resolve
 import org.nov0caina.sounder.music.resolveNames
 import org.nov0caina.sounder.online.artist.ArtistCoverResolver
-import org.nov0caina.sounder.playback.PlaybackDecision
 import org.nov0caina.sounder.util.collect
 import org.nov0caina.sounder.util.collectImmediately
 import org.nov0caina.sounder.util.getPlural
 import org.nov0caina.sounder.util.navigateSafe
-import org.nov0caina.sounder.util.showToast
 import org.oxycblt.musikr.Album
 import org.oxycblt.musikr.Artist
 import org.oxycblt.musikr.Music
@@ -80,17 +75,13 @@ class ArtistDetailFragment : DetailFragment<Artist, Music>() {
         collectImmediately(detailModel.currentArtist, ::updateArtist)
         collectImmediately(detailModel.artistSongList, ::updateList)
         collect(detailModel.toShow.flow, ::handleShow)
-        collect(listModel.menu.flow, ::handleMenu)
         collectImmediately(listModel.selected, ::updateSelection)
-        collect(musicModel.playlistDecision.flow, ::handlePlaylistDecision)
-        collect(musicModel.playlistMessage.flow, ::handlePlaylistMessage)
         collectImmediately(
             playbackModel.song,
             playbackModel.parent,
             playbackModel.isPlaying,
             ::updatePlayback,
         )
-        collect(playbackModel.playbackDecision.flow, ::handlePlaybackDecision)
         collect(ArtistCoverManager.coverChanges) { rev ->
             if (rev != lastObservedCoverRev) {
                 lastObservedCoverRev = rev
@@ -276,21 +267,6 @@ class ArtistDetailFragment : DetailFragment<Artist, Music>() {
         }
     }
 
-    private fun handleMenu(menu: Menu?) {
-        if (menu == null) return
-        val directions =
-            when (menu) {
-                is Menu.ForSong -> ArtistDetailFragmentDirections.openSongMenu(menu.parcel)
-                is Menu.ForAlbum -> ArtistDetailFragmentDirections.openAlbumMenu(menu.parcel)
-                is Menu.ForArtist -> ArtistDetailFragmentDirections.openArtistMenu(menu.parcel)
-                is Menu.ForSelection ->
-                    ArtistDetailFragmentDirections.openSelectionMenu(menu.parcel)
-                is Menu.ForGenre,
-                is Menu.ForPlaylist -> error("Unexpected menu $menu")
-            }
-        findNavController().navigateSafe(directions)
-    }
-
     private fun updateSelection(selected: List<Music>) {
         artistListAdapter.setSelected(selected.toSet())
 
@@ -301,31 +277,6 @@ class ArtistDetailFragment : DetailFragment<Artist, Music>() {
         } else {
             binding.detailToolbar.setVisible(R.id.detail_normal_toolbar)
         }
-    }
-
-    private fun handlePlaylistDecision(decision: PlaylistDecision?) {
-        if (decision == null) return
-        val directions =
-            when (decision) {
-                is PlaylistDecision.Add -> {
-                    L.d("Adding ${decision.songs.size} songs to a playlist")
-                    ArtistDetailFragmentDirections.addToPlaylist(
-                        decision.songs.map { it.uid }.toTypedArray()
-                    )
-                }
-                is PlaylistDecision.New,
-                is PlaylistDecision.Import,
-                is PlaylistDecision.Rename,
-                is PlaylistDecision.Export,
-                is PlaylistDecision.Delete -> error("Unexpected playlist decision $decision")
-            }
-        findNavController().navigateSafe(directions)
-    }
-
-    private fun handlePlaylistMessage(message: PlaylistMessage?) {
-        if (message == null) return
-        requireContext().showToast(message.stringRes)
-        musicModel.playlistMessage.consume()
     }
 
     private fun updatePlayback(song: Song?, parent: MusicParent?, isPlaying: Boolean) {
@@ -341,19 +292,5 @@ class ArtistDetailFragment : DetailFragment<Artist, Music>() {
                 else -> null
             }
         artistListAdapter.setPlaying(playingItem, isPlaying)
-    }
-
-    private fun handlePlaybackDecision(decision: PlaybackDecision?) {
-        if (decision == null) return
-        val directions =
-            when (decision) {
-                is PlaybackDecision.PlayFromArtist ->
-                    error("Unexpected playback decision $decision")
-                is PlaybackDecision.PlayFromGenre -> {
-                    L.d("Launching play from artist dialog for $decision")
-                    ArtistDetailFragmentDirections.playFromGenre(decision.song.uid)
-                }
-            }
-        findNavController().navigateSafe(directions)
     }
 }

@@ -173,4 +173,70 @@ class BottomNavTabPolicyTest {
         assertEquals(R.id.discover_fragment, BottomNavTabPolicy.rootDestinationIdForGraph(R.id.tab_discover_graph))
         assertEquals(R.id.home_fragment, BottomNavTabPolicy.rootDestinationIdForGraph(R.id.tab_library_graph))
     }
+
+    @Test
+    fun searchTabReselectPolicy_handlesDetailPopScrollToTopAtTopAndRapidDoubleTap() {
+        // Nested detail screen (artist/album) always pops back to Discover first
+        assertEquals(
+            SearchTabReselectAction.POP_TO_DISCOVER,
+            BottomNavTabPolicy.resolveSearchTabReselectAction(
+                isAtDiscoverRoot = false,
+                hasActiveQuery = true,
+                isResultsAtTop = true,
+                isRapidDoubleTap = true,
+            ),
+        )
+
+        // Active search/category scrolled down: first single tap scrolls to top
+        assertEquals(
+            SearchTabReselectAction.SCROLL_TO_TOP,
+            BottomNavTabPolicy.resolveSearchTabReselectAction(
+                isAtDiscoverRoot = true,
+                hasActiveQuery = true,
+                isResultsAtTop = false,
+                isRapidDoubleTap = false,
+            ),
+        )
+
+        // Active search/category already at top: single tap exits back to Discover home
+        assertEquals(
+            SearchTabReselectAction.EXIT_TO_DISCOVER_HOME,
+            BottomNavTabPolicy.resolveSearchTabReselectAction(
+                isAtDiscoverRoot = true,
+                hasActiveQuery = true,
+                isResultsAtTop = true,
+                isRapidDoubleTap = false,
+            ),
+        )
+
+        // Rapid second tap while results are scrolled down (either after scroll tap or after
+        // popping from Artist/Album): exits immediately to Discover home
+        assertEquals(
+            SearchTabReselectAction.EXIT_TO_DISCOVER_HOME,
+            BottomNavTabPolicy.resolveSearchTabReselectAction(
+                isAtDiscoverRoot = true,
+                hasActiveQuery = true,
+                isResultsAtTop = false,
+                isRapidDoubleTap = true,
+            ),
+        )
+
+        // Discover home (Idle): always scrolls home to top
+        assertEquals(
+            SearchTabReselectAction.SCROLL_TO_TOP,
+            BottomNavTabPolicy.resolveSearchTabReselectAction(
+                isAtDiscoverRoot = true,
+                hasActiveQuery = false,
+                isResultsAtTop = true,
+                isRapidDoubleTap = true,
+            ),
+        )
+
+        // Double-tap window boundaries
+        assertFalse(BottomNavTabPolicy.isRapidSearchReselect(lastTapUptimeMs = 0L, nowUptimeMs = 100L))
+        assertTrue(BottomNavTabPolicy.isRapidSearchReselect(lastTapUptimeMs = 1000L, nowUptimeMs = 1000L))
+        assertTrue(BottomNavTabPolicy.isRapidSearchReselect(lastTapUptimeMs = 1000L, nowUptimeMs = 1500L))
+        assertFalse(BottomNavTabPolicy.isRapidSearchReselect(lastTapUptimeMs = 1000L, nowUptimeMs = 1501L))
+        assertFalse(BottomNavTabPolicy.isRapidSearchReselect(lastTapUptimeMs = 1000L, nowUptimeMs = 999L))
+    }
 }

@@ -8,11 +8,38 @@ import androidx.navigation.NavOptions
 import org.nov0caina.sounder.R
 import timber.log.Timber as L
 
+/** Resulting action when the user reselects the already-active `Buscar` bottom navigation tab. */
+enum class SearchTabReselectAction {
+    POP_TO_DISCOVER,
+    SCROLL_TO_TOP,
+    EXIT_TO_DISCOVER_HOME,
+}
+
 /**
  * Resolves bottom navigation tab ownership, root-tab Back eligibility, and cross-tab navigation
  * targets for multi-backstack navigation inside `inner.xml`.
  */
 object BottomNavTabPolicy {
+    const val SEARCH_RESELECT_DOUBLE_TAP_WINDOW_MS = 500L
+
+    fun isRapidSearchReselect(
+        lastTapUptimeMs: Long,
+        nowUptimeMs: Long,
+        windowMs: Long = SEARCH_RESELECT_DOUBLE_TAP_WINDOW_MS,
+    ): Boolean = lastTapUptimeMs > 0L && (nowUptimeMs - lastTapUptimeMs) in 0L..windowMs
+
+    fun resolveSearchTabReselectAction(
+        isAtDiscoverRoot: Boolean,
+        hasActiveQuery: Boolean,
+        isResultsAtTop: Boolean,
+        isRapidDoubleTap: Boolean,
+    ): SearchTabReselectAction =
+        when {
+            !isAtDiscoverRoot -> SearchTabReselectAction.POP_TO_DISCOVER
+            hasActiveQuery && (isResultsAtTop || isRapidDoubleTap) ->
+                SearchTabReselectAction.EXIT_TO_DISCOVER_HOME
+            else -> SearchTabReselectAction.SCROLL_TO_TOP
+        }
 
     /**
      * Finds the innermost owning primary tab graph ID (`tab_home_graph`, `tab_discover_graph`,

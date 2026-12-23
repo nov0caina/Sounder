@@ -67,13 +67,9 @@ import org.nov0caina.sounder.home.list.SongListFragment
 import org.nov0caina.sounder.home.tabs.Tab
 import org.nov0caina.sounder.list.ListViewModel
 import org.nov0caina.sounder.list.SelectionFragment
-import org.nov0caina.sounder.list.menu.Menu
 import org.nov0caina.sounder.music.IndexingState
 import org.nov0caina.sounder.music.MusicType
 import org.nov0caina.sounder.music.MusicViewModel
-import org.nov0caina.sounder.music.PlaylistDecision
-import org.nov0caina.sounder.music.PlaylistMessage
-import org.nov0caina.sounder.playback.PlaybackDecision
 import org.nov0caina.sounder.playback.PlaybackViewModel
 import org.nov0caina.sounder.ui.ScrollToTopPillController
 import org.nov0caina.sounder.ui.ScrollableToTop
@@ -84,8 +80,6 @@ import org.nov0caina.sounder.util.navigateSafe
 import org.nov0caina.sounder.util.showToast
 import org.oxycblt.musikr.IndexingProgress
 import org.oxycblt.musikr.Music
-import org.oxycblt.musikr.Playlist
-import org.oxycblt.musikr.playlist.m3u.M3U
 import timber.log.Timber as L
 
 /**
@@ -103,7 +97,6 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>(), ScrollableToTop {
     @Inject lateinit var playbackRecordDao: PlaybackRecordDao
     @Inject lateinit var onlineSettings: OnlineSettings
     private var latestMonthlyPlayedMs: Long = 0L
-    private var pendingImportTarget: Playlist? = null
     private var homePagerAdapter: HomePagerAdapter? = null
     private var scrollToTopController: ScrollToTopPillController? = null
     private var attachedTabScrollTarget: View? = null
@@ -124,17 +117,6 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>(), ScrollableToTop {
             } else {
                 musicModel.refresh()
             }
-        }
-
-    private val getContentLauncher: ActivityResultLauncher<String> =
-        registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-            if (uri == null) {
-                L.w("No URI returned from file picker")
-                return@registerForActivityResult
-            }
-
-            L.d("Received playlist URI $uri")
-            musicModel.importPlaylist(uri, pendingImportTarget)
         }
 
     private val tabSelectedListener =
@@ -241,13 +223,9 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>(), ScrollableToTop {
         collectImmediately(homeModel.isFastScrolling) { isFastScrolling ->
             scrollToTopController?.setSuppressed(isFastScrolling)
         }
-        collect(listModel.menu.flow, ::handleMenu)
         collectImmediately(listModel.selected, ::updateSelection)
         collectImmediately(musicModel.indexingState, ::updateIndexerState)
-        collect(musicModel.playlistDecision.flow, ::handlePlaylistDecision)
-        collectImmediately(musicModel.playlistMessage.flow, ::handlePlaylistMessage)
         collect(musicModel.deviceScanMessage.flow, ::handleDeviceScanMessage)
-        collect(playbackModel.playbackDecision.flow, ::handlePlaybackDecision)
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 playbackRecordDao.observeTotalPlayedMsSince(PlaybackRecord.currentMonthStartMs())
@@ -756,86 +734,6 @@ class HomeFragment : SelectionFragment<FragmentHomeBinding>(), ScrollableToTop {
                 binding.homeIndexingContainer.isInvisible = true
             }
         }
-    }
-
-    private fun handlePlaylistDecision(decision: PlaylistDecision?) {
-        if (decision == null) return
-        val directions =
-            when (decision) {
-                is PlaylistDecision.New -> {
-                    L.d("Creating new playlist")
-                    HomeFragmentDirections.newPlaylist(
-                        decision.songs.map { it.uid }.toTypedArray(),
-                        decision.template,
-                        decision.reason,
-                    )
-                }
-                is PlaylistDecision.Import -> {
-                    L.d("Importing playlist")
-                    pendingImportTarget = decision.target
-                    getContentLauncher.launch(M3U.MIME_TYPE)
-                    musicModel.playlistDecision.consume()
-                    return
-                }
-                is PlaylistDecision.Rename -> {
-                    L.d("Renaming ${decision.playlist}")
-                    HomeFragmentDirections.renamePlaylist(
-                        decision.playlist.uid,
-                        decision.template,
-                        decision.applySongs.map { it.uid }.toTypedArray(),
-                        decision.reason,
-                    )
-                }
-                is PlaylistDecision.Export -> {
-                    L.d("Exporting ${decision.playlist}")
-                    HomeFragmentDirections.exportPlaylist(decision.playlist.uid)
-                }
-                is PlaylistDecision.Delete -> {
-                    L.d("Deleting ${decision.playlist}")
-                    HomeFragmentDirections.deletePlaylist(decision.playlist.uid)
-                }
-                is PlaylistDecision.Add -> {
-                    L.d("Adding ${decision.songs.size} to a playlist")
-                    HomeFragmentDirections.addToPlaylist(
-                        decision.songs.map { it.uid }.toTypedArray()
-                    )
-                }
-            }
-        findNavController().navigateSafe(directions)
-    }
-
-    private fun handlePlaylistMessage(message: PlaylistMessage?) {
-        if (message == null) return
-        requireContext().showToast(message.stringRes)
-        musicModel.playlistMessage.consume()
-    }
-
-    private fun handlePlaybackDecision(decision: PlaybackDecision?) {
-        when (decision) {
-            is PlaybackDecision.PlayFromArtist -> {
-                findNavController()
-                    .navigateSafe(HomeFragmentDirections.playFromArtist(decision.song.uid))
-            }
-            is PlaybackDecision.PlayFromGenre -> {
-                findNavController()
-                    .navigateSafe(HomeFragmentDirections.playFromGenre(decision.song.uid))
-            }
-            null -> {}
-        }
-    }
-
-    private fun handleMenu(menu: Menu?) {
-        if (menu == null) return
-        val directions =
-            when (menu) {
-                is Menu.ForSong -> HomeFragmentDirections.openSongMenu(menu.parcel)
-                is Menu.ForAlbum -> HomeFragmentDirections.openAlbumMenu(menu.parcel)
-                is Menu.ForArtist -> HomeFragmentDirections.openArtistMenu(menu.parcel)
-                is Menu.ForGenre -> HomeFragmentDirections.openGenreMenu(menu.parcel)
-                is Menu.ForPlaylist -> HomeFragmentDirections.openPlaylistMenu(menu.parcel)
-                is Menu.ForSelection -> HomeFragmentDirections.openSelectionMenu(menu.parcel)
-            }
-        findNavController().navigateSafe(directions)
     }
 
     private fun updateSelection(selected: List<Music>) {

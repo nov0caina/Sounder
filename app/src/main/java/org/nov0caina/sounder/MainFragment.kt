@@ -21,11 +21,15 @@ package org.nov0caina.sounder
 import android.annotation.SuppressLint
 import android.content.res.ColorStateList
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.BackEventCompat
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
@@ -59,9 +63,12 @@ import org.nov0caina.sounder.detail.Show
 import org.nov0caina.sounder.home.HomeViewModel
 import org.nov0caina.sounder.home.Outer
 import org.nov0caina.sounder.list.ListViewModel
+import org.nov0caina.sounder.list.menu.Menu
 import org.nov0caina.sounder.music.IndexingState
 import org.nov0caina.sounder.music.MusicType
 import org.nov0caina.sounder.music.MusicViewModel
+import org.nov0caina.sounder.music.PlaylistDecision
+import org.nov0caina.sounder.music.PlaylistMessage
 import org.nov0caina.sounder.online.cache.OfflineNoticeAnchor
 import org.nov0caina.sounder.online.cache.OfflineNotificationPolicy
 import org.nov0caina.sounder.online.cache.StreamingCacheManager
@@ -70,6 +77,7 @@ import org.nov0caina.sounder.online.model.OnlineSong
 import org.nov0caina.sounder.playback.OpenPanel
 import org.nov0caina.sounder.playback.PlaybackBarFragment
 import org.nov0caina.sounder.playback.PlaybackBottomSheetBehavior
+import org.nov0caina.sounder.playback.PlaybackDecision
 import org.nov0caina.sounder.playback.PlaybackPanelFragment
 import org.nov0caina.sounder.playback.PlaybackViewModel
 import org.nov0caina.sounder.playback.queue.QueueBottomSheetBehavior
@@ -77,8 +85,10 @@ import org.nov0caina.sounder.playback.queue.QueueFragment
 import org.nov0caina.sounder.playback.state.PlaybackError
 import org.nov0caina.sounder.playback.ui.PlaybackBarGlassPolicy
 import org.nov0caina.sounder.ui.BottomNavTabPolicy
+import org.nov0caina.sounder.ui.SearchTabReselectAction
 import org.nov0caina.sounder.ui.DialogAwareNavigationListener
 import org.nov0caina.sounder.ui.ExploreNavHostOwner
+import org.nov0caina.sounder.ui.MainEventDispatchPolicy
 import org.nov0caina.sounder.ui.ScrollableToTop
 import org.nov0caina.sounder.online.ui.DiscoverFragment
 import org.nov0caina.sounder.ui.UISettings
@@ -90,11 +100,15 @@ import org.nov0caina.sounder.util.context
 import org.nov0caina.sounder.util.coordinatorLayoutBehavior
 import org.nov0caina.sounder.util.getAttrColorCompat
 import org.nov0caina.sounder.util.getDimen
+import org.nov0caina.sounder.util.getSystemServiceCompat
 import org.nov0caina.sounder.util.lazyReflectedMethod
 import org.nov0caina.sounder.util.navigateSafe
+import org.nov0caina.sounder.util.showToast
 import org.nov0caina.sounder.util.unlikelyToBeNull
 import org.oxycblt.musikr.Music
+import org.oxycblt.musikr.Playlist
 import org.oxycblt.musikr.Song
+import org.oxycblt.musikr.playlist.m3u.M3U
 import timber.log.Timber as L
 
 /**
@@ -125,6 +139,7 @@ class MainFragment :
             updateBottomNavSelection(controller, destination)
         }
     private var isUpdatingBottomNav = false
+    private var lastSearchTabReselectUptimeMs: Long = 0L
     private var elevationNormal = 0f
     private var normalCornerSize = 0f
     private var maxScaleXDistance = 0f
@@ -134,6 +149,19 @@ class MainFragment :
     private var playbackSheetCallback: BackportBottomSheetBehavior.BottomSheetCallback? = null
     private var queueSheetCallback: BackportBottomSheetBehavior.BottomSheetCallback? = null
     private var sheetLayoutListener: View.OnLayoutChangeListener? = null
+    private var pendingImportTarget: Playlist? = null
+    private val getContentLauncher: ActivityResultLauncher<String> =
+        registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            val target = pendingImportTarget
+            pendingImportTarget = null
+            if (uri == null) {
+                L.w("No URI returned from file picker")
+                return@registerForActivityResult
+            }
+
+            L.d("Received playlist URI $uri")
+            musicModel.importPlaylist(uri, target)
+        }
     @Inject lateinit var uiSettings: UISettings
     @Inject lateinit var streamingCacheManager: StreamingCacheManager
     @Inject lateinit var downloadManager: DownloadManager
@@ -347,7 +375,37 @@ class MainFragment :
             val navController = host.navController
             val rootDestId = BottomNavTabPolicy.rootDestinationIdForGraph(targetGraphId)
                 ?: return@setOnItemReselectedListener
-            if (navController.currentDestination?.id != rootDestId) {
+            val isAtRoot = navController.currentDestination?.id == rootDestId
+            if (targetGraphId == R.id.tab_discover_graph) {
+                val nowMs = SystemClock.uptimeMillis()
+                val isRapidDoubleTap =
+                    BottomNavTabPolicy.isRapidSearchReselect(lastSearchTabReselectUptimeMs, nowMs)
+                val discover = host.childFragmentManager.primaryNavigationFragment as? DiscoverFragment
+                val action =
+                    BottomNavTabPolicy.resolveSearchTabReselectAction(
+                        isAtDiscoverRoot = isAtRoot,
+                        hasActiveQuery = discover?.hasActiveSearchOrCategory() == true,
+                        isResultsAtTop = discover?.isActiveResultsAtTop() == true,
+                        isRapidDoubleTap = isRapidDoubleTap,
+                    )
+                when (action) {
+                    SearchTabReselectAction.POP_TO_DISCOVER -> {
+                        lastSearchTabReselectUptimeMs = nowMs
+                        navController.popBackStack(rootDestId, false)
+                    }
+                    SearchTabReselectAction.EXIT_TO_DISCOVER_HOME -> {
+                        lastSearchTabReselectUptimeMs = 0L
+                        discover?.clearSearchIfActive()
+                    }
+                    SearchTabReselectAction.SCROLL_TO_TOP -> {
+                        lastSearchTabReselectUptimeMs =
+                            if (discover?.hasActiveSearchOrCategory() == true) nowMs else 0L
+                        discover?.scrollToTop()
+                    }
+                }
+                return@setOnItemReselectedListener
+            }
+            if (!isAtRoot) {
                 navController.popBackStack(rootDestId, false)
             } else {
                 (host.childFragmentManager.primaryNavigationFragment as? ScrollableToTop)
@@ -374,6 +432,10 @@ class MainFragment :
         // FIXME: This is a consequence of sharing events across several consumers. There has to be
         //  a better way of doing this.
         collect(detailModel.toShow.flow, ::handleShow)
+        collect(listModel.menu.flow, ::handleMenu)
+        collect(musicModel.playlistDecision.flow, ::handlePlaylistDecision)
+        collect(musicModel.playlistMessage.flow, ::handlePlaylistMessage)
+        collect(playbackModel.playbackDecision.flow, ::handlePlaybackDecision)
         collectImmediately(detailModel.editedPlaylist, detailBackCallback::invalidateEnabled)
         collectImmediately(homeModel.showOuter.flow, ::handleShowOuter)
         collectImmediately(homeModel.currentTabType, ::updateCurrentTab)
@@ -444,6 +506,7 @@ class MainFragment :
         lastDualPaneQueueTopRightCorner = Float.NaN
         binding.mainBottomNav?.setOnItemSelectedListener(null)
         binding.mainBottomNav?.setOnItemReselectedListener(null)
+        lastSearchTabReselectUptimeMs = 0L
         binding.mainContentContainer.onContentChangedListener = null
         binding.mainBackdropBlur.backdropSource = null
         tabRootBackCallback?.remove()
@@ -775,6 +838,9 @@ class MainFragment :
     }
 
     override fun switchToPrimaryTab(targetGraphId: Int, popToRoot: Boolean): NavController? {
+        if (targetGraphId != activeTabGraphId) {
+            lastSearchTabReselectUptimeMs = 0L
+        }
         val outgoingHost = currentTabNavHost(activeTabGraphId)
         val outgoingNav = outgoingHost?.navController
         while (outgoingNav?.currentDestination is androidx.navigation.FloatingWindow) {
@@ -1133,6 +1199,56 @@ class MainFragment :
                     ?.navigateSafe(InnerDirections.actionGlobalArtistChoices(show.album.uid))
             }
         }
+    }
+
+    private fun handleMenu(menu: Menu?) {
+        if (menu == null) return
+        val navController = currentExploreNavController()
+        MainEventDispatchPolicy.dispatchMenu(
+            event = listModel.menu,
+            isNavReady = navController != null,
+            onBeforeNavigate = ::hideActiveKeyboard,
+            navigate = { directions -> navController?.navigateSafe(directions) },
+        )
+    }
+
+    private fun handlePlaylistDecision(decision: PlaylistDecision?) {
+        if (decision == null) return
+        val navController = currentExploreNavController()
+        MainEventDispatchPolicy.dispatchPlaylistDecision(
+            event = musicModel.playlistDecision,
+            isNavReady = navController != null,
+            onImport = { target ->
+                L.d("Importing playlist")
+                pendingImportTarget = target
+                getContentLauncher.launch(M3U.MIME_TYPE)
+            },
+            navigate = { directions -> navController?.navigateSafe(directions) },
+        )
+    }
+
+    private fun handlePlaylistMessage(message: PlaylistMessage?) {
+        if (message == null) return
+        MainEventDispatchPolicy.dispatchPlaylistMessage(
+            event = musicModel.playlistMessage,
+            showToast = { stringRes -> requireContext().showToast(stringRes) },
+        )
+    }
+
+    private fun handlePlaybackDecision(decision: PlaybackDecision?) {
+        if (decision == null) return
+        val navController = currentExploreNavController()
+        MainEventDispatchPolicy.dispatchPlaybackDecision(
+            event = playbackModel.playbackDecision,
+            isNavReady = navController != null,
+            navigate = { directions -> navController?.navigateSafe(directions) },
+        )
+    }
+
+    private fun hideActiveKeyboard() {
+        val activity = activity ?: return
+        val token = activity.currentFocus?.windowToken ?: binding?.root?.windowToken ?: return
+        activity.getSystemServiceCompat(InputMethodManager::class).hideSoftInputFromWindow(token, 0)
     }
 
     private fun handleShowOuter(outer: Outer?) {
