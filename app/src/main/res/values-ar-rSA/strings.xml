@@ -375,4 +375,8 @@
     <string name="msg_confirm_delete_playlist_downloads">حذف %1$d أغنية منزّلة من قائمة التشغيل هذه؟ ستبقى الأغاني في القائمة للبث عبر الإنترنت، ولن يتم حذف ملفاتك المحلية الشخصية.</string>
     <string name="lbl_download_selected">تنزيل المحدد</string>
     <string name="lbl_download_selected_count">تنزيل (%1$d)</string>
+    <string name="header_recent_searches">عمليات البحث الأخيرة</string>
+    <string name="btn_clear_recent_searches">مسح</string>
+    <string name="desc_remove_recent_search">إزالة من عمليات البحث الأخيرة</string>
+    <string name="desc_fill_search_query">تعبئة استعلام البحث</string>
 </resources>

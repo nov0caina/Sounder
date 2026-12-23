@@ -659,4 +659,8 @@ KUJDES: Kini kujdes kur kontrolloni këtë shërbim; nëse e mbyllni dhe pastaj 
     <string name="msg_confirm_delete_playlist_downloads">Të fshihen %1$d këngë të shkarkuara nga kjo listë? Këngët do të mbeten në listë për transmetim online dhe skedarët tuaj lokalë personalë nuk do të fshihen.</string>
     <string name="lbl_download_selected">Shkarko të zgjedhurat</string>
     <string name="lbl_download_selected_count">Shkarko (%1$d)</string>
+    <string name="header_recent_searches">Kërkimet e fundit</string>
+    <string name="btn_clear_recent_searches">Pastro</string>
+    <string name="desc_remove_recent_search">Hiq nga kërkimet e fundit</string>
+    <string name="desc_fill_search_query">Plotëso kërkimin</string>
 </resources>

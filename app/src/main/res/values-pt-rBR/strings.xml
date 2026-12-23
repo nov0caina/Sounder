@@ -673,4 +673,8 @@ AVISO: Tenha cuidado ao controlar este serviço. Se você fechá-lo e então ten
     <string name="msg_confirm_delete_playlist_downloads">Excluir %1$d músicas baixadas desta playlist? As músicas continuarão na playlist para streaming online e seus arquivos locais pessoais não serão excluídos.</string>
     <string name="lbl_download_selected">Baixar selecionadas</string>
     <string name="lbl_download_selected_count">Baixar (%1$d)</string>
+    <string name="header_recent_searches">Pesquisas recentes</string>
+    <string name="btn_clear_recent_searches">Limpar</string>
+    <string name="desc_remove_recent_search">Remover das pesquisas recentes</string>
+    <string name="desc_fill_search_query">Preencher pesquisa</string>
 </resources>

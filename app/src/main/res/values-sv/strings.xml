@@ -654,4 +654,8 @@ OBS: Var försiktig vid användning av denna tjänst, om du stänger ner den och
     <string name="msg_confirm_delete_playlist_downloads">Ta bort %1$d nedladdade låtar från den här spellistan? Låtarna finns kvar i spellistan för onlinestreaming, och dina personliga lokala filer tas inte bort.</string>
     <string name="lbl_download_selected">Ladda ner markerade</string>
     <string name="lbl_download_selected_count">Ladda ner (%1$d)</string>
+    <string name="header_recent_searches">Senaste sökningar</string>
+    <string name="btn_clear_recent_searches">Rensa</string>
+    <string name="desc_remove_recent_search">Ta bort från senaste sökningar</string>
+    <string name="desc_fill_search_query">Fyll i sökfråga</string>
 </resources>

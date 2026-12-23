@@ -668,4 +668,8 @@ XƏBƏRDARLIQ: Bu xidmətdən istifadə edərkən diqqətli olun, onu bağlasan�
     <string name="msg_confirm_delete_playlist_downloads">Bu pleylistdən %1$d yüklənmiş mahnı silinsin? Mahnılar onlayn yayım üçün pleylistdə qalacaq və şəxsi yerli fayllarınız silinməyəcək.</string>
     <string name="lbl_download_selected">Seçilənləri yüklə</string>
     <string name="lbl_download_selected_count">Yüklə (%1$d)</string>
+    <string name="header_recent_searches">Son axtarışlar</string>
+    <string name="btn_clear_recent_searches">Təmizlə</string>
+    <string name="desc_remove_recent_search">Son axtarışlardan sil</string>
+    <string name="desc_fill_search_query">Axtarış sorğusunu doldur</string>
 </resources>

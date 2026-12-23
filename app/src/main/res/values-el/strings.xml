@@ -479,4 +479,8 @@
     <string name="msg_confirm_delete_playlist_downloads">Διαγραφή %1$d ληφθέντων τραγουδιών από αυτή τη λίστα; Τα τραγούδια θα παραμείνουν στη λίστα για online αναπαραγωγή και τα προσωπικά τοπικά αρχεία δεν θα διαγραφούν.</string>
     <string name="lbl_download_selected">Λήψη επιλεγμένων</string>
     <string name="lbl_download_selected_count">Λήψη (%1$d)</string>
+    <string name="header_recent_searches">Πρόσφατες αναζητήσεις</string>
+    <string name="btn_clear_recent_searches">Εκκαθάριση</string>
+    <string name="desc_remove_recent_search">Κατάργηση από τις πρόσφατες αναζητήσεις</string>
+    <string name="desc_fill_search_query">Συμπλήρωση ερωτήματος αναζήτησης</string>
 </resources>

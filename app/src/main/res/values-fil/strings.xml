@@ -451,4 +451,8 @@
     <string name="msg_confirm_delete_playlist_downloads">Tanggalin ang %1$d na-download na kanta mula sa playlist na ito? Mananatili ang mga kanta sa playlist para sa online streaming, at hindi matatanggal ang iyong mga personal na lokal na file.</string>
     <string name="lbl_download_selected">I-download ang napili</string>
     <string name="lbl_download_selected_count">I-download (%1$d)</string>
+    <string name="header_recent_searches">Mga kamakailang paghahanap</string>
+    <string name="btn_clear_recent_searches">I-clear</string>
+    <string name="desc_remove_recent_search">Alisin sa mga kamakailang paghahanap</string>
+    <string name="desc_fill_search_query">Ilagay sa kahon ng paghahanap</string>
 </resources>

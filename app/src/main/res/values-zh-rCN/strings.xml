@@ -663,4 +663,8 @@
     <string name="msg_confirm_delete_playlist_downloads">要从此播放列表中删除 %1$d 首已下载歌曲吗？歌曲仍会保留在播放列表中供在线播放，您的个人本地文件不会被删除。</string>
     <string name="lbl_download_selected">下载所选</string>
     <string name="lbl_download_selected_count">下载 (%1$d)</string>
+    <string name="header_recent_searches">最近搜索</string>
+    <string name="btn_clear_recent_searches">清除</string>
+    <string name="desc_remove_recent_search">从最近搜索中移除</string>
+    <string name="desc_fill_search_query">填入搜索词</string>
 </resources>

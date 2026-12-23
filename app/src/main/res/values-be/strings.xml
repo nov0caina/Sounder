@@ -662,4 +662,8 @@
     <string name="msg_confirm_delete_playlist_downloads">Выдаліць %1$d спампаваных песень з гэтага плэйліста? Песні застануцца ў плэйлісце для анлайн-праслухоўвання, а вашы асабістыя лакальныя файлы не будуць выдалены.</string>
     <string name="lbl_download_selected">Спампаваць выбранае</string>
     <string name="lbl_download_selected_count">Спампаваць (%1$d)</string>
+    <string name="header_recent_searches">Апошнія запыты</string>
+    <string name="btn_clear_recent_searches">Ачысціць</string>
+    <string name="desc_remove_recent_search">Выдаліць з апошніх запытаў</string>
+    <string name="desc_fill_search_query">Падставіць запыт у радок пошуку</string>
 </resources>

@@ -678,4 +678,8 @@
     <string name="msg_confirm_delete_playlist_downloads">Удалить %1$d скачанных треков из этого плейлиста? Треки останутся в плейлисте для онлайн-воспроизведения, а ваши личные локальные файлы не будут удалены.</string>
     <string name="lbl_download_selected">Скачать выбранное</string>
     <string name="lbl_download_selected_count">Скачать (%1$d)</string>
+    <string name="header_recent_searches">Недавние запросы</string>
+    <string name="btn_clear_recent_searches">Очистить</string>
+    <string name="desc_remove_recent_search">Удалить из недавних запросов</string>
+    <string name="desc_fill_search_query">Подставить в строку поиска</string>
 </resources>

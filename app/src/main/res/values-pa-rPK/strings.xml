@@ -381,4 +381,8 @@
     <string name="msg_confirm_delete_playlist_downloads">اس پلے لسٹ توں %1$d ڈاؤن لوڈ کیتے گانے مٹاؤ؟ گانے آن لائن سٹریمنگ لئی پلے لسٹ وچ رہن گے، تے تہاڈیاں ذاتی مقامی فائلاں نہیں مٹائیاں جان گیاں۔</string>
     <string name="lbl_download_selected">چُݨے ہوئے ڈاؤن لوڈ کرو</string>
     <string name="lbl_download_selected_count">ڈاؤن لوڈ (%1$d)</string>
+    <string name="header_recent_searches">حالیہ تلاشاں</string>
+    <string name="btn_clear_recent_searches">صاف کرو</string>
+    <string name="desc_remove_recent_search">حالیہ تلاشاں توں ہٹاؤ</string>
+    <string name="desc_fill_search_query">تلاش دا سوال بھرو</string>
 </resources>

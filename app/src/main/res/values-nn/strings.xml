@@ -668,4 +668,8 @@ VARING: Ver varsam med å styra denne tenesta; om du lèt henne atter og så pr�
     <string name="msg_confirm_delete_playlist_downloads">Sletta %1$d nedlasta songar frå denne spelelista? Songane vert verande i spelelista for strøyming på nett, og dine personlege lokale filer vert ikkje sletta.</string>
     <string name="lbl_download_selected">Last ned valde</string>
     <string name="lbl_download_selected_count">Last ned (%1$d)</string>
+    <string name="header_recent_searches">Nylege søk</string>
+    <string name="btn_clear_recent_searches">Tøm</string>
+    <string name="desc_remove_recent_search">Fjern frå nylege søk</string>
+    <string name="desc_fill_search_query">Fyll inn søkjeord</string>
 </resources>

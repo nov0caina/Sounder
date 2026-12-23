@@ -420,4 +420,8 @@
     <string name="msg_confirm_delete_playlist_downloads">यस प्लेलिस्टबाट %1$d डाउनलोड गरिएका गीतहरू मेटाउने? गीतहरू अनलाइन स्ट्रिमिङका लागि प्लेलिस्टमै रहनेछन् र तपाईंका व्यक्तिगत स्थानीय फाइलहरू मेटिने छैनन्।</string>
     <string name="lbl_download_selected">चयन गरिएका डाउनलोड गर्नुहोस्</string>
     <string name="lbl_download_selected_count">डाउनलोड (%1$d)</string>
+    <string name="header_recent_searches">हालका खोजहरू</string>
+    <string name="btn_clear_recent_searches">खाली गर्नुहोस्</string>
+    <string name="desc_remove_recent_search">हालका खोजहरूबाट हटाउनुहोस्</string>
+    <string name="desc_fill_search_query">खोज शब्द भर्नुहोस्</string>
 </resources>

@@ -581,4 +581,8 @@
     <string name="msg_confirm_delete_playlist_downloads">Eliminar %1$d cancións descargadas desta lista? As cancións seguirán na lista para reproducirse en liña e os teus ficheiros locais persoais non se eliminarán.</string>
     <string name="lbl_download_selected">Descargar selección</string>
     <string name="lbl_download_selected_count">Descargar (%1$d)</string>
+    <string name="header_recent_searches">Buscas recentes</string>
+    <string name="btn_clear_recent_searches">Borrar</string>
+    <string name="desc_remove_recent_search">Eliminar das buscas recentes</string>
+    <string name="desc_fill_search_query">Completar busca</string>
 </resources>

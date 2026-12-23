@@ -664,4 +664,8 @@
     <string name="msg_confirm_delete_playlist_downloads">要刪除此播放清單中 %1$d 首已下載的歌曲嗎？歌曲仍會保留在播放清單中供線上串流播放，您的個人本機檔案不會被刪除。</string>
     <string name="lbl_download_selected">下載選取項目</string>
     <string name="lbl_download_selected_count">下載 (%1$d)</string>
+    <string name="header_recent_searches">最近搜尋</string>
+    <string name="btn_clear_recent_searches">清除</string>
+    <string name="desc_remove_recent_search">從最近搜尋中移除</string>
+    <string name="desc_fill_search_query">填入搜尋字詞</string>
 </resources>

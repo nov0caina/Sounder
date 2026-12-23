@@ -488,4 +488,8 @@
     <string name="msg_confirm_delete_playlist_downloads">ลบเพลงที่ดาวน์โหลดไว้ %1$d เพลงออกจากเพลย์ลิสต์นี้หรือไม่? เพลงจะยังคงอยู่ในเพลย์ลิสต์สำหรับการสตรีมออนไลน์ และไฟล์ส่วนตัวในเครื่องของคุณจะไม่ถูกลบ</string>
     <string name="lbl_download_selected">ดาวน์โหลดที่เลือก</string>
     <string name="lbl_download_selected_count">ดาวน์โหลด (%1$d)</string>
+    <string name="header_recent_searches">การค้นหาล่าสุด</string>
+    <string name="btn_clear_recent_searches">ล้าง</string>
+    <string name="desc_remove_recent_search">ลบออกจากการค้นหาล่าสุด</string>
+    <string name="desc_fill_search_query">เติมคำค้นหา</string>
 </resources>

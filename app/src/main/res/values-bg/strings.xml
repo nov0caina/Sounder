@@ -668,4 +668,8 @@
     <string name="msg_confirm_delete_playlist_downloads">Да се изтрият ли %1$d изтеглени песни от този плейлист? Песните ще останат в плейлиста за онлайн стрийминг, а личните ви локални файлове няма да бъдат изтрити.</string>
     <string name="lbl_download_selected">Изтегли избраните</string>
     <string name="lbl_download_selected_count">Изтегли (%1$d)</string>
+    <string name="header_recent_searches">Последни търсения</string>
+    <string name="btn_clear_recent_searches">Изчистване</string>
+    <string name="desc_remove_recent_search">Премахване от последните търсения</string>
+    <string name="desc_fill_search_query">Попълване на заявката за търсене</string>
 </resources>

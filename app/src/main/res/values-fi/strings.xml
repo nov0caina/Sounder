@@ -668,4 +668,8 @@ Varoitus: Ole varovainen tämän palvelun hallinnassa. Jos suljet sen ja yrität
     <string name="msg_confirm_delete_playlist_downloads">Poistetaanko %1$d ladattua kappaletta tästä soittolistasta? Kappaleet jäävät soittolistaan verkkotoistoa varten, eikä henkilökohtaisia paikallisia tiedostojasi poisteta.</string>
     <string name="lbl_download_selected">Lataa valitut</string>
     <string name="lbl_download_selected_count">Lataa (%1$d)</string>
+    <string name="header_recent_searches">Viimeisimmät haut</string>
+    <string name="btn_clear_recent_searches">Tyhjennä</string>
+    <string name="desc_remove_recent_search">Poista viimeisimmistä hauista</string>
+    <string name="desc_fill_search_query">Täytä hakulauseke</string>
 </resources>

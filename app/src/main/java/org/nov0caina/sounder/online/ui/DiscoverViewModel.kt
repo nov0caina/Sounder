@@ -9,11 +9,13 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -31,6 +33,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import org.nov0caina.sounder.R
 import org.nov0caina.sounder.online.OnlineSettings
+import org.nov0caina.sounder.online.SearchHistoryStore
 import org.nov0caina.sounder.online.cache.StreamingCacheManager
 import org.nov0caina.sounder.online.db.FavoriteArtistDao
 import org.nov0caina.sounder.online.db.FavoriteArtistEntity
@@ -50,9 +53,12 @@ import org.nov0caina.sounder.online.model.HomeMoodItem
 import org.nov0caina.sounder.online.model.OnlineArtistDetail
 import org.nov0caina.sounder.online.model.OnlineArtistSummary
 import org.nov0caina.sounder.online.model.OnlineSearchResult
+import org.nov0caina.sounder.online.model.OnlineSearchSuggestionEntity
+import org.nov0caina.sounder.online.model.OnlineSearchSuggestions
 import org.nov0caina.sounder.online.model.OnlineSong
 import org.nov0caina.sounder.online.model.OnlineTrack
 import org.nov0caina.sounder.online.model.RecentArtist
+import org.nov0caina.sounder.online.model.SearchQuerySuggestion
 import org.nov0caina.sounder.online.recommendation.AffinitySnapshot
 import org.nov0caina.sounder.online.recommendation.CategoryPersonalizationBlender
 import org.nov0caina.sounder.online.recommendation.OnDeviceAffinityEngine
@@ -86,6 +92,32 @@ sealed interface DiscoverQueryState {
     data class Category(val title: String, val apiQuery: String) : DiscoverQueryState
 }
 
+enum class DiscoverRenderMode {
+    SHOW_HOME,
+    SHOW_SKELETON,
+    KEEP_EXISTING_UNDER_REFRESH,
+    SHOW_RESULTS,
+    SHOW_EMPTY_OR_OFFLINE,
+}
+
+data class DiscoverResultsUiState(
+    val queryState: DiscoverQueryState = DiscoverQueryState.Idle,
+    val result: OnlineSearchResult = OnlineSearchResult(),
+    val isSearching: Boolean = false,
+) {
+    fun decideRenderMode(isPullRefreshing: Boolean): DiscoverRenderMode = when {
+        queryState is DiscoverQueryState.Idle -> DiscoverRenderMode.SHOW_HOME
+        isSearching -> if (isPullRefreshing) {
+            DiscoverRenderMode.KEEP_EXISTING_UNDER_REFRESH
+        } else {
+            DiscoverRenderMode.SHOW_SKELETON
+        }
+        result.artists.isEmpty() && result.tracks.isEmpty() ->
+            DiscoverRenderMode.SHOW_EMPTY_OR_OFFLINE
+        else -> DiscoverRenderMode.SHOW_RESULTS
+    }
+}
+
 internal class DiscoverCategoryOverlayGate(
     private val timeoutMs: Long = DiscoverViewModel.CATEGORY_OVERLAY_TIMEOUT_MS,
 ) {
@@ -103,20 +135,75 @@ internal class DiscoverCategoryOverlayGate(
     suspend fun <T> resolveWithinBudget(
         hasCanonicalResults: Boolean,
         repoSearching: Boolean,
+        onCommit: ((T?) -> Unit)? = null,
         block: suspend () -> T?,
     ): T? {
-        if (!hasCanonicalResults) {
-            if (!repoSearching) {
-                _isAwaitingOverlay.value = false
-            }
+        if (repoSearching) {
             return null
         }
+        if (!hasCanonicalResults) {
+            onCommit?.invoke(null)
+            _isAwaitingOverlay.value = false
+            return null
+        }
+        var resolved: T? = null
+        var cancelled = false
         return try {
-            withTimeoutOrNull(timeoutMs) {
+            resolved = withTimeoutOrNull(timeoutMs) {
                 block()
             }
+            resolved
+        } catch (e: CancellationException) {
+            cancelled = true
+            throw e
         } finally {
-            _isAwaitingOverlay.value = false
+            if (!cancelled) {
+                // Commit resolved overlay strictly BEFORE releasing the wait gate so observers
+                // never see isSearching=false with stale/unblended canonical results.
+                onCommit?.invoke(resolved)
+                _isAwaitingOverlay.value = false
+            }
+        }
+    }
+}
+
+internal class DiscoverCategoryOverlaySessionController<T>(
+    private val overlayGate: DiscoverCategoryOverlayGate,
+    private val insightsEnabledProvider: () -> Boolean,
+    private val onCommitOverlay: (T?) -> Unit,
+) {
+    private var resolvedSessionId: Long = -1L
+
+    suspend fun handleTrigger(
+        canonical: OnlineSearchResult,
+        repoSearching: Boolean,
+        queryState: DiscoverQueryState,
+        sessionId: Long,
+        computeOverlay: suspend (OnlineSearchResult, DiscoverQueryState.Category) -> T?,
+    ) {
+        if (queryState !is DiscoverQueryState.Category || !insightsEnabledProvider()) {
+            resolvedSessionId = -1L
+            onCommitOverlay(null)
+            overlayGate.clearWait()
+            return
+        }
+        if (repoSearching) {
+            return
+        }
+        if (sessionId <= 0L || resolvedSessionId == sessionId) {
+            overlayGate.clearWait()
+            return
+        }
+        val hasCanonical = canonical.tracks.isNotEmpty() || canonical.artists.isNotEmpty()
+        overlayGate.resolveWithinBudget(
+            hasCanonicalResults = hasCanonical,
+            repoSearching = false,
+            onCommit = { overlayResult ->
+                resolvedSessionId = sessionId
+                onCommitOverlay(overlayResult)
+            },
+        ) {
+            computeOverlay(canonical, queryState)
         }
     }
 }
@@ -132,6 +219,10 @@ internal class DiscoverQueryCoordinator(
 
     private val _presentationState = MutableStateFlow(DiscoverPresentationState())
     val presentationState: StateFlow<DiscoverPresentationState> = _presentationState.asStateFlow()
+
+    private var nextCategorySessionSeq = 0L
+    private val _categorySessionId = MutableStateFlow(0L)
+    val categorySessionId: StateFlow<Long> = _categorySessionId.asStateFlow()
 
     private var searchJob: Job? = null
 
@@ -196,10 +287,11 @@ internal class DiscoverQueryCoordinator(
     }
 
     private fun launchSearch(scope: CoroutineScope, trimmed: String, forceRefresh: Boolean) {
+        _categorySessionId.value = 0L
         onSearchOrClear?.invoke()
         _activeQueryState.value = DiscoverQueryState.Search(trimmed)
         searchJob?.cancel()
-        searchJob = scope.launch {
+        searchJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             repository.searchCategorized(trimmed, isCategory = false, forceRefresh = forceRefresh)
         }
     }
@@ -225,13 +317,14 @@ internal class DiscoverQueryCoordinator(
         trimmedQuery: String,
         forceRefresh: Boolean,
     ) {
+        _categorySessionId.value = ++nextCategorySessionSeq
         onCategoryStarted?.invoke(title, trimmedQuery)
         _activeQueryState.value = DiscoverQueryState.Category(
             title = title,
             apiQuery = trimmedQuery
         )
         searchJob?.cancel()
-        searchJob = scope.launch {
+        searchJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             repository.searchCategorized(trimmedQuery, isCategory = true, forceRefresh = forceRefresh)
         }
     }
@@ -245,12 +338,292 @@ internal class DiscoverQueryCoordinator(
     }
 
     fun clearSearch(scope: CoroutineScope) {
+        _categorySessionId.value = 0L
         onSearchOrClear?.invoke()
         resetResultsPresentation()
         _activeQueryState.value = DiscoverQueryState.Idle
         searchJob?.cancel()
-        searchJob = scope.launch {
+        searchJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             repository.searchCategorized("")
+        }
+    }
+}
+
+sealed interface DiscoverSuggestionItem {
+    val stableId: String
+
+    data object RecentHeader : DiscoverSuggestionItem {
+        override val stableId: String = "header:recent"
+    }
+
+    data class RecentQuery(val query: String) : DiscoverSuggestionItem {
+        override val stableId: String = "recent:${query.lowercase()}"
+    }
+
+    data class QueryPrediction(val suggestion: SearchQuerySuggestion) : DiscoverSuggestionItem {
+        override val stableId: String = "pred:${suggestion.query.lowercase()}"
+    }
+
+    data object EntityDivider : DiscoverSuggestionItem {
+        override val stableId: String = "divider:entities"
+    }
+
+    data class DirectEntity(val entity: OnlineSearchSuggestionEntity) : DiscoverSuggestionItem {
+        override val stableId: String = "entity:${entity.stableId}"
+    }
+}
+
+internal class DiscoverSuggestionsCoordinator(
+    private val scope: CoroutineScope,
+    private val repository: OnlineMusicRepository,
+    private val searchHistoryStore: SearchHistoryStore,
+    private val exclusionFilterFlow: StateFlow<RecommendationExclusionFilter>,
+    private val debounceMs: Long = SEARCH_SUGGESTIONS_DEBOUNCE_MS,
+    private val enrichDelayMs: Long = ENTITY_ENRICHMENT_DELAY_MS,
+) {
+    private val _isOverlayOpen = MutableStateFlow(false)
+    val isOverlayOpen: StateFlow<Boolean> = _isOverlayOpen.asStateFlow()
+
+    private val _draftQuery = MutableStateFlow("")
+    val draftQuery: StateFlow<String> = _draftQuery.asStateFlow()
+
+    private var remoteSuggestions: Pair<String, OnlineSearchSuggestions>? = null
+    private var lastDispatchedQuery: String = ""
+    private var remoteFetchJob: Job? = null
+
+    private val _suggestionItems = MutableStateFlow<List<DiscoverSuggestionItem>>(emptyList())
+    val suggestionItems: StateFlow<List<DiscoverSuggestionItem>> = _suggestionItems.asStateFlow()
+
+    private val _isSuggestionsVisible = MutableStateFlow(false)
+    val isSuggestionsVisible: StateFlow<Boolean> = _isSuggestionsVisible.asStateFlow()
+
+    init {
+        scope.launch {
+            searchHistoryStore.history.collect {
+                recompute()
+            }
+        }
+        scope.launch {
+            exclusionFilterFlow.collect {
+                recompute()
+            }
+        }
+    }
+
+    private fun recompute() {
+        val open = _isOverlayOpen.value
+        val items = mergeSuggestionItems(
+            isOverlayOpen = open,
+            rawDraft = _draftQuery.value,
+            history = searchHistoryStore.history.value,
+            remote = remoteSuggestions,
+            exclusionFilter = exclusionFilterFlow.value,
+        )
+        _suggestionItems.value = items
+        _isSuggestionsVisible.value = open && items.isNotEmpty()
+    }
+
+    private fun scheduleRemoteFetch() {
+        val open = _isOverlayOpen.value
+        val trimmed = _draftQuery.value.trim()
+        if (!open || trimmed.isEmpty()) {
+            remoteFetchJob?.cancel()
+            remoteFetchJob = null
+            lastDispatchedQuery = ""
+            if (trimmed.isEmpty()) {
+                remoteSuggestions = null
+            }
+            return
+        }
+        val normalized = trimmed.lowercase()
+        if (normalized == lastDispatchedQuery && (remoteFetchJob?.isActive == true || remoteSuggestions?.first == normalized)) {
+            return
+        }
+        lastDispatchedQuery = normalized
+        remoteFetchJob?.cancel()
+        remoteFetchJob = scope.launch {
+            if (debounceMs > 0L) delay(debounceMs)
+            val fetched = repository.getSearchSuggestions(trimmed)
+            if (!_isOverlayOpen.value || _draftQuery.value.trim().lowercase() != normalized) {
+                return@launch
+            }
+            remoteSuggestions = normalized to fetched
+            recompute()
+
+            if (trimmed.length >= MIN_ENRICH_QUERY_LEN && fetched.entities.size < MAX_DIRECT_ENTITIES) {
+                if (enrichDelayMs > 0L) delay(enrichDelayMs)
+                if (!_isOverlayOpen.value || _draftQuery.value.trim().lowercase() != normalized) {
+                    return@launch
+                }
+                val enrichQuery = fetched.queries.firstOrNull()?.query?.takeIf { it.isNotBlank() } ?: trimmed
+                val extraTracks = try {
+                    repository.querySongs(enrichQuery)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                if (extraTracks.isEmpty()) return@launch
+                if (!_isOverlayOpen.value || _draftQuery.value.trim().lowercase() != normalized) {
+                    return@launch
+                }
+                val enrichedEntities = appendExtraTrackEntities(
+                    existing = fetched.entities,
+                    extraTracks = extraTracks,
+                    maxEntities = MAX_DIRECT_ENTITIES,
+                )
+                if (enrichedEntities.size > fetched.entities.size) {
+                    remoteSuggestions = normalized to fetched.copy(entities = enrichedEntities)
+                    recompute()
+                }
+            }
+        }
+    }
+
+    fun open(currentText: String) {
+        _draftQuery.value = currentText
+        _isOverlayOpen.value = true
+        recompute()
+        scheduleRemoteFetch()
+    }
+
+    fun updateDraft(text: String) {
+        _draftQuery.value = text
+        if (!_isOverlayOpen.value) {
+            _isOverlayOpen.value = true
+        }
+        recompute()
+        scheduleRemoteFetch()
+    }
+
+    fun dismiss() {
+        _isOverlayOpen.value = false
+        remoteFetchJob?.cancel()
+        remoteFetchJob = null
+        lastDispatchedQuery = ""
+        recompute()
+    }
+
+    fun recordManualSearch(query: String) {
+        searchHistoryStore.record(query)
+        recompute()
+    }
+
+    fun removeRecentSearch(query: String) {
+        searchHistoryStore.remove(query)
+        recompute()
+    }
+
+    fun clearRecentSearches() {
+        searchHistoryStore.clear()
+        recompute()
+    }
+
+    companion object {
+        const val SEARCH_SUGGESTIONS_DEBOUNCE_MS = 200L
+        const val ENTITY_ENRICHMENT_DELAY_MS = 220L
+        const val MIN_ENRICH_QUERY_LEN = 3
+        const val MAX_MATCHING_HISTORY = 3
+        const val MAX_QUERY_PREDICTIONS = 8
+        const val MAX_DIRECT_ENTITIES = 8
+
+        internal fun appendExtraTrackEntities(
+            existing: List<OnlineSearchSuggestionEntity>,
+            extraTracks: List<OnlineTrack>,
+            maxEntities: Int = MAX_DIRECT_ENTITIES,
+        ): List<OnlineSearchSuggestionEntity> {
+            if (existing.size >= maxEntities || extraTracks.isEmpty()) return existing
+            val seenTrackIds = HashSet<String>()
+            val seenSignatures = HashSet<String>()
+            for (entity in existing) {
+                if (entity is OnlineSearchSuggestionEntity.Song) {
+                    seenTrackIds.add(entity.track.id)
+                    seenSignatures.add(
+                        "${SongMatcher.normalizeTitle(entity.track.title)}|${SongMatcher.normalizeArtist(entity.track.artist)}"
+                    )
+                }
+            }
+            val combined = ArrayList<OnlineSearchSuggestionEntity>(maxEntities)
+            combined.addAll(existing)
+            for (track in extraTracks) {
+                if (combined.size >= maxEntities) break
+                if (track.id.isBlank()) continue
+                val sig = "${SongMatcher.normalizeTitle(track.title)}|${SongMatcher.normalizeArtist(track.artist)}"
+                if (seenTrackIds.add(track.id) && seenSignatures.add(sig)) {
+                    combined.add(OnlineSearchSuggestionEntity.Song(track))
+                }
+            }
+            return combined
+        }
+
+        internal fun mergeSuggestionItems(
+            isOverlayOpen: Boolean,
+            rawDraft: String,
+            history: List<String>,
+            remote: Pair<String, OnlineSearchSuggestions>?,
+            exclusionFilter: RecommendationExclusionFilter,
+        ): List<DiscoverSuggestionItem> {
+            if (!isOverlayOpen) return emptyList()
+            val trimmed = rawDraft.trim()
+            if (trimmed.isEmpty()) {
+                if (history.isEmpty()) return emptyList()
+                return buildList(history.size + 1) {
+                    add(DiscoverSuggestionItem.RecentHeader)
+                    for (entry in history) {
+                        add(DiscoverSuggestionItem.RecentQuery(entry))
+                    }
+                }
+            }
+
+            val lowerDraft = trimmed.lowercase()
+            val prefixMatches = history.filter { it.lowercase().startsWith(lowerDraft) }
+            val containsMatches = history.filter {
+                val lower = it.lowercase()
+                !lower.startsWith(lowerDraft) && lower.contains(lowerDraft)
+            }
+            val matchingHistory = (prefixMatches + containsMatches).take(MAX_MATCHING_HISTORY)
+            val seenQueries = matchingHistory.mapTo(HashSet()) { it.trim().lowercase() }
+
+            val activeRemote = when {
+                remote == null -> OnlineSearchSuggestions.EMPTY
+                remote.first == lowerDraft -> remote.second
+                lowerDraft.startsWith(remote.first) && remote.first.isNotEmpty() -> {
+                    OnlineSearchSuggestions(
+                        queries = remote.second.queries.filter {
+                            it.query.lowercase().contains(lowerDraft)
+                        },
+                        entities = remote.second.entities,
+                    )
+                }
+                else -> OnlineSearchSuggestions.EMPTY
+            }
+
+            val remoteQueries = activeRemote.queries
+                .filter { seenQueries.add(it.query.trim().lowercase()) }
+                .take(MAX_QUERY_PREDICTIONS)
+
+            val filteredEntities = activeRemote.entities
+                .filter { entity ->
+                    when (entity) {
+                        is OnlineSearchSuggestionEntity.Artist ->
+                            !exclusionFilter.isArtistExcluded(entity.artist.id, entity.artist.name)
+                        is OnlineSearchSuggestionEntity.Song ->
+                            !exclusionFilter.isTrackExcluded(entity.track)
+                        is OnlineSearchSuggestionEntity.Album ->
+                            !exclusionFilter.isAlbumExcluded(entity.album)
+                    }
+                }
+                .take(MAX_DIRECT_ENTITIES)
+
+            val hasTextRows = matchingHistory.isNotEmpty() || remoteQueries.isNotEmpty()
+            return buildList {
+                matchingHistory.forEach { add(DiscoverSuggestionItem.RecentQuery(it)) }
+                remoteQueries.forEach { add(DiscoverSuggestionItem.QueryPrediction(it)) }
+                if (hasTextRows && filteredEntities.isNotEmpty()) {
+                    add(DiscoverSuggestionItem.EntityDivider)
+                }
+                filteredEntities.forEach { add(DiscoverSuggestionItem.DirectEntity(it)) }
+            }
         }
     }
 }
@@ -267,6 +640,7 @@ class DiscoverViewModel @Inject constructor(
     private val savedAlbumDao: SavedAlbumDao,
     private val onlineSettings: OnlineSettings,
     private val innerTubeClient: InnerTubeClient,
+    private val searchHistoryStore: SearchHistoryStore,
 ) : ViewModel() {
 
     var artistsRecyclerState: Parcelable? = null
@@ -281,6 +655,7 @@ class DiscoverViewModel @Inject constructor(
     private val prefetchedAffinityDetails = ConcurrentHashMap<String, OnlineArtistDetail>()
     private val prefetchedAffinityRadios = ConcurrentHashMap<String, List<OnlineTrack>>()
     private var overlayPrewarmJob: Job? = null
+    private var idleAffinityPrewarmJob: Job? = null
 
     private val queryCoordinator = DiscoverQueryCoordinator(
         repository = repository,
@@ -313,6 +688,27 @@ class DiscoverViewModel @Inject constructor(
     fun saveAllResultsScrollY(scrollY: Int) = queryCoordinator.saveAllResultsScrollY(scrollY)
 
     val activeQueryState: StateFlow<DiscoverQueryState> = queryCoordinator.activeQueryState
+
+    private val suggestionsCoordinator = DiscoverSuggestionsCoordinator(
+        scope = viewModelScope,
+        repository = repository,
+        searchHistoryStore = searchHistoryStore,
+        exclusionFilterFlow = exclusionManager.filter,
+    )
+
+    val isSuggestionsOverlayOpen: StateFlow<Boolean> = suggestionsCoordinator.isOverlayOpen
+    val isSuggestionsVisible: StateFlow<Boolean> = suggestionsCoordinator.isSuggestionsVisible
+    val suggestionItems: StateFlow<List<DiscoverSuggestionItem>> = suggestionsCoordinator.suggestionItems
+
+    fun openSuggestions(currentText: String) = suggestionsCoordinator.open(currentText)
+
+    fun onSearchDraftChanged(text: String) = suggestionsCoordinator.updateDraft(text)
+
+    fun dismissSuggestions() = suggestionsCoordinator.dismiss()
+
+    fun removeRecentSearch(query: String) = suggestionsCoordinator.removeRecentSearch(query)
+
+    fun clearRecentSearches() = suggestionsCoordinator.clearRecentSearches()
 
     val searchResults: StateFlow<List<OnlineTrack>> = repository.searchResults
     val categorizedResults: StateFlow<OnlineSearchResult> =
@@ -347,6 +743,38 @@ class DiscoverViewModel @Inject constructor(
             repoSearching || awaitingOverlay
         }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    val resultsUiState: StateFlow<DiscoverResultsUiState> =
+        combine(
+            activeQueryState,
+            repository.categorizedResults,
+            exclusionManager.filter,
+            _categoryPersonalOverlay,
+            isSearching,
+        ) { queryState, result, filter, overlay, searching ->
+            val blended = if (queryState is DiscoverQueryState.Category && onlineSettings.enableLocalListeningInsights) {
+                val overlayKey = categoryOverlayKey(queryState)
+                val matchedOverlay = overlay?.takeIf { it.first == overlayKey }?.second
+                CategoryPersonalizationBlender.blendCategoryResults(
+                    canonical = result,
+                    personalTracks = matchedOverlay?.tracks.orEmpty(),
+                    personalArtists = matchedOverlay?.artists.orEmpty(),
+                    isChristianCategory = CategoryPersonalizationBlender.isChristianCategory(
+                        queryState.title,
+                        queryState.apiQuery,
+                    ),
+                    categoryApiQuery = queryState.apiQuery,
+                    exclusionFilter = filter,
+                )
+            } else {
+                applyDiscoverExclusions(result, queryState, filter)
+            }
+            DiscoverResultsUiState(
+                queryState = queryState,
+                result = blended,
+                isSearching = searching,
+            )
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, DiscoverResultsUiState())
+
     val activeDownloadsCount: StateFlow<Int> = downloadManager.activeCount
     val downloads: StateFlow<List<DownloadItem>> = downloadManager.downloads
     val downloadStatuses: StateFlow<Map<String, DownloadStatus>> = downloadManager.downloadStatuses
@@ -375,6 +803,9 @@ class DiscoverViewModel @Inject constructor(
             }
         }
         loadNationalTrends()
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.prewarmMoodsDirectory()
+        }
         observeAffinitySignals()
         observeCategoryPersonalization()
     }
@@ -472,6 +903,74 @@ class DiscoverViewModel @Inject constructor(
                 .collectLatest { (snapshot, hints) ->
                 _affinitySnapshot.value = snapshot
                 _searchAffinityHints.value = hints
+                if (onlineSettings.enableLocalListeningInsights && snapshot.rankedArtists.isNotEmpty()) {
+                    scheduleIdleAffinityPrewarm(snapshot)
+                }
+            }
+        }
+    }
+
+    private fun scheduleIdleAffinityPrewarm(snapshot: AffinitySnapshot) {
+        val candidates = snapshot.rankedArtists.take(3)
+        val hasUncached = candidates.any { c ->
+            (!c.artistId.isNullOrBlank() && !prefetchedAffinityDetails.containsKey(c.normalizedName)) ||
+                (c.topSeedTracks.isNotEmpty() && !prefetchedAffinityRadios.containsKey(c.normalizedName))
+        }
+        if (!hasUncached) return
+        idleAffinityPrewarmJob?.cancel()
+        idleAffinityPrewarmJob = viewModelScope.launch(Dispatchers.IO) {
+            prewarmAffinityCandidates(
+                candidates = candidates,
+                concurrency = 2,
+                filter = exclusionManager.filter.value,
+            )
+        }
+    }
+
+    private suspend fun prewarmAffinityCandidates(
+        candidates: List<org.nov0caina.sounder.online.recommendation.ArtistAffinity>,
+        concurrency: Int,
+        filter: RecommendationExclusionFilter,
+    ) {
+        val semaphore = Semaphore(concurrency)
+        coroutineScope {
+            candidates.forEach { candidate ->
+                val artistId = candidate.artistId?.takeIf { it.isNotBlank() }
+                if (artistId != null && !prefetchedAffinityDetails.containsKey(candidate.normalizedName)) {
+                    async {
+                        semaphore.withPermit {
+                            try {
+                                val detail = repository.browseArtistOverview(artistId)
+                                prefetchedAffinityDetails[candidate.normalizedName] = detail
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                            }
+                        }
+                    }
+                }
+                val seedTrack = candidate.topSeedTracks.firstOrNull {
+                    OnDeviceAffinityEngine.isYoutubeVideoId(it.id)
+                } ?: candidate.topSeedTracks.firstOrNull()
+                if (seedTrack != null && !prefetchedAffinityRadios.containsKey(candidate.normalizedName)) {
+                    async {
+                        semaphore.withPermit {
+                            try {
+                                val radio = repository.getTrackRadio(
+                                    seedTrack = seedTrack,
+                                    maxTracks = 12,
+                                    exclusionFilter = filter,
+                                )
+                                if (radio.isNotEmpty()) {
+                                    prefetchedAffinityRadios[candidate.normalizedName] = radio
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Exception) {
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -485,71 +984,48 @@ class DiscoverViewModel @Inject constructor(
         }
         overlayGate.beginCategoryWait(hasAffinitySignals = true)
         overlayPrewarmJob?.cancel()
-        overlayPrewarmJob = viewModelScope.launch {
-            val semaphore = Semaphore(4)
-            val candidates = snapshot.rankedArtists
-                .filter { !it.artistId.isNullOrBlank() }
-                .take(4)
-            coroutineScope {
-                candidates.map { candidate ->
-                    async {
-                        val artistId = candidate.artistId ?: return@async
-                        if (prefetchedAffinityDetails.containsKey(candidate.normalizedName)) return@async
-                        semaphore.withPermit {
-                            try {
-                                val detail = repository.browseArtistOverview(artistId)
-                                prefetchedAffinityDetails[candidate.normalizedName] = detail
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (_: Exception) {
-                            }
-                        }
-                    }
-                }.awaitAll()
-            }
+        overlayPrewarmJob = viewModelScope.launch(Dispatchers.IO) {
+            prewarmAffinityCandidates(
+                candidates = snapshot.rankedArtists.take(4),
+                concurrency = 4,
+                filter = exclusionManager.filter.value,
+            )
         }
     }
 
     private fun observeCategoryPersonalization() {
+        val sessionController = DiscoverCategoryOverlaySessionController<Pair<String, OnlineSearchResult>>(
+            overlayGate = overlayGate,
+            insightsEnabledProvider = { onlineSettings.enableLocalListeningInsights },
+            onCommitOverlay = { overlayResult -> _categoryPersonalOverlay.value = overlayResult },
+        )
         viewModelScope.launch {
             combine(
                 repository.categorizedResults,
                 repository.isSearching,
                 activeQueryState,
-                _affinitySnapshot,
-                exclusionManager.filter,
-            ) { canonical, repoSearching, queryState, snapshot, filter ->
-                OverlayTriggerState(canonical, repoSearching, queryState, snapshot, filter)
-            }.collectLatest { (canonical, repoSearching, queryState, snapshot, filter) ->
-                if (queryState !is DiscoverQueryState.Category || !onlineSettings.enableLocalListeningInsights) {
-                    _categoryPersonalOverlay.value = null
-                    overlayGate.clearWait()
-                    return@collectLatest
-                }
-                val hasCanonical = canonical.tracks.isNotEmpty() || canonical.artists.isNotEmpty()
-                if (!hasCanonical) {
-                    _categoryPersonalOverlay.value = null
-                    overlayGate.resolveWithinBudget<Pair<String, OnlineSearchResult>>(
-                        hasCanonicalResults = false,
-                        repoSearching = repoSearching,
-                    ) { null }
-                    return@collectLatest
-                }
-
-                val overlayResult = overlayGate.resolveWithinBudget(
-                    hasCanonicalResults = true,
+                queryCoordinator.categorySessionId,
+            ) { canonical, repoSearching, queryState, sessionId ->
+                OverlayTriggerState(canonical, repoSearching, queryState, sessionId)
+            }.collectLatest { (canonical, repoSearching, queryState, sessionId) ->
+                sessionController.handleTrigger(
+                    canonical = canonical,
                     repoSearching = repoSearching,
-                ) {
+                    queryState = queryState,
+                    sessionId = sessionId,
+                ) { resolvedCanonical, categoryState ->
+                    val snapshot = _affinitySnapshot.value
+                    val filter = exclusionManager.filter.value
                     val isChristian = CategoryPersonalizationBlender.isChristianCategory(
-                        queryState.title,
-                        queryState.apiQuery,
+                        categoryState.title,
+                        categoryState.apiQuery,
                     )
                     val semaphore = Semaphore(4)
                     var seeds = CategoryPersonalizationBlender.selectCompatibleSeeds(
                         snapshot = snapshot,
-                        categoryTitle = queryState.title,
-                        categoryApiQuery = queryState.apiQuery,
-                        canonicalResult = canonical,
+                        categoryTitle = categoryState.title,
+                        categoryApiQuery = categoryState.apiQuery,
+                        canonicalResult = resolvedCanonical,
                         maxSeeds = 2,
                     )
 
@@ -626,9 +1102,9 @@ class DiscoverViewModel @Inject constructor(
                             if (relatedMap.isNotEmpty()) {
                                 seeds = CategoryPersonalizationBlender.selectCompatibleSeeds(
                                     snapshot = snapshot,
-                                    categoryTitle = queryState.title,
-                                    categoryApiQuery = queryState.apiQuery,
-                                    canonicalResult = canonical,
+                                    categoryTitle = categoryState.title,
+                                    categoryApiQuery = categoryState.apiQuery,
+                                    canonicalResult = resolvedCanonical,
                                     maxSeeds = 2,
                                     relatedArtistNormsBySeedNorm = relatedMap,
                                 )
@@ -636,10 +1112,10 @@ class DiscoverViewModel @Inject constructor(
                         }
                     }
                     if (seeds.isEmpty()) {
-                        return@resolveWithinBudget null
+                        return@handleTrigger null
                     }
 
-                    val overlayKey = categoryOverlayKey(queryState)
+                    val overlayKey = categoryOverlayKey(categoryState)
                     val personalTracks = mutableListOf<OnlineTrack>()
                     val personalArtists = mutableListOf<OnlineArtistSummary>()
                     coroutineScope {
@@ -728,7 +1204,6 @@ class DiscoverViewModel @Inject constructor(
                         tracks = personalTracks,
                     )
                 }
-                _categoryPersonalOverlay.value = overlayResult
             }
         }
     }
@@ -737,8 +1212,7 @@ class DiscoverViewModel @Inject constructor(
         val canonical: OnlineSearchResult,
         val repoSearching: Boolean,
         val queryState: DiscoverQueryState,
-        val snapshot: AffinitySnapshot,
-        val filter: RecommendationExclusionFilter,
+        val sessionId: Long,
     )
 
     fun loadNationalTrends(forceRefresh: Boolean = false) {
@@ -767,10 +1241,19 @@ class DiscoverViewModel @Inject constructor(
         playAllTracks(ordered, playbackModel, shuffle = false)
     }
 
-    fun search(query: String) = queryCoordinator.search(viewModelScope, query)
+    fun search(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isNotEmpty()) {
+            suggestionsCoordinator.recordManualSearch(trimmed)
+        }
+        suggestionsCoordinator.dismiss()
+        queryCoordinator.search(viewModelScope, query)
+    }
 
-    fun selectCategory(title: String, apiQuery: String) =
+    fun selectCategory(title: String, apiQuery: String) {
+        suggestionsCoordinator.dismiss()
         queryCoordinator.selectCategory(viewModelScope, title, apiQuery)
+    }
 
     fun selectGenre(genre: GenreItem) {
         selectCategory(title = genre.name, apiQuery = genre.query)
@@ -839,67 +1322,83 @@ class DiscoverViewModel @Inject constructor(
         return toSong(track)
     }
 
+    fun playSuggestedTrack(
+        track: OnlineTrack,
+        playbackModel: PlaybackViewModel,
+    ) {
+        playTrackInternal(
+            track = track,
+            playbackModel = playbackModel,
+            forceContextualRadio = true,
+        )
+    }
+
     fun playTrack(track: OnlineTrack, playbackModel: PlaybackViewModel) {
-        if (_loadingTrackId.value == track.id) return
-        playbackJobCoordinator.cancelBackgroundWork()
-        viewModelScope.launch {
-            _loadingTrackId.value = track.id
+        playTrackInternal(track, playbackModel, forceContextualRadio = false)
+    }
+
+    private fun playTrackInternal(
+        track: OnlineTrack,
+        playbackModel: PlaybackViewModel,
+        forceContextualRadio: Boolean,
+    ) {
+        launchSingleTrackPlayback(
+            scope = viewModelScope,
+            loadingTrackId = _loadingTrackId,
+            track = track,
+            coordinator = playbackJobCoordinator,
+        ) {
             L.d("playTrack: Resolving stream for %s (%s)", track.title, track.id)
-            try {
-                executeDiscoverTrackPlayback(
-                    track = track,
-                    queryState = activeQueryState.value,
-                    listTracks = categorizedResults.value.tracks,
-                    exclusionFilter = exclusionManager.filter.value,
-                    coordinator = playbackJobCoordinator,
-                    scope = viewModelScope,
-                    resolvePlayableSong = ::resolveToPlayableSong,
-                    toQuickSong = ::toSong,
-                    fetchRadioTracks = { seed, filter ->
-                        val radio = repository.getTrackRadio(seed, maxTracks = 25, exclusionFilter = filter)
-                        if (radio.size >= 10) {
-                            radio
-                        } else {
-                            radio + repository.queryQuickCategorized("${seed.artist} radio").tracks
-                        }
-                    },
-                    isStillActiveTrack = { id, uid ->
-                        isSameActiveTrack(playbackModel.song.value, id, uid)
-                    },
-                    onPlayImmediate = { song, queue ->
-                        playbackModel.play(song, queue)
-                    },
-                    onAppendQueue = { songs, extraTracks ->
-                        playbackModel.addToQueue(songs)
-                        playbackJobCoordinator.scheduleTrackPrefetch(
-                            scope = viewModelScope,
-                            tracks = extraTracks,
-                            currentTrackId = null,
-                            downloadManager = downloadManager,
-                            streamingCacheManager = streamingCacheManager,
-                            repository = repository,
-                        )
-                    },
-                    onScheduleInitialPrefetch = { queueTracks, currentId ->
-                        playbackJobCoordinator.scheduleTrackPrefetch(
-                            scope = viewModelScope,
-                            tracks = queueTracks,
-                            currentTrackId = currentId,
-                            downloadManager = downloadManager,
-                            streamingCacheManager = streamingCacheManager,
-                            repository = repository,
-                        )
-                    },
-                )
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                L.e(e, "Failed to resolve stream and play online track %s", track.title)
-            } finally {
-                if (_loadingTrackId.value == track.id) {
-                    _loadingTrackId.value = null
-                }
+            val effectiveQueryState = if (forceContextualRadio) {
+                DiscoverQueryState.Search(track.title)
+            } else {
+                activeQueryState.value
             }
+            executeDiscoverTrackPlayback(
+                track = track,
+                queryState = effectiveQueryState,
+                listTracks = categorizedResults.value.tracks,
+                exclusionFilter = exclusionManager.filter.value,
+                coordinator = playbackJobCoordinator,
+                scope = viewModelScope,
+                resolvePlayableSong = ::resolveToPlayableSong,
+                toQuickSong = ::toSong,
+                fetchRadioTracks = { seed, filter ->
+                    val radio = repository.getTrackRadio(seed, maxTracks = 25, exclusionFilter = filter)
+                    if (radio.size >= 10) {
+                        radio
+                    } else {
+                        radio + repository.queryQuickCategorized("${seed.artist} radio").tracks
+                    }
+                },
+                isStillActiveTrack = { id, uid ->
+                    isSameActiveTrack(playbackModel.song.value, id, uid)
+                },
+                onPlayImmediate = { song, queue ->
+                    playbackModel.play(song, queue)
+                },
+                onAppendQueue = { songs, extraTracks ->
+                    playbackModel.addToQueue(songs)
+                    playbackJobCoordinator.scheduleTrackPrefetch(
+                        scope = viewModelScope,
+                        tracks = extraTracks,
+                        currentTrackId = null,
+                        downloadManager = downloadManager,
+                        streamingCacheManager = streamingCacheManager,
+                        repository = repository,
+                    )
+                },
+                onScheduleInitialPrefetch = { queueTracks, currentId ->
+                    playbackJobCoordinator.scheduleTrackPrefetch(
+                        scope = viewModelScope,
+                        tracks = queueTracks,
+                        currentTrackId = currentId,
+                        downloadManager = downloadManager,
+                        streamingCacheManager = streamingCacheManager,
+                        repository = repository,
+                    )
+                },
+            )
         }
     }
 
@@ -1062,6 +1561,31 @@ class DiscoverViewModel @Inject constructor(
          */
         internal fun shouldUseContextualRadioQueue(queryState: DiscoverQueryState): Boolean =
             queryState is DiscoverQueryState.Search
+
+        internal fun launchSingleTrackPlayback(
+            scope: CoroutineScope,
+            loadingTrackId: MutableStateFlow<String?>,
+            track: OnlineTrack,
+            coordinator: OnlinePlaybackJobCoordinator,
+            execute: suspend () -> Unit,
+        ): Job? {
+            if (loadingTrackId.value == track.id) return null
+            coordinator.cancelBackgroundWork()
+            loadingTrackId.value = track.id
+            return coordinator.launchPlaybackResolution(scope) {
+                try {
+                    execute()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    L.e(e, "Failed to resolve stream and play online track %s", track.title)
+                } finally {
+                    if (loadingTrackId.value == track.id) {
+                        loadingTrackId.value = null
+                    }
+                }
+            }
+        }
 
         /**
          * Coordinates single-track playback in Discover:

@@ -678,4 +678,8 @@ VAROVÁNÍ: při ovládání této služby buďte opatrní, pokud ji zavřete a 
     <string name="msg_confirm_delete_playlist_downloads">Smazat %1$d stažených skladeb z tohoto playlistu? Skladby zůstanou v playlistu pro online přehrávání a vaše osobní místní soubory nebudou smazány.</string>
     <string name="lbl_download_selected">Stáhnout vybrané</string>
     <string name="lbl_download_selected_count">Stáhnout (%1$d)</string>
+    <string name="header_recent_searches">Nedávná vyhledávání</string>
+    <string name="btn_clear_recent_searches">Vymazat</string>
+    <string name="desc_remove_recent_search">Odebrat z nedávných vyhledávání</string>
+    <string name="desc_fill_search_query">Vyplnit vyhledávací dotaz</string>
 </resources>

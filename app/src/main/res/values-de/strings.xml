@@ -668,4 +668,8 @@ ACHTUNG: Sei vorsichtig bei der Steuerung dieses Dienstes. Wenn du ihn schließt
     <string name="msg_confirm_delete_playlist_downloads">%1$d heruntergeladene Titel aus dieser Playlist löschen? Die Titel bleiben zum Online-Streaming in der Playlist und deine persönlichen lokalen Dateien werden nicht gelöscht.</string>
     <string name="lbl_download_selected">Auswahl herunterladen</string>
     <string name="lbl_download_selected_count">Herunterladen (%1$d)</string>
+    <string name="header_recent_searches">Letzte Suchanfragen</string>
+    <string name="btn_clear_recent_searches">Löschen</string>
+    <string name="desc_remove_recent_search">Aus den letzten Suchanfragen entfernen</string>
+    <string name="desc_fill_search_query">Suchanfrage übernehmen</string>
 </resources>

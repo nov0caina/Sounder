@@ -664,4 +664,8 @@
     <string name="msg_confirm_delete_playlist_downloads">%1$d آهنگ دانلودشده از این لیست پخش حذف شود؟ آهنگ‌ها برای پخش آنلاین در لیست پخش باقی می‌مانند و فایل‌های محلی شخصی شما حذف نخواهند شد.</string>
     <string name="lbl_download_selected">دانلود موارد انتخاب‌شده</string>
     <string name="lbl_download_selected_count">دانلود (%1$d)</string>
+    <string name="header_recent_searches">جستجوهای اخیر</string>
+    <string name="btn_clear_recent_searches">پاک کردن</string>
+    <string name="desc_remove_recent_search">حذف از جستجوهای اخیر</string>
+    <string name="desc_fill_search_query">تکمیل عبارت جستجو</string>
 </resources>

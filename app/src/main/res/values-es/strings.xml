@@ -675,4 +675,8 @@ ADVERTENCIA: Ten cuidado al controlar este servicio, si lo cierras y luego inten
     <string name="msg_confirm_delete_playlist_downloads">¿Eliminar %1$d canciones descargadas de esta playlist? Las canciones seguirán en la playlist para reproducirse en línea y tus archivos locales personales no se eliminarán.</string>
     <string name="lbl_download_selected">Descargar selección</string>
     <string name="lbl_download_selected_count">Descargar (%1$d)</string>
+    <string name="header_recent_searches">Búsquedas recientes</string>
+    <string name="btn_clear_recent_searches">Borrar</string>
+    <string name="desc_remove_recent_search">Eliminar de búsquedas recientes</string>
+    <string name="desc_fill_search_query">Completar búsqueda</string>
 </resources>

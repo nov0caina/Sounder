@@ -678,4 +678,8 @@
     <string name="msg_confirm_delete_playlist_downloads">Ištrinti %1$d atsisiųstų dainų iš šio grojaraščio? Dainos liks grojaraštyje transliavimui internetu, o jūsų asmeniniai vietiniai failai nebus ištrinti.</string>
     <string name="lbl_download_selected">Atsisiųsti pažymėtas</string>
     <string name="lbl_download_selected_count">Atsisiųsti (%1$d)</string>
+    <string name="header_recent_searches">Naujausios paieškos</string>
+    <string name="btn_clear_recent_searches">Išvalyti</string>
+    <string name="desc_remove_recent_search">Pašalinti iš naujausių paieškų</string>
+    <string name="desc_fill_search_query">Įvesti paieškos užklausą</string>
 </resources>

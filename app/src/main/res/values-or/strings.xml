@@ -372,4 +372,8 @@
     <string name="msg_confirm_delete_playlist_downloads">ଏହି ପ୍ଲେଲିଷ୍ଟରୁ %1$d ଡାଉନଲୋଡ୍ ହୋଇଥିବା ଗୀତ ବିଲୋପ କରିବେ କି? ଗୀତଗୁଡ଼ିକ ଅନଲାଇନ୍ ଷ୍ଟ୍ରିମିଂ ପାଇଁ ପ୍ଲେଲିଷ୍ଟରେ ରହିବ ଏବଂ ଆପଣଙ୍କର ବ୍ୟକ୍ତିଗତ ସ୍ଥାନୀୟ ଫାଇଲ୍ ବିଲୋପ ହେବ ନାହିଁ।</string>
     <string name="lbl_download_selected">ଚୟନିତ ଡାଉନଲୋଡ୍ କରନ୍ତୁ</string>
     <string name="lbl_download_selected_count">ଡାଉନଲୋଡ୍ (%1$d)</string>
+    <string name="header_recent_searches">ସାମ୍ପ୍ରତିକ ସନ୍ଧାନ</string>
+    <string name="btn_clear_recent_searches">ସଫା କରନ୍ତୁ</string>
+    <string name="desc_remove_recent_search">ସାମ୍ପ୍ରତିକ ସନ୍ଧାନରୁ ହଟାନ୍ତୁ</string>
+    <string name="desc_fill_search_query">ସନ୍ଧାନ ପ୍ରଶ୍ନ ପୂରଣ କରନ୍ତୁ</string>
 </resources>

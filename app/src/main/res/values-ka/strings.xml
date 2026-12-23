@@ -480,4 +480,8 @@
     <string name="msg_confirm_delete_playlist_downloads">წაიშალოს %1$d ჩამოტვირთული სიმღერა ამ ფლეილისტიდან? სიმღერები დარჩება ფლეილისტში ონლაინ მოსასმენად და თქვენი პირადი ლოკალური ფაილები არ წაიშლება.</string>
     <string name="lbl_download_selected">არჩეულის ჩამოტვირთვა</string>
     <string name="lbl_download_selected_count">ჩამოტვირთვა (%1$d)</string>
+    <string name="header_recent_searches">ბოლო ძიებები</string>
+    <string name="btn_clear_recent_searches">გასუფთავება</string>
+    <string name="desc_remove_recent_search">ბოლო ძიებებიდან წაშლა</string>
+    <string name="desc_fill_search_query">ძიების მოთხოვნის შევსება</string>
 </resources>

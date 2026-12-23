@@ -676,4 +676,8 @@
     <string name="msg_confirm_delete_playlist_downloads">Видалити %1$d завантажених треків із цього плейлиста? Треки залишаться в плейлисті для онлайн-прослуховування, а ваші особисті локальні файли не будуть видалені.</string>
     <string name="lbl_download_selected">Завантажити вибране</string>
     <string name="lbl_download_selected_count">Завантажити (%1$d)</string>
+    <string name="header_recent_searches">Нещодавні пошукові запити</string>
+    <string name="btn_clear_recent_searches">Очистити</string>
+    <string name="desc_remove_recent_search">Видалити з нещодавніх пошукових запитів</string>
+    <string name="desc_fill_search_query">Підставити пошуковий запит</string>
 </resources>

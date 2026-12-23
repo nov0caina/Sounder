@@ -829,4 +829,8 @@
     <string name="msg_confirm_delete_playlist_downloads">Delete %1$d downloaded songs from this playlist? The songs will remain in the playlist for online streaming, and your personal local files will not be deleted.</string>
     <string name="lbl_download_selected">Download selected</string>
     <string name="lbl_download_selected_count">Download (%1$d)</string>
+    <string name="header_recent_searches">Recent searches</string>
+    <string name="btn_clear_recent_searches">Clear</string>
+    <string name="desc_remove_recent_search">Remove from recent searches</string>
+    <string name="desc_fill_search_query">Fill search query</string>
 </resources>

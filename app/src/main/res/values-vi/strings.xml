@@ -366,4 +366,8 @@
     <string name="msg_confirm_delete_playlist_downloads">Xóa %1$d bài hát đã tải khỏi danh sách phát này? Các bài hát vẫn nằm trong danh sách phát để phát trực tuyến và tệp cục bộ cá nhân của bạn sẽ không bị xóa.</string>
     <string name="lbl_download_selected">Tải xuống mục đã chọn</string>
     <string name="lbl_download_selected_count">Tải xuống (%1$d)</string>
+    <string name="header_recent_searches">Tìm kiếm gần đây</string>
+    <string name="btn_clear_recent_searches">Xóa</string>
+    <string name="desc_remove_recent_search">Xóa khỏi tìm kiếm gần đây</string>
+    <string name="desc_fill_search_query">Điền truy vấn tìm kiếm</string>
 </resources>

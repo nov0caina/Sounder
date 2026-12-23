@@ -663,4 +663,8 @@
     <string name="msg_confirm_delete_playlist_downloads">ລຶບ %1$d ເພງທີ່ດາວໂຫຼດແລ້ວອອກຈາກເພລລິສຕ໌ນີ້ບໍ? ເພງຈະຍັງຄົງຢູ່ໃນເພລລິສຕ໌ສຳລັບການຟັງອອນລາຍ ແລະ ໄຟລ໌ສ່ວນຕົວໃນເຄື່ອງຂອງທ່ານຈະບໍ່ຖືກລຶບ.</string>
     <string name="lbl_download_selected">ດາວໂຫຼດທີ່ເລືອກ</string>
     <string name="lbl_download_selected_count">ດາວໂຫຼດ (%1$d)</string>
+    <string name="header_recent_searches">ການຄົ້ນຫາຫຼ້າສຸດ</string>
+    <string name="btn_clear_recent_searches">ລຶບລ້າງ</string>
+    <string name="desc_remove_recent_search">ລຶບອອກຈາກການຄົ້ນຫາຫຼ້າສຸດ</string>
+    <string name="desc_fill_search_query">ຕື່ມຄຳຄົ້ນຫາ</string>
 </resources>

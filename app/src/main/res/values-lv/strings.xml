@@ -368,4 +368,8 @@
     <string name="msg_confirm_delete_playlist_downloads">Dzēst %1$d lejupielādētas dziesmas no šī saraksta? Dziesmas paliks sarakstā tiešsaistes straumēšanai, un jūsu personīgie vietējie faili netiks dzēsti.</string>
     <string name="lbl_download_selected">Lejupielādēt atlasītās</string>
     <string name="lbl_download_selected_count">Lejupielādēt (%1$d)</string>
+    <string name="header_recent_searches">Nesenie meklējumi</string>
+    <string name="btn_clear_recent_searches">Notīrīt</string>
+    <string name="desc_remove_recent_search">Noņemt no nesenajiem meklējumiem</string>
+    <string name="desc_fill_search_query">Aizpildīt meklēšanas vaicājumu</string>
 </resources>

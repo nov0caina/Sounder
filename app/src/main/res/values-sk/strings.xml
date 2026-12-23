@@ -473,4 +473,8 @@
     <string name="msg_confirm_delete_playlist_downloads">Odstrániť %1$d stiahnutých skladieb z tohto playlistu? Skladby zostanú v playliste na online prehrávanie a vaše osobné miestne súbory nebudú odstránené.</string>
     <string name="lbl_download_selected">Stiahnuť vybrané</string>
     <string name="lbl_download_selected_count">Stiahnuť (%1$d)</string>
+    <string name="header_recent_searches">Nedávne vyhľadávania</string>
+    <string name="btn_clear_recent_searches">Vymazať</string>
+    <string name="desc_remove_recent_search">Odstrániť z nedávnych vyhľadávaní</string>
+    <string name="desc_fill_search_query">Vyplniť vyhľadávací dopyt</string>
 </resources>

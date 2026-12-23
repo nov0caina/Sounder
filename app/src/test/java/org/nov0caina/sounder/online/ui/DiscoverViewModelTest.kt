@@ -494,4 +494,48 @@ class DiscoverViewModelTest {
         assertEquals((1..12).map { "UC_$it" }, searchSlice.allTabArtists.map { it.id })
         assertEquals((2..12).map { "UC_$it" }, searchSlice.artistsTabGridArtists.map { it.id })
     }
+
+    @Test
+    fun frozenCategoryOverlay_appliesLiveManualExclusionsImmediatelyWithoutRecomputation() {
+        val canonical = OnlineSearchResult(
+            artists = (1..6).map { i ->
+                OnlineArtistSummary("UC_c$i", "Canonical $i", "https://img/c$i.jpg", "${10 - i}M monthly audience")
+            },
+            tracks = (1..6).map { i ->
+                OnlineTrack("t_c$i", "Canon Song $i", "Canonical $i", "Alb", 200_000L, "https://img/tc$i.jpg", artistId = "UC_c$i")
+            },
+        )
+        val frozenPersonalArtists = listOf(
+            OnlineArtistSummary("UC_p1", "Personal Artist", "https://img/p1.jpg", "5M monthly audience")
+        )
+        val frozenPersonalTracks = listOf(
+            OnlineTrack("t_p1", "Personal Song", "Personal Artist", "Alb", 195_000L, "https://img/tp1.jpg", artistId = "UC_p1")
+        )
+
+        val beforeExclusion = CategoryPersonalizationBlender.blendCategoryResults(
+            canonical = canonical,
+            personalTracks = frozenPersonalTracks,
+            personalArtists = frozenPersonalArtists,
+            isChristianCategory = false,
+            categoryApiQuery = "Rock artists",
+            exclusionFilter = RecommendationExclusionFilter.EMPTY,
+        )
+        assertTrue(beforeExclusion.artists.any { it.id == "UC_p1" })
+        assertTrue(beforeExclusion.tracks.any { it.id == "t_p1" })
+
+        val updatedFilter = RecommendationExclusionFilter(
+            listOf(ExcludedRecommendationEntity.fromArtist(frozenPersonalArtists.first()))
+        )
+        val afterExclusion = CategoryPersonalizationBlender.blendCategoryResults(
+            canonical = canonical,
+            personalTracks = frozenPersonalTracks,
+            personalArtists = frozenPersonalArtists,
+            isChristianCategory = false,
+            categoryApiQuery = "Rock artists",
+            exclusionFilter = updatedFilter,
+        )
+        assertFalse(afterExclusion.artists.any { it.id == "UC_p1" })
+        assertFalse(afterExclusion.tracks.any { it.id == "t_p1" })
+        assertEquals((1..6).map { "UC_c$it" }, afterExclusion.artists.map { it.id })
+    }
 }

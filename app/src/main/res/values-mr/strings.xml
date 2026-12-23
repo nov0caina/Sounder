@@ -373,4 +373,8 @@
     <string name="msg_confirm_delete_playlist_downloads">या प्लेलिस्टमधून %1$d डाउनलोड केलेली गाणी हटवायची का? गाणी ऑनलाइन स्ट्रीमिंगसाठी प्लेलिस्टमध्ये राहतील आणि तुमच्या वैयक्तिक स्थानिक फायली हटवल्या जाणार नाहीत.</string>
     <string name="lbl_download_selected">निवडलेले डाउनलोड करा</string>
     <string name="lbl_download_selected_count">डाउनलोड (%1$d)</string>
+    <string name="header_recent_searches">अलीकडील शोध</string>
+    <string name="btn_clear_recent_searches">साफ करा</string>
+    <string name="desc_remove_recent_search">अलीकडील शोधांमधून काढा</string>
+    <string name="desc_fill_search_query">शोध प्रश्न भरा</string>
 </resources>

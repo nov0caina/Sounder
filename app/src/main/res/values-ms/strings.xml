@@ -663,4 +663,8 @@ AMARAN: Berhati-hati mengawal perkhidmatan ini, jika anda menutupnya dan cuba me
     <string name="msg_confirm_delete_playlist_downloads">Padam %1$d lagu yang dimuat turun daripada senarai main ini? Lagu akan kekal dalam senarai main untuk penstriman dalam talian dan fail tempatan peribadi anda tidak akan dipadamkan.</string>
     <string name="lbl_download_selected">Muat turun pilihan</string>
     <string name="lbl_download_selected_count">Muat turun (%1$d)</string>
+    <string name="header_recent_searches">Carian terkini</string>
+    <string name="btn_clear_recent_searches">Kosongkan</string>
+    <string name="desc_remove_recent_search">Alih keluar daripada carian terkini</string>
+    <string name="desc_fill_search_query">Isi pertanyaan carian</string>
 </resources>

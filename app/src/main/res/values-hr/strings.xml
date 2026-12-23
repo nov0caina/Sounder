@@ -673,4 +673,8 @@ UPOZORENJE: Oprez pri upravljanju ovom uslugom. Ako je zatvoriš i zatim je poku
     <string name="msg_confirm_delete_playlist_downloads">Izbrisati %1$d preuzetih pjesama s ovog popisa? Pjesme će ostati na popisu za online reprodukciju, a vaše osobne lokalne datoteke neće biti izbrisane.</string>
     <string name="lbl_download_selected">Preuzmi odabrano</string>
     <string name="lbl_download_selected_count">Preuzmi (%1$d)</string>
+    <string name="header_recent_searches">Nedavna pretraživanja</string>
+    <string name="btn_clear_recent_searches">Očisti</string>
+    <string name="desc_remove_recent_search">Ukloni iz nedavnih pretraživanja</string>
+    <string name="desc_fill_search_query">Ispuni upit za pretraživanje</string>
 </resources>

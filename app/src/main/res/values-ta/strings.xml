@@ -666,4 +666,8 @@
     <string name="msg_confirm_delete_playlist_downloads">இந்தப் பிளேலிஸ்ட்டிலிருந்து பதிவிறக்கப்பட்ட %1$d பாடல்களை நீக்கவா? ஆன்லைன் ஸ்ட்ரீமிங்கிற்காக பாடல்கள் பிளேலிஸ்ட்டில் இருக்கும், உங்கள் தனிப்பட்ட உள்ளூர் கோப்புகள் நீக்கப்படாது.</string>
     <string name="lbl_download_selected">தேர்ந்தெடுத்தவற்றைப் பதிவிறக்கு</string>
     <string name="lbl_download_selected_count">பதிவிறக்கு (%1$d)</string>
+    <string name="header_recent_searches">சமீபத்திய தேடல்கள்</string>
+    <string name="btn_clear_recent_searches">அழி</string>
+    <string name="desc_remove_recent_search">சமீபத்திய தேடல்களில் இருந்து அகற்று</string>
+    <string name="desc_fill_search_query">தேடல் வினவலை நிரப்பு</string>
 </resources>

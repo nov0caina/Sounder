@@ -659,4 +659,8 @@
     <string name="msg_confirm_delete_playlist_downloads">למחוק %1$d שירים שהורדו מפלייליסט זה? השירים יישארו בפלייליסט להזרמה מקוונת, והקבצים המקומיים האישיים שלך לא יימחקו.</string>
     <string name="lbl_download_selected">הורד נבחרים</string>
     <string name="lbl_download_selected_count">הורד (%1$d)</string>
+    <string name="header_recent_searches">חיפושים אחרונים</string>
+    <string name="btn_clear_recent_searches">נקה</string>
+    <string name="desc_remove_recent_search">הסר מהחיפושים האחרונים</string>
+    <string name="desc_fill_search_query">מלא שאילתת חיפוש</string>
 </resources>

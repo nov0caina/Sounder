@@ -678,4 +678,8 @@ UWAGA: Zachowaj ostrożność przy korzystaniu z tej opcji. Jeśli ją zamkniesz
     <string name="msg_confirm_delete_playlist_downloads">Usunąć %1$d pobranych utworów z tej playlisty? Utwory pozostaną na playliście do odtwarzania online, a Twoje prywatne pliki lokalne nie zostaną usunięte.</string>
     <string name="lbl_download_selected">Pobierz wybrane</string>
     <string name="lbl_download_selected_count">Pobierz (%1$d)</string>
+    <string name="header_recent_searches">Ostatnie wyszukiwania</string>
+    <string name="btn_clear_recent_searches">Wyczyść</string>
+    <string name="desc_remove_recent_search">Usuń z ostatnich wyszukiwań</string>
+    <string name="desc_fill_search_query">Wstaw zapytanie wyszukiwania</string>
 </resources>

@@ -675,4 +675,8 @@ RHYBUDD: Byddwch yn ofalus wrth reoli\'r gwasanaeth hwn. Os ydych yn ei gau ac y
     <string name="msg_confirm_delete_playlist_downloads">Dileu %1$d cân wedi\'u lawrlwytho o\'r rhestr chwarae hon? Bydd y caneuon yn aros yn y rhestr ar gyfer ffrydio ar-lein, ac ni chaiff eich ffeiliau lleol personol eu dileu.</string>
     <string name="lbl_download_selected">Lawrlwytho\'r dewisiad</string>
     <string name="lbl_download_selected_count">Lawrlwytho (%1$d)</string>
+    <string name="header_recent_searches">Chwiliadau diweddar</string>
+    <string name="btn_clear_recent_searches">Clirio</string>
+    <string name="desc_remove_recent_search">Tynnu o chwiliadau diweddar</string>
+    <string name="desc_fill_search_query">Llenwi ymholiad chwilio</string>
 </resources>

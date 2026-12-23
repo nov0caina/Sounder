@@ -668,4 +668,8 @@ HOIATUS: Ole selle teenuse kasutamisel hoolikas - kui sa ta sulged ja siis proov
     <string name="msg_confirm_delete_playlist_downloads">Kas kustutada sellest esitusloendist %1$d allalaaditud lugu? Lood jäävad esitusloendisse võrgus voogedastamiseks alles ja sinu isiklikke kohalikke faile ei kustutata.</string>
     <string name="lbl_download_selected">Laadi valitud alla</string>
     <string name="lbl_download_selected_count">Laadi alla (%1$d)</string>
+    <string name="header_recent_searches">Hiljutised otsingud</string>
+    <string name="btn_clear_recent_searches">Tühjenda</string>
+    <string name="desc_remove_recent_search">Eemalda hiljutistest otsingutest</string>
+    <string name="desc_fill_search_query">Täida otsingupäring</string>
 </resources>

@@ -604,4 +604,8 @@
     <string name="msg_confirm_delete_playlist_downloads">Ștergeți %1$d melodii descărcate din acest playlist? Melodiile vor rămâne în playlist pentru streaming online, iar fișierele dvs. locale personale nu vor fi șterse.</string>
     <string name="lbl_download_selected">Descarcă selecția</string>
     <string name="lbl_download_selected_count">Descarcă (%1$d)</string>
+    <string name="header_recent_searches">Căutări recente</string>
+    <string name="btn_clear_recent_searches">Șterge</string>
+    <string name="desc_remove_recent_search">Elimină din căutările recente</string>
+    <string name="desc_fill_search_query">Completează căutarea</string>
 </resources>

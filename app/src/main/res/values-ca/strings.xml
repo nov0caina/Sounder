@@ -673,4 +673,8 @@ AVÍS: Aneu amb compte en controlar aquest servei; si el tanqueu i després prov
     <string name="msg_confirm_delete_playlist_downloads">Vols suprimir %1$d cançons baixades d\'aquesta llista? Les cançons es mantindran a la llista per reproduir-les en línia i els teus fitxers locals personals no se suprimiran.</string>
     <string name="lbl_download_selected">Baixa la selecció</string>
     <string name="lbl_download_selected_count">Baixa (%1$d)</string>
+    <string name="header_recent_searches">Cerques recents</string>
+    <string name="btn_clear_recent_searches">Esborra</string>
+    <string name="desc_remove_recent_search">Elimina de les cerques recents</string>
+    <string name="desc_fill_search_query">Omple la consulta de cerca</string>
 </resources>

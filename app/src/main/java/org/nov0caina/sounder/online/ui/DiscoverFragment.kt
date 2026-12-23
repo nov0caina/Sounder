@@ -34,19 +34,21 @@ import org.nov0caina.sounder.databinding.FragmentDiscoverBinding
 import org.nov0caina.sounder.databinding.LayoutDiscoverEmptyBinding
 import org.nov0caina.sounder.databinding.LayoutDiscoverHomeSectionsBinding
 import org.nov0caina.sounder.databinding.LayoutDiscoverResultsSectionsBinding
+import org.nov0caina.sounder.databinding.LayoutDiscoverSuggestionsBinding
 import org.nov0caina.sounder.databinding.LayoutOfflineStateBinding
 import org.nov0caina.sounder.home.HomeViewModel
 import org.nov0caina.sounder.image.coil.ThumbnailUrlQuantizer
 import org.nov0caina.sounder.list.ListViewModel
 import org.nov0caina.sounder.playback.ui.loadWithPairedGlow
-import org.nov0caina.sounder.list.menu.Menu
 import org.nov0caina.sounder.list.recycler.SwipeToQueueHelper
 import org.nov0caina.sounder.music.IndexingState
 import org.nov0caina.sounder.music.MusicViewModel
-import org.nov0caina.sounder.music.PlaylistDecision
+import org.nov0caina.sounder.music.resolve
+import org.nov0caina.sounder.music.resolveNames
 import org.nov0caina.sounder.online.OnlineSettings
 import org.nov0caina.sounder.online.download.DownloadStatus
 import org.nov0caina.sounder.online.model.HomeMoodItem
+import org.nov0caina.sounder.online.model.OnlineAlbumSummary
 import org.nov0caina.sounder.online.model.OnlineArtistSummary
 import org.nov0caina.sounder.online.model.OnlineSearchResult
 import org.nov0caina.sounder.online.model.OnlineSong
@@ -63,6 +65,21 @@ import org.nov0caina.sounder.util.collect
 import org.nov0caina.sounder.util.getAttrColorCompat
 import org.nov0caina.sounder.util.navigateSafe
 import org.nov0caina.sounder.util.showToast
+import org.oxycblt.musikr.Song
+
+internal fun matchesDiscoverTrack(
+    track: OnlineTrack?,
+    activeTrackId: String?,
+    activeTitle: String?,
+    activeArtist: String?,
+): Boolean {
+    if (track == null) return false
+    if (!activeTrackId.isNullOrBlank() && activeTrackId == track.id) return true
+    if (activeTitle.isNullOrBlank() || activeArtist.isNullOrBlank()) return false
+    return activeTitle.equals(track.title, ignoreCase = true) &&
+        (activeArtist.contains(track.artist, ignoreCase = true) ||
+            track.artist.contains(activeArtist, ignoreCase = true))
+}
 
 @AndroidEntryPoint
 class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), ScrollableToTop {
@@ -134,6 +151,8 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
     private var discoverLoadingView: View? = null
     private var discoverEmptyBinding: LayoutDiscoverEmptyBinding? = null
     private var discoverOfflineBinding: LayoutOfflineStateBinding? = null
+    private var discoverSuggestionsBinding: LayoutDiscoverSuggestionsBinding? = null
+    private var suggestionsAdapter: DiscoverSuggestionsAdapter? = null
     private var scrollToTopController: ScrollToTopPillController? = null
     private var attachedScrollTarget: View? = null
     private var searchBackPressedCallback: OnBackPressedCallback? = null
@@ -152,7 +171,12 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
 
         searchBackPressedCallback = object : OnBackPressedCallback(false) {
             override fun handleOnBackPressed() {
-                exitResultsToHome(requireBinding())
+                val b = requireBinding()
+                if (discoverModel.isSuggestionsOverlayOpen.value) {
+                    dismissSuggestionsOverlay(b, restoreActiveQueryText = true)
+                } else {
+                    exitResultsToHome(b)
+                }
             }
         }
         requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner, searchBackPressedCallback!!)
@@ -170,7 +194,9 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             ScrollToTopPillController(binding.scrollToTopPill.root) { scrollToTop() }
 
         binding.discoverNormalToolbar.setNavigationOnClickListener {
-            if (discoverModel.activeQueryState.value !is DiscoverQueryState.Idle) {
+            if (discoverModel.isSuggestionsOverlayOpen.value) {
+                dismissSuggestionsOverlay(binding, restoreActiveQueryText = true)
+            } else if (discoverModel.activeQueryState.value !is DiscoverQueryState.Idle) {
                 exitResultsToHome(binding)
             } else {
                 binding.discoverSearchInput.requestFocus()
@@ -317,11 +343,18 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
 
         // --- National Trending Charts Section in Discover Home (ConcatAdapter) ---
         val trendingAdapter = OnlineTrackAdapter(
-            onPlayClick = { track -> discoverModel.playTrendingTrack(track, playbackModel) },
+            onPlayClick = { track ->
+                if (isCurrentTrack(track)) {
+                    playbackModel.togglePlaying()
+                } else {
+                    discoverModel.playTrendingTrack(track, playbackModel)
+                }
+            },
             onDownloadClick = handleDownloadTrack,
             isDownloaded = { track -> discoverModel.isDownloaded(track) },
             isDownloading = { track -> discoverModel.isEnqueuedOrDownloading(track) },
             isCurrentlyLoading = { trackId -> isTrackLoading(trackId) },
+            isCurrentlyPlaying = { track -> isTrackPlaying(track) },
             showRanking = true,
             onTrackLongClick = { track -> openSongMenu(track) },
             onTrackMenuClick = { track -> openSongMenu(track) }
@@ -378,11 +411,18 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
 
         // --- TAB 1 (ALL): Ranked Tracks List (ConcatAdapter) ---
         val rankedAdapter = OnlineTrackAdapter(
-            onPlayClick = { track -> discoverModel.playTrack(track, playbackModel) },
+            onPlayClick = { track ->
+                if (isCurrentTrack(track)) {
+                    playbackModel.togglePlaying()
+                } else {
+                    discoverModel.playTrack(track, playbackModel)
+                }
+            },
             onDownloadClick = handleDownloadTrack,
             isDownloaded = { track -> discoverModel.isDownloaded(track) },
             isDownloading = { track -> discoverModel.isEnqueuedOrDownloading(track) },
             isCurrentlyLoading = { trackId -> isTrackLoading(trackId) },
+            isCurrentlyPlaying = { track -> isTrackPlaying(track) },
             showRanking = true,
             onTrackLongClick = { track -> openSongMenu(track) },
             onTrackMenuClick = { track -> openSongMenu(track) }
@@ -488,20 +528,34 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
         // --- TAB 3 (SONGS): True Recycling Hybrid GridLayoutManager(2) + ConcatAdapter ---
         topPicksHeaderAdapter = DiscoverSectionHeaderAdapter(R.string.header_top_picks)
         topPickAdapter = OnlineTopPickAdapter(
-            onPlayClick = { track -> discoverModel.playTrack(track, playbackModel) },
+            onPlayClick = { track ->
+                if (isCurrentTrack(track)) {
+                    playbackModel.togglePlaying()
+                } else {
+                    discoverModel.playTrack(track, playbackModel)
+                }
+            },
             onDownloadClick = handleDownloadTrack,
             onMenuClick = { track -> openSongMenu(track) },
             isDownloaded = { track -> discoverModel.isDownloaded(track) },
             isDownloading = { track -> discoverModel.isEnqueuedOrDownloading(track) },
             isCurrentlyLoading = { trackId -> isTrackLoading(trackId) },
+            isCurrentlyPlaying = { track -> isTrackPlaying(track) },
         )
         moreSongsHeaderAdapter = DiscoverSectionHeaderAdapter(R.string.header_more_songs)
         compactTrackAdapter = OnlineTrackAdapter(
-            onPlayClick = { track -> discoverModel.playTrack(track, playbackModel) },
+            onPlayClick = { track ->
+                if (isCurrentTrack(track)) {
+                    playbackModel.togglePlaying()
+                } else {
+                    discoverModel.playTrack(track, playbackModel)
+                }
+            },
             onDownloadClick = handleDownloadTrack,
             isDownloaded = { track -> discoverModel.isDownloaded(track) },
             isDownloading = { track -> discoverModel.isEnqueuedOrDownloading(track) },
             isCurrentlyLoading = { trackId -> isTrackLoading(trackId) },
+            isCurrentlyPlaying = { track -> isTrackPlaying(track) },
             showRanking = false,
             onTrackLongClick = { track -> openSongMenu(track) },
             onTrackMenuClick = { track -> openSongMenu(track) }
@@ -591,18 +645,28 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
         }
 
         // Search input handling
+        binding.discoverSearchInput.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus && !isSuppressingTextWatcher) {
+                discoverModel.openSuggestions(binding.discoverSearchInput.text?.toString().orEmpty())
+            }
+        }
+
+        binding.discoverSearchInput.setOnClickListener {
+            if (!discoverModel.isSuggestionsOverlayOpen.value) {
+                discoverModel.openSuggestions(binding.discoverSearchInput.text?.toString().orEmpty())
+            }
+        }
+
         binding.discoverSearchInput.setOnEditorActionListener { _, actionId, event ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH ||
                 actionId == EditorInfo.IME_ACTION_DONE ||
                 (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
             ) {
-                val imm = context?.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
-                imm?.hideSoftInputFromWindow(binding.discoverSearchInput.windowToken, 0)
-                binding.discoverSearchInput.clearFocus()
                 val query = binding.discoverSearchInput.text?.toString()?.trim().orEmpty()
                 if (query.isNotEmpty()) {
-                    discoverModel.search(query)
-                    startSearchLoading()
+                    submitSuggestedQuery(binding, query)
+                } else {
+                    dismissSuggestionsOverlay(binding, restoreActiveQueryText = false)
                 }
                 true
             } else {
@@ -613,7 +677,9 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
         binding.discoverSearchInput.addTextChangedListener { text ->
             binding.discoverSearchClearBtn.isVisible = !text.isNullOrEmpty()
             if (isSuppressingTextWatcher) return@addTextChangedListener
-            val hasText = !text.isNullOrBlank()
+            val rawText = text?.toString().orEmpty()
+            discoverModel.onSearchDraftChanged(rawText)
+            val hasText = rawText.isNotBlank()
             if (!hasText && discoverModel.activeQueryState.value is DiscoverQueryState.Search) {
                 lastRenderedSearchResult = null
                 clearResultAdapters()
@@ -628,6 +694,7 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
         binding.discoverSearchClearBtn.setOnClickListener {
             binding.discoverSearchInput.text?.clear()
             binding.discoverSearchInput.requestFocus()
+            discoverModel.openSuggestions("")
             val imm =
                 context?.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
                     as? android.view.inputmethod.InputMethodManager
@@ -640,9 +707,37 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
         hydrateInitialStateIfCached(binding)
         binding.discoverSearchClearBtn.isVisible = !binding.discoverSearchInput.text.isNullOrEmpty()
 
+        collect(discoverModel.isSuggestionsOverlayOpen) {
+            updateBackCallbackState()
+        }
+
+        collect(discoverModel.isSuggestionsVisible) { visible ->
+            val b = this.binding ?: return@collect
+            if (visible) {
+                val overlay = ensureSuggestionsOverlay(b)
+                overlay.root.isVisible = true
+                suggestionsAdapter?.submitList(discoverModel.suggestionItems.value)
+            } else {
+                discoverSuggestionsBinding?.root?.isVisible = false
+            }
+            updateBackCallbackState()
+            syncScrollToTopTarget(b)
+        }
+
+        collect(discoverModel.suggestionItems) { items ->
+            val b = this.binding ?: return@collect
+            if (discoverModel.isSuggestionsVisible.value) {
+                val overlay = ensureSuggestionsOverlay(b)
+                overlay.root.isVisible = true
+                suggestionsAdapter?.submitList(items)
+            } else if (discoverSuggestionsBinding != null) {
+                suggestionsAdapter?.submitList(items)
+            }
+        }
+
         collect(discoverModel.activeQueryState) { queryState ->
             val b = this.binding ?: return@collect
-            searchBackPressedCallback?.isEnabled = queryState !is DiscoverQueryState.Idle
+            updateBackCallbackState()
             if (queryState is DiscoverQueryState.Category) {
                 b.discoverCategoryHeader.isVisible = true
                 b.discoverCategoryTitle.text = queryState.title
@@ -663,127 +758,10 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             recentArtistsSectionAdapter?.setVisible(recents.isNotEmpty())
         }
 
-        // Collect Categorized Search Results
-        collect(discoverModel.categorizedResults) { result ->
+        // Collect atomic search/category results + loading state for single-shot reveal
+        collect(discoverModel.resultsUiState) { uiState ->
             val b = this.binding ?: return@collect
-            val hasActiveQuery = discoverModel.activeQueryState.value !is DiscoverQueryState.Idle
-            if (!hasActiveQuery) {
-                lastRenderedSearchResult = null
-                b.discoverResultsSwipeRefresh.isRefreshing = false
-                updateSearchDisplayState()
-                return@collect
-            }
-
-            if (result.artists.isEmpty() && result.tracks.isEmpty()) {
-                lastRenderedSearchResult = null
-                if (discoverModel.isSearching.value) {
-                    if (!b.discoverResultsSwipeRefresh.isRefreshing) {
-                        b.discoverHomeSwipeRefresh.isVisible = false
-                        b.discoverResultsSwipeRefresh.isVisible = false
-                        b.resultsFilterChipsBar.isVisible = false
-                        b.resultsSongsActionBar.isVisible = false
-                        hideEmptyAndOfflineState()
-                        showSkeleton(b)
-                    }
-                } else {
-                    b.discoverResultsSwipeRefresh.isRefreshing = false
-                    clearResultAdapters()
-                    b.resultsFilterChipsBar.isVisible = false
-                    b.resultsSongsActionBar.isVisible = false
-                    b.discoverHomeSwipeRefresh.isVisible = false
-                    hideSkeleton()
-                    b.discoverResultsSwipeRefresh.isVisible = false
-                    showEmptyOrOfflineState(b)
-                }
-                updateLiftOnScrollTarget(b)
-                return@collect
-            }
-
-            if (result === lastRenderedSearchResult && b.discoverResultsSwipeRefresh.isVisible) {
-                b.discoverResultsSwipeRefresh.isRefreshing = discoverModel.isSearching.value
-                return@collect
-            }
-            lastRenderedSearchResult = result
-
-            // Reattach All tab adapters if detached cleanly
-            if (b.discoverResultsScroll.adapter == null) {
-                b.discoverResultsScroll.adapter = discoverResultsConcatAdapter
-            }
-            if (resultsSectionsBinding?.resultsRelatedArtistsRecycler?.adapter == null) {
-                resultsSectionsBinding?.resultsRelatedArtistsRecycler?.adapter = relatedArtistsAdapter
-            }
-            if (resultsSectionsBinding?.resultsCategoryArtistsGridRecycler?.adapter == null) {
-                resultsSectionsBinding?.resultsCategoryArtistsGridRecycler?.adapter = categoryAllArtistsAdapter
-            }
-
-            // Pre-populate ALL 3 tabs immediately in the same pass for 0ms chip switching
-            populateAllTabs(b, result)
-            applyTabVisibility(b, result)
-            prefetchUpcomingArtwork(result)
-
-            val wasRefreshing = b.discoverResultsSwipeRefresh.isRefreshing
-            val alreadyRevealed = discoverModel.presentationState.value.hasRevealedResultsForActiveQuery
-            val shouldResetScroll = !wasRefreshing && !alreadyRevealed
-            discoverModel.markResultsRevealed()
-            b.discoverHomeSwipeRefresh.isVisible = false
-            hideEmptyAndOfflineState()
-            b.resultsFilterChipsBar.isVisible = true
-            b.discoverResultsSwipeRefresh.isVisible = true
-
-            if (shouldResetScroll) {
-                b.discoverResultsScroll.scrollToPosition(0)
-                b.discoverArtistsTabRecycler.scrollToPosition(0)
-                b.discoverSongsTabRecycler.scrollToPosition(0)
-            }
-
-            b.discoverResultsTabsContainer.post {
-                val currentBinding = this.binding ?: return@post
-                val queryActive = discoverModel.activeQueryState.value !is DiscoverQueryState.Idle
-                if (queryActive) {
-                    hideSkeleton()
-                    hideEmptyAndOfflineState()
-                    currentBinding.discoverHomeSwipeRefresh.isVisible = false
-                    currentBinding.resultsFilterChipsBar.isVisible = true
-                    currentBinding.discoverResultsSwipeRefresh.isVisible = true
-                    currentBinding.discoverResultsSwipeRefresh.isRefreshing = discoverModel.isSearching.value
-                    searchBackPressedCallback?.isEnabled = true
-                    updateLiftOnScrollTarget(currentBinding)
-                    val imm = context?.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
-                    imm?.hideSoftInputFromWindow(currentBinding.discoverSearchInput.windowToken, 0)
-                    currentBinding.discoverSearchInput.clearFocus()
-                }
-            }
-        }
-
-        // Collect Searching Progress State
-        collect(discoverModel.isSearching) { isSearching ->
-            val b = this.binding ?: return@collect
-            if (!isSearching) {
-                b.discoverResultsSwipeRefresh.isRefreshing = false
-            }
-            val hasActiveQuery = discoverModel.activeQueryState.value !is DiscoverQueryState.Idle
-            if (hasActiveQuery) {
-                if (isSearching) {
-                    if (!b.discoverResultsSwipeRefresh.isRefreshing) {
-                        b.discoverHomeSwipeRefresh.isVisible = false
-                        b.discoverResultsSwipeRefresh.isVisible = false
-                        b.resultsFilterChipsBar.isVisible = false
-                        b.resultsSongsActionBar.isVisible = false
-                        hideEmptyAndOfflineState()
-                        showSkeleton(b)
-                    }
-                } else {
-                    val result = discoverModel.categorizedResults.value
-                    if (result.artists.isEmpty() && result.tracks.isEmpty()) {
-                        hideSkeleton()
-                        b.discoverResultsSwipeRefresh.isVisible = false
-                        b.resultsFilterChipsBar.isVisible = false
-                        b.resultsSongsActionBar.isVisible = false
-                        showEmptyOrOfflineState(b)
-                    }
-                }
-                syncScrollToTopTarget(b)
-            }
+            renderResultsUiState(b, uiState)
         }
 
         // Collect National Trending Charts for Discover Home
@@ -806,6 +784,10 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             refreshTrackLoadingStates()
         }
 
+        collect(playbackModel.isPlaying) {
+            refreshTrackLoadingStates()
+        }
+
         collect(discoverModel.downloadStatuses) { statusMap ->
             if (statusMap != lastDownloadStatuses) {
                 lastDownloadStatuses = statusMap
@@ -823,22 +805,115 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
             topPickAdapter?.refreshTrackStates()
             nationalTrendingAdapter?.refreshTrackStates()
         }
+    }
 
-        collect(listModel.menu.flow) { menu ->
-            if (menu is Menu.ForSong) {
-                findNavController().navigateSafe(
-                    InnerDirections.actionGlobalSongMenu(menu.parcel)
-                )
+    private fun renderResultsUiState(b: FragmentDiscoverBinding, uiState: DiscoverResultsUiState) {
+        val isPullRefreshing = b.discoverResultsSwipeRefresh.isRefreshing
+        when (uiState.decideRenderMode(isPullRefreshing = isPullRefreshing)) {
+            DiscoverRenderMode.SHOW_HOME -> {
+                lastRenderedSearchResult = null
+                b.discoverResultsSwipeRefresh.isRefreshing = false
+                updateSearchDisplayState()
             }
-        }
+            DiscoverRenderMode.KEEP_EXISTING_UNDER_REFRESH -> {
+                // Keep previously rendered results visible beneath the pull-to-refresh spinner
+                // until both fresh canonical search and fresh 70/30 overlay resolve atomically.
+                syncScrollToTopTarget(b)
+            }
+            DiscoverRenderMode.SHOW_SKELETON -> {
+                b.discoverHomeSwipeRefresh.isVisible = false
+                b.discoverResultsSwipeRefresh.isVisible = false
+                b.resultsFilterChipsBar.isVisible = false
+                b.resultsSongsActionBar.isVisible = false
+                hideEmptyAndOfflineState()
+                showSkeleton(b)
+                syncScrollToTopTarget(b)
+            }
+            DiscoverRenderMode.SHOW_EMPTY_OR_OFFLINE -> {
+                lastRenderedSearchResult = null
+                b.discoverResultsSwipeRefresh.isRefreshing = false
+                clearResultAdapters()
+                b.resultsFilterChipsBar.isVisible = false
+                b.resultsSongsActionBar.isVisible = false
+                b.discoverHomeSwipeRefresh.isVisible = false
+                hideSkeleton()
+                b.discoverResultsSwipeRefresh.isVisible = false
+                showEmptyOrOfflineState(b)
+                updateLiftOnScrollTarget(b)
+            }
+            DiscoverRenderMode.SHOW_RESULTS -> {
+                val result = uiState.result
+                b.discoverResultsSwipeRefresh.isRefreshing = false
+                if (result === lastRenderedSearchResult && b.discoverResultsSwipeRefresh.isVisible) {
+                    syncScrollToTopTarget(b)
+                    return
+                }
+                lastRenderedSearchResult = result
 
-        collect(musicModel.playlistDecision.flow) { decision ->
-            if (decision is PlaylistDecision.Add) {
-                findNavController().navigateSafe(
-                    InnerDirections.actionGlobalAddToPlaylist(
-                        decision.songs.map { it.uid }.toTypedArray()
-                    )
-                )
+                // Reattach All tab adapters if detached cleanly
+                if (b.discoverResultsScroll.adapter == null) {
+                    b.discoverResultsScroll.adapter = discoverResultsConcatAdapter
+                }
+                if (resultsSectionsBinding?.resultsRelatedArtistsRecycler?.adapter == null) {
+                    resultsSectionsBinding?.resultsRelatedArtistsRecycler?.adapter = relatedArtistsAdapter
+                }
+                if (resultsSectionsBinding?.resultsCategoryArtistsGridRecycler?.adapter == null) {
+                    resultsSectionsBinding?.resultsCategoryArtistsGridRecycler?.adapter = categoryAllArtistsAdapter
+                }
+
+                // Pre-populate ALL 3 tabs immediately in the same pass for 0ms chip switching
+                populateAllTabs(b, result)
+                applyTabVisibility(b, result)
+                prefetchUpcomingArtwork(result)
+
+                val alreadyRevealed = discoverModel.presentationState.value.hasRevealedResultsForActiveQuery
+                val shouldResetScroll = !isPullRefreshing && !alreadyRevealed
+                val wasSkeletonVisible = discoverLoadingView?.isVisible == true
+                discoverModel.markResultsRevealed()
+                b.discoverHomeSwipeRefresh.isVisible = false
+                hideEmptyAndOfflineState()
+                b.resultsFilterChipsBar.isVisible = true
+                b.discoverResultsSwipeRefresh.animate().cancel()
+                if (wasSkeletonVisible && !isPullRefreshing) {
+                    b.discoverResultsSwipeRefresh.alpha = 0f
+                } else {
+                    b.discoverResultsSwipeRefresh.alpha = 1f
+                }
+                b.discoverResultsSwipeRefresh.isVisible = true
+
+                if (shouldResetScroll) {
+                    b.discoverResultsScroll.scrollToPosition(0)
+                    b.discoverArtistsTabRecycler.scrollToPosition(0)
+                    b.discoverSongsTabRecycler.scrollToPosition(0)
+                }
+
+                b.discoverResultsTabsContainer.post {
+                    val currentBinding = this.binding ?: return@post
+                    val latestState = discoverModel.resultsUiState.value
+                    val queryActive = latestState.queryState !is DiscoverQueryState.Idle
+                    if (queryActive && !latestState.isSearching) {
+                        hideSkeleton()
+                        hideEmptyAndOfflineState()
+                        currentBinding.discoverHomeSwipeRefresh.isVisible = false
+                        currentBinding.resultsFilterChipsBar.isVisible = true
+                        currentBinding.discoverResultsSwipeRefresh.isVisible = true
+                        currentBinding.discoverResultsSwipeRefresh.isRefreshing = false
+                        if (wasSkeletonVisible && !isPullRefreshing) {
+                            currentBinding.discoverResultsSwipeRefresh.animate()
+                                .alpha(1f)
+                                .setDuration(150L)
+                                .setInterpolator(AccelerateDecelerateInterpolator())
+                                .start()
+                        } else {
+                            currentBinding.discoverResultsSwipeRefresh.alpha = 1f
+                        }
+                        searchBackPressedCallback?.isEnabled = true
+                        updateLiftOnScrollTarget(currentBinding)
+                        val imm = context?.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+                        imm?.hideSoftInputFromWindow(currentBinding.discoverSearchInput.windowToken, 0)
+                        currentBinding.discoverSearchInput.clearFocus()
+                    }
+                }
             }
         }
     }
@@ -875,7 +950,7 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
         if (queryState !is DiscoverQueryState.Idle) {
             val result = discoverModel.categorizedResults.value
             val hasResults = result.artists.isNotEmpty() || result.tracks.isNotEmpty()
-            if (hasResults) {
+            if (hasResults && !discoverModel.isSearching.value) {
                 lastRenderedSearchResult = result
                 discoverModel.markResultsRevealed()
                 val savedArtistsState = discoverModel.artistsRecyclerState
@@ -961,12 +1036,17 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
         val suppressed =
             discoverLoadingView?.isVisible == true ||
                 discoverEmptyBinding?.root?.isVisible == true ||
-                discoverOfflineBinding?.root?.isVisible == true
+                discoverOfflineBinding?.root?.isVisible == true ||
+                discoverSuggestionsBinding?.root?.isVisible == true
         controller.setSuppressed(suppressed)
     }
 
     override fun scrollToTop() {
         val b = binding ?: return
+        if (discoverModel.isSuggestionsOverlayOpen.value) {
+            dismissSuggestionsOverlay(b, restoreActiveQueryText = true)
+            return
+        }
         scrollToTopController?.reset()
         if (discoverModel.activeQueryState.value is DiscoverQueryState.Idle) {
             SmartScrollToTop.scrollRecyclerToTop(b.discoverHomeScroll, b.discoverAppbar)
@@ -1002,6 +1082,46 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
         )
     }
 
+    private fun openAlbumMenu(album: OnlineAlbumSummary) {
+        findNavController().navigateSafe(
+            InnerDirections.actionGlobalOnlineAlbumMenu(
+                OnlineAlbumMenuArgs(
+                    albumId = album.id,
+                    title = album.title,
+                    year = album.year,
+                    coverUrl = album.coverUrl,
+                    artistName = album.artistName,
+                    artistId = album.artistId,
+                    hideViewAlbum = false,
+                    hideGoToArtist = false,
+                )
+            )
+        )
+    }
+
+    private fun isTrackMatching(track: OnlineTrack?, song: Song?): Boolean {
+        if (track == null || song == null) return false
+        val activeTrackId = (song as? OnlineSong)?.onlineTrack?.id
+        if (!activeTrackId.isNullOrBlank() && activeTrackId == track.id) return true
+        val ctx = context ?: return false
+        return matchesDiscoverTrack(
+            track = track,
+            activeTrackId = activeTrackId,
+            activeTitle = song.name.resolve(ctx),
+            activeArtist = song.artists.resolveNames(ctx),
+        )
+    }
+
+    private fun isTrackPlaying(track: OnlineTrack?): Boolean {
+        if (track == null || !playbackModel.isPlaying.value) return false
+        return isTrackMatching(track, playbackModel.song.value)
+    }
+
+    private fun isCurrentTrack(track: OnlineTrack?): Boolean {
+        if (track == null) return false
+        return isTrackMatching(track, playbackModel.song.value)
+    }
+
     private fun isTrackLoading(trackId: String): Boolean {
         if (discoverModel.loadingTrackId.value == trackId) return true
         val activeTrackId = (playbackModel.song.value as? OnlineSong)?.onlineTrack?.id
@@ -1013,6 +1133,7 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
         compactTrackAdapter?.refreshTrackStates()
         topPickAdapter?.refreshTrackStates()
         nationalTrendingAdapter?.refreshTrackStates()
+        suggestionsAdapter?.refreshTrackStates()
     }
 
     private fun clearSearchInputSilently(b: FragmentDiscoverBinding) {
@@ -1038,11 +1159,195 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
         songsToggleFooterAdapter?.textRes = null
     }
 
+    internal fun hasActiveSearchOrCategory(): Boolean =
+        discoverModel.activeQueryState.value !is DiscoverQueryState.Idle
+
+    internal fun isActiveResultsAtTop(): Boolean {
+        val b = binding ?: return true
+        if (
+            discoverLoadingView?.isVisible == true ||
+                discoverEmptyBinding?.root?.isVisible == true ||
+                discoverOfflineBinding?.root?.isVisible == true
+        ) {
+            return true
+        }
+        val activeRecycler =
+            when (discoverModel.presentationState.value.activeFilter) {
+                DiscoverResultFilter.ALL -> b.discoverResultsScroll
+                DiscoverResultFilter.ARTISTS -> b.discoverArtistsTabRecycler
+                DiscoverResultFilter.SONGS -> b.discoverSongsTabRecycler
+            }
+        return !activeRecycler.canScrollVertically(-1)
+    }
+
     internal fun clearSearchIfActive(): Boolean {
         val b = binding ?: return false
+        if (discoverModel.isSuggestionsOverlayOpen.value) {
+            dismissSuggestionsOverlay(b, restoreActiveQueryText = true)
+            return true
+        }
         if (discoverModel.activeQueryState.value is DiscoverQueryState.Idle) return false
         exitResultsToHome(b)
         return true
+    }
+
+    private fun updateBackCallbackState() {
+        searchBackPressedCallback?.isEnabled =
+            discoverModel.isSuggestionsOverlayOpen.value ||
+                discoverModel.activeQueryState.value !is DiscoverQueryState.Idle
+    }
+
+    private fun ensureSuggestionsOverlay(b: FragmentDiscoverBinding): LayoutDiscoverSuggestionsBinding {
+        discoverSuggestionsBinding?.let { return it }
+        val inflated = LayoutDiscoverSuggestionsBinding.bind(b.discoverSuggestionsStub.inflate())
+        val adapter = DiscoverSuggestionsAdapter(
+            onQueryClick = { query ->
+                val currentBinding = this.binding ?: return@DiscoverSuggestionsAdapter
+                submitSuggestedQuery(currentBinding, query)
+            },
+            onFillQueryClick = { query ->
+                val currentBinding = this.binding ?: return@DiscoverSuggestionsAdapter
+                fillSearchInputWithQuery(currentBinding, query)
+            },
+            onRemoveRecentClick = { query ->
+                discoverModel.removeRecentSearch(query)
+            },
+            onClearRecentClick = {
+                discoverModel.clearRecentSearches()
+            },
+            onArtistClick = { artist ->
+                val currentBinding = this.binding ?: return@DiscoverSuggestionsAdapter
+                dismissSuggestionsOverlay(currentBinding, restoreActiveQueryText = true)
+                onArtistSelected(artist)
+            },
+            onSongClick = { track ->
+                val currentBinding = this.binding ?: return@DiscoverSuggestionsAdapter
+                hideSearchKeyboard(currentBinding)
+                if (isCurrentTrack(track)) {
+                    playbackModel.togglePlaying()
+                } else {
+                    discoverModel.playSuggestedTrack(track, playbackModel)
+                }
+            },
+            onAlbumClick = { album ->
+                val currentBinding = this.binding ?: return@DiscoverSuggestionsAdapter
+                dismissSuggestionsOverlay(currentBinding, restoreActiveQueryText = true)
+                onAlbumSelected(album)
+            },
+            isTrackLoading = { trackId -> isTrackLoading(trackId) },
+            isTrackPlaying = { track -> isTrackPlaying(track) },
+            onArtistLongClick = { artist ->
+                val currentBinding = this.binding ?: return@DiscoverSuggestionsAdapter
+                hideSearchKeyboard(currentBinding)
+                openArtistMenu(artist, showRemoveRecent = false)
+            },
+            onSongLongClick = { track ->
+                val currentBinding = this.binding ?: return@DiscoverSuggestionsAdapter
+                hideSearchKeyboard(currentBinding)
+                openSongMenu(track)
+            },
+            onAlbumLongClick = { album ->
+                val currentBinding = this.binding ?: return@DiscoverSuggestionsAdapter
+                hideSearchKeyboard(currentBinding)
+                openAlbumMenu(album)
+            },
+        )
+        suggestionsAdapter = adapter
+        inflated.discoverSuggestionsRecycler.apply {
+            layoutManager = LinearLayoutManager(requireContext())
+            this.adapter = adapter
+            itemAnimator = null
+            addOnScrollListener(object : RecyclerView.OnScrollListener() {
+                override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                    if (newState == RecyclerView.SCROLL_STATE_DRAGGING) {
+                        val currentBinding = this@DiscoverFragment.binding ?: return
+                        val imm = context?.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+                            as? android.view.inputmethod.InputMethodManager
+                        imm?.hideSoftInputFromWindow(currentBinding.discoverSearchInput.windowToken, 0)
+                    }
+                }
+            })
+        }
+        discoverSuggestionsBinding = inflated
+        return inflated
+    }
+
+    private fun submitSuggestedQuery(b: FragmentDiscoverBinding, query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return
+        isSuppressingTextWatcher = true
+        if (b.discoverSearchInput.text?.toString() != trimmed) {
+            b.discoverSearchInput.setText(trimmed)
+            b.discoverSearchInput.setSelection(trimmed.length)
+        }
+        b.discoverSearchClearBtn.isVisible = true
+        isSuppressingTextWatcher = false
+        hideSearchKeyboard(b)
+        discoverSuggestionsBinding?.root?.isVisible = false
+        discoverModel.search(trimmed)
+        startSearchLoading()
+    }
+
+    private fun fillSearchInputWithQuery(b: FragmentDiscoverBinding, query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return
+        isSuppressingTextWatcher = true
+        b.discoverSearchInput.setText(trimmed)
+        b.discoverSearchInput.setSelection(trimmed.length)
+        b.discoverSearchClearBtn.isVisible = true
+        isSuppressingTextWatcher = false
+        b.discoverSearchInput.requestFocus()
+        discoverModel.onSearchDraftChanged(trimmed)
+        val imm = context?.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+            as? android.view.inputmethod.InputMethodManager
+        imm?.showSoftInput(
+            b.discoverSearchInput,
+            android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT,
+        )
+    }
+
+    private fun dismissSuggestionsOverlay(
+        b: FragmentDiscoverBinding,
+        restoreActiveQueryText: Boolean,
+    ) {
+        discoverModel.dismissSuggestions()
+        discoverSuggestionsBinding?.root?.isVisible = false
+        hideSearchKeyboard(b)
+        if (restoreActiveQueryText) {
+            when (val active = discoverModel.activeQueryState.value) {
+                is DiscoverQueryState.Search -> {
+                    if (b.discoverSearchInput.text?.toString() != active.query) {
+                        isSuppressingTextWatcher = true
+                        b.discoverSearchInput.setText(active.query)
+                        b.discoverSearchInput.setSelection(active.query.length)
+                        b.discoverSearchClearBtn.isVisible = active.query.isNotEmpty()
+                        isSuppressingTextWatcher = false
+                    }
+                }
+                is DiscoverQueryState.Category -> {
+                    if (!b.discoverSearchInput.text.isNullOrEmpty()) {
+                        isSuppressingTextWatcher = true
+                        b.discoverSearchInput.text?.clear()
+                        b.discoverSearchClearBtn.isVisible = false
+                        isSuppressingTextWatcher = false
+                    }
+                }
+                DiscoverQueryState.Idle -> Unit
+            }
+        }
+        updateBackCallbackState()
+        syncScrollToTopTarget(b)
+    }
+
+    private fun onAlbumSelected(album: OnlineAlbumSummary) {
+        findNavController().navigateSafe(
+            DiscoverFragmentDirections.showOnlineAlbum(
+                albumId = album.id,
+                albumTitle = album.title,
+                artistName = album.artistName.orEmpty(),
+                artistId = album.artistId.orEmpty(),
+            )
+        )
     }
 
     private fun hideSearchKeyboard(b: FragmentDiscoverBinding) {
@@ -1052,6 +1357,8 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
     }
 
     private fun exitResultsToHome(b: FragmentDiscoverBinding) {
+        discoverModel.dismissSuggestions()
+        discoverSuggestionsBinding?.root?.isVisible = false
         val imm = context?.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
         imm?.hideSoftInputFromWindow(b.discoverSearchInput.windowToken, 0)
         lastRenderedSearchResult = null
@@ -1341,7 +1648,8 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
         val isEmpty = result.artists.isEmpty() && result.tracks.isEmpty()
         val isSearching = discoverModel.isSearching.value
 
-        searchBackPressedCallback?.isEnabled = hasActiveQuery
+        searchBackPressedCallback?.isEnabled =
+            discoverModel.isSuggestionsOverlayOpen.value || hasActiveQuery
 
         if (hasActiveQuery) {
             b.discoverHomeSwipeRefresh.isVisible = false
@@ -1414,6 +1722,8 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
     }
 
     private fun showSkeleton(b: FragmentDiscoverBinding) {
+        b.discoverResultsSwipeRefresh.animate().cancel()
+        b.discoverResultsSwipeRefresh.alpha = 1f
         val target = discoverLoadingView ?: b.discoverLoadingStub.inflate().also { discoverLoadingView = it }
         target.isVisible = true
         skeletonPulse.start(target)
@@ -1436,11 +1746,17 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
         }
 
         val targetRotation = if (isExpanded) 180f else 0f
-        homeSections.discoverTrendingToggleChevron.animate()
-            .rotation(targetRotation)
-            .setDuration(250)
-            .setInterpolator(AccelerateDecelerateInterpolator())
-            .start()
+        val chevron = homeSections.discoverTrendingToggleChevron
+        if (!chevron.isLaidOut || chevron.rotation == targetRotation) {
+            chevron.animate().cancel()
+            chevron.rotation = targetRotation
+        } else {
+            chevron.animate()
+                .rotation(targetRotation)
+                .setDuration(250)
+                .setInterpolator(AccelerateDecelerateInterpolator())
+                .start()
+        }
 
         nationalTrendingAdapter?.submitList(tracksToShow)
     }
@@ -1534,5 +1850,8 @@ class DiscoverFragment : ViewBindingFragment<FragmentDiscoverBinding>(), Scrolla
         discoverLoadingView = null
         discoverEmptyBinding = null
         discoverOfflineBinding = null
+        discoverSuggestionsBinding?.discoverSuggestionsRecycler?.adapter = null
+        discoverSuggestionsBinding = null
+        suggestionsAdapter = null
     }
 }

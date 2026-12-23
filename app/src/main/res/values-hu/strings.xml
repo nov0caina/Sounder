@@ -662,4 +662,8 @@ FIGYELEM: Légy óvatos a szolgáltatás vezérlésével, mert ha bezárod, majd
     <string name="msg_confirm_delete_playlist_downloads">Törölsz %1$d letöltött dalt ebből a lejátszási listából? A dalok online streamelésre a listában maradnak, és a személyes helyi fájljaid nem lesznek törölve.</string>
     <string name="lbl_download_selected">Kijelöltek letöltése</string>
     <string name="lbl_download_selected_count">Letöltés (%1$d)</string>
+    <string name="header_recent_searches">Legutóbbi keresések</string>
+    <string name="btn_clear_recent_searches">Törlés</string>
+    <string name="desc_remove_recent_search">Eltávolítás a legutóbbi keresésekből</string>
+    <string name="desc_fill_search_query">Keresési lekérdezés kitöltése</string>
 </resources>

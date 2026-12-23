@@ -644,4 +644,8 @@
     <string name="msg_confirm_delete_playlist_downloads">Izbrisati %1$d prenesenih skladb s tega seznama? Skladbe bodo ostale na seznamu za spletno predvajanje, vaše osebne lokalne datoteke pa ne bodo izbrisane.</string>
     <string name="lbl_download_selected">Prenesi izbrano</string>
     <string name="lbl_download_selected_count">Prenesi (%1$d)</string>
+    <string name="header_recent_searches">Nedavna iskanja</string>
+    <string name="btn_clear_recent_searches">Počisti</string>
+    <string name="desc_remove_recent_search">Odstrani iz nedavnih iskanj</string>
+    <string name="desc_fill_search_query">Izpolni iskalno poizvedbo</string>
 </resources>

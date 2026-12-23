@@ -673,4 +673,8 @@ AVISO: Tenha cuidado ao controlar este serviço, se você fechá-lo e tentar us�
     <string name="msg_confirm_delete_playlist_downloads">Eliminar %1$d faixas transferidas desta lista? As faixas permanecerão na lista para reprodução online e os seus ficheiros locais pessoais não serão eliminados.</string>
     <string name="lbl_download_selected">Transferir selecionadas</string>
     <string name="lbl_download_selected_count">Transferir (%1$d)</string>
+    <string name="header_recent_searches">Pesquisas recentes</string>
+    <string name="btn_clear_recent_searches">Limpar</string>
+    <string name="desc_remove_recent_search">Remover das pesquisas recentes</string>
+    <string name="desc_fill_search_query">Preencher pesquisa</string>
 </resources>

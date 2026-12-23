@@ -415,4 +415,13 @@
 
     </LinearLayout>
 
+    <!-- Hybrid Search Suggestions Overlay (covers category header, filter chips, and content below search bar) -->
+    <ViewStub
+        android:id="@+id/discover_suggestions_stub"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:inflatedId="@+id/discover_suggestions_overlay"
+        android:layout="@layout/layout_discover_suggestions"
+        app:layout_behavior="com.google.android.material.appbar.AppBarLayout$ScrollingViewBehavior" />
+
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

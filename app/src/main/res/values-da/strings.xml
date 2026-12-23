@@ -460,4 +460,8 @@
     <string name="msg_confirm_delete_playlist_downloads">Slet %1$d downloadede sange fra denne playliste? Sangene forbliver i playlisten til online streaming, og dine personlige lokale filer bliver ikke slettet.</string>
     <string name="lbl_download_selected">Download valgte</string>
     <string name="lbl_download_selected_count">Download (%1$d)</string>
+    <string name="header_recent_searches">Seneste søgninger</string>
+    <string name="btn_clear_recent_searches">Ryd</string>
+    <string name="desc_remove_recent_search">Fjern fra seneste søgninger</string>
+    <string name="desc_fill_search_query">Udfyld søgeforespørgsel</string>
 </resources>

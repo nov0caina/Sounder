@@ -673,4 +673,8 @@ ATTENTION : Faites attention en contrôlant ce service, si vous le fermez puis e
     <string name="msg_confirm_delete_playlist_downloads">Supprimer %1$d titres téléchargés de cette playlist ? Les titres resteront dans la playlist en streaming et vos fichiers locaux personnels ne seront pas supprimés.</string>
     <string name="lbl_download_selected">Télécharger la sélection</string>
     <string name="lbl_download_selected_count">Télécharger (%1$d)</string>
+    <string name="header_recent_searches">Recherches récentes</string>
+    <string name="btn_clear_recent_searches">Effacer</string>
+    <string name="desc_remove_recent_search">Supprimer des recherches récentes</string>
+    <string name="desc_fill_search_query">Compléter la recherche</string>
 </resources>

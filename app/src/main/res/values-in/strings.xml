@@ -665,4 +665,8 @@ PERINGATAN: Hati-hati saat mengontrol layanan ini, jika Anda menutupnya dan kemu
     <string name="msg_confirm_delete_playlist_downloads">Hapus %1$d lagu yang diunduh dari playlist ini? Lagu akan tetap ada di playlist untuk streaming online, dan file lokal pribadi Anda tidak akan dihapus.</string>
     <string name="lbl_download_selected">Unduh yang dipilih</string>
     <string name="lbl_download_selected_count">Unduh (%1$d)</string>
+    <string name="header_recent_searches">Pencarian terbaru</string>
+    <string name="btn_clear_recent_searches">Hapus</string>
+    <string name="desc_remove_recent_search">Hapus dari pencarian terbaru</string>
+    <string name="desc_fill_search_query">Isi kueri pencarian</string>
 </resources>

@@ -640,4 +640,8 @@
     <string name="msg_confirm_delete_playlist_downloads">ਇਸ ਪਲੇਲਿਸਟ ਵਿੱਚੋਂ %1$d ਡਾਊਨਲੋਡ ਕੀਤੇ ਗੀਤ ਮਿਟਾਉਣੇ ਹਨ? ਗੀਤ ਆਨਲਾਈਨ ਸਟ੍ਰੀਮਿੰਗ ਲਈ ਪਲੇਲਿਸਟ ਵਿੱਚ ਬਣੇ ਰਹਿਣਗੇ, ਅਤੇ ਤੁਹਾਡੀਆਂ ਨਿੱਜੀ ਲੋਕਲ ਫ਼ਾਈਲਾਂ ਨਹੀਂ ਮਿਟਾਈਆਂ ਜਾਣਗੀਆਂ।</string>
     <string name="lbl_download_selected">ਚੁਣੇ ਹੋਏ ਡਾਊਨਲੋਡ ਕਰੋ</string>
     <string name="lbl_download_selected_count">ਡਾਊਨਲੋਡ (%1$d)</string>
+    <string name="header_recent_searches">ਹਾਲ ਹੀ ਦੀਆਂ ਖੋਜਾਂ</string>
+    <string name="btn_clear_recent_searches">ਸਾਫ਼ ਕਰੋ</string>
+    <string name="desc_remove_recent_search">ਹਾਲ ਹੀ ਦੀਆਂ ਖੋਜਾਂ ਤੋਂ ਹਟਾਓ</string>
+    <string name="desc_fill_search_query">ਖੋਜ ਪੁੱਛਗਿੱਛ ਭਰੋ</string>
 </resources>

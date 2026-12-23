@@ -674,4 +674,8 @@ UYARI: Bu servisi kullanırken dikkatli olun. Kapatırsanız ve sonra tekrar kul
     <string name="msg_confirm_delete_playlist_downloads">Bu çalma listesinden indirilen %1$d şarkı silinsin mi? Şarkılar çevrimiçi yayın için çalma listesinde kalacak ve kişisel yerel dosyalarınız silinmeyecektir.</string>
     <string name="lbl_download_selected">Seçilenleri indir</string>
     <string name="lbl_download_selected_count">İndir (%1$d)</string>
+    <string name="header_recent_searches">Son aramalar</string>
+    <string name="btn_clear_recent_searches">Temizle</string>
+    <string name="desc_remove_recent_search">Son aramalardan kaldır</string>
+    <string name="desc_fill_search_query">Arama sorgusunu doldur</string>
 </resources>

@@ -664,4 +664,8 @@ Wees voorzichtig met het controleren van deze dienst, als je het sluit en het we
     <string name="msg_confirm_delete_playlist_downloads">%1$d gedownloade nummers uit deze afspeellijst verwijderen? De nummers blijven in de afspeellijst voor online streaming en je persoonlijke lokale bestanden worden niet verwijderd.</string>
     <string name="lbl_download_selected">Selectie downloaden</string>
     <string name="lbl_download_selected_count">Downloaden (%1$d)</string>
+    <string name="header_recent_searches">Recente zoekopdrachten</string>
+    <string name="btn_clear_recent_searches">Wissen</string>
+    <string name="desc_remove_recent_search">Verwijderen uit recente zoekopdrachten</string>
+    <string name="desc_fill_search_query">Zoekopdracht invullen</string>
 </resources>

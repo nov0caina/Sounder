@@ -453,4 +453,8 @@
     <string name="msg_confirm_delete_playlist_downloads">ഈ പ്ലേലിസ്റ്റിൽ നിന്ന് ഡൗൺലോഡ് ചെയ്ത %1$d ഗാനങ്ങൾ ഇല്ലാതാക്കണോ? ഓൺലൈൻ സ്ട്രീമിംഗിനായി ഗാനങ്ങൾ പ്ലേലിസ്റ്റിൽ തുടരും, നിങ്ങളുടെ വ്യക്തിഗത ലോക്കൽ ഫയലുകൾ ഇല്ലാതാക്കപ്പെടില്ല.</string>
     <string name="lbl_download_selected">തിരഞ്ഞെടുത്തവ ഡൗൺലോഡ് ചെയ്യുക</string>
     <string name="lbl_download_selected_count">ഡൗൺലോഡ് (%1$d)</string>
+    <string name="header_recent_searches">സമീപകാല തിരയലുകൾ</string>
+    <string name="btn_clear_recent_searches">മായ്ക്കുക</string>
+    <string name="desc_remove_recent_search">സമീപകാല തിരയലുകളിൽ നിന്ന് നീക്കം ചെയ്യുക</string>
+    <string name="desc_fill_search_query">തിരയൽ വാചകം പൂരിപ്പിക്കുക</string>
 </resources>

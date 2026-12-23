@@ -652,4 +652,8 @@
     <string name="msg_confirm_delete_playlist_downloads">このプレイリストからダウンロード済みの %1$d 曲を削除しますか？曲はオンライン再生用にプレイリストに残り、個人のローカルファイルは削除されません。</string>
     <string name="lbl_download_selected">選択項目をダウンロード</string>
     <string name="lbl_download_selected_count">ダウンロード (%1$d)</string>
+    <string name="header_recent_searches">最近の検索</string>
+    <string name="btn_clear_recent_searches">消去</string>
+    <string name="desc_remove_recent_search">最近の検索から削除</string>
+    <string name="desc_fill_search_query">検索欄に入力</string>
 </resources>

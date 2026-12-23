@@ -671,4 +671,8 @@ Attenzione: fai attenzione a controllare questa impostazione; se lo chiudi e poi
     <string name="msg_confirm_delete_playlist_downloads">Eliminare %1$d brani scaricati da questa playlist? I brani resteranno nella playlist per lo streaming online e i tuoi file locali personali non verranno eliminati.</string>
     <string name="lbl_download_selected">Scarica selezionati</string>
     <string name="lbl_download_selected_count">Scarica (%1$d)</string>
+    <string name="header_recent_searches">Ricerche recenti</string>
+    <string name="btn_clear_recent_searches">Cancella</string>
+    <string name="desc_remove_recent_search">Rimuovi dalle ricerche recenti</string>
+    <string name="desc_fill_search_query">Inserisci nella barra di ricerca</string>
 </resources>

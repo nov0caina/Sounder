@@ -389,4 +389,8 @@
     <string name="msg_confirm_delete_playlist_downloads">Обрисати %1$d преузетих песама са ове плејлисте? Песме ће остати на плејлисти за онлајн стримовање, а ваше личне локалне датотеке неће бити обрисане.</string>
     <string name="lbl_download_selected">Преузми изабрано</string>
     <string name="lbl_download_selected_count">Преузми (%1$d)</string>
+    <string name="header_recent_searches">Недавне претраге</string>
+    <string name="btn_clear_recent_searches">Обриши</string>
+    <string name="desc_remove_recent_search">Уклони из недавних претрага</string>
+    <string name="desc_fill_search_query">Попуни упит за претрагу</string>
 </resources>

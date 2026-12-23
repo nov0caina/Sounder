@@ -555,4 +555,8 @@
     <string name="msg_confirm_delete_playlist_downloads">Deler %1$d cantos discargate de iste lista? Le cantos remanera in le lista pro reproduction in linea e tu files local personal non essera delite.</string>
     <string name="lbl_download_selected">Discargar selection</string>
     <string name="lbl_download_selected_count">Discargar (%1$d)</string>
+    <string name="header_recent_searches">Recercas recente</string>
+    <string name="btn_clear_recent_searches">Rader</string>
+    <string name="desc_remove_recent_search">Remover del recercas recente</string>
+    <string name="desc_fill_search_query">Completar le recerca</string>
 </resources>
